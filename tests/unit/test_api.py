@@ -48,6 +48,7 @@ SURFACE = {
     "SimulatorUnavailable",
     "StateStore",
     "UsageProbe",
+    "analyse_motion",
     "claims_dir",
     "create_agent_router",
     "create_http_router",

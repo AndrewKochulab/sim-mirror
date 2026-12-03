@@ -45,6 +45,7 @@ UNPROMISED = {
     "Runtime": frozenset(
         {"tool_context", "relay", "stop_builds_not_allowed"}
         | {"config", "state", "policy", "copy", "registry", "manager", "actions", "tools", "builds", "reaper", "sleep"}
+        | {"clock"}
         | {"recordings", "signing", "touch", "drivers", "selections", "let_go", "folders"}
     ),
     "Runtime.build": frozenset(

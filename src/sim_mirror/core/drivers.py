@@ -31,6 +31,8 @@ HOLD_S = 120.0
 #: The tools that change a device, and -- where only some of a tool's actions do -- those actions.
 CHANGING: dict[str, frozenset[str] | None] = {
     "sim_act": None,
+    # Its steps change the device; measuring alone does not, but it is held as one call either way.
+    "sim_motion": None,
     "sim_app": frozenset({"launch", "terminate", "install", "open_url"}),
     "sim_build_run": None,
     "sim_test": None,

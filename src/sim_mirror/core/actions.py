@@ -945,6 +945,16 @@ class AgentActions:
             return Crop(float(region["x"]), float(region["y"]), float(region["w"]), float(region["h"]))
         raise ActionError('region is a ref like "e4" or {"x", "y", "w", "h"} in points')
 
+    async def area(self, instance: DeviceInstance, caller: Caller, region: Any, max_elements: int) -> Crop:
+        """A part of the interface, in points, as `sim_screenshot`'s ``region`` names it: ``{"view": ref}`` for the
+        element's own bounds, a ref for the square about it, or ``{"x", "y", "w", "h"}``."""
+        self._ready(instance)
+        if region is None:
+            raise ActionError('a region is a ref like "e4", {"view": "e4"} or {"x", "y", "w", "h"} in points')
+        crop = await self._crop(instance, caller, region, max_elements)
+        assert crop is not None
+        return crop
+
     async def region(
         self, instance: DeviceInstance, caller: Caller, region: Any, max_elements: int
     ) -> tuple[float, float, float, float] | None:

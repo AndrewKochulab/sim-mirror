@@ -25,6 +25,8 @@ settings screens mounts none of it.
 A host can also run no SimMirror of its own and share the local daemon with other hosts instead: `DaemonHost`, with a
 host token for its namespaces, answering `AgentAccess` for its agents and raising `DaemonRefused` or
 `DaemonUnavailable`.
+
+`analyse_motion` reads a run of pictures a host took itself as `sim_motion` reads its own: the same report and checks.
 """
 
 from __future__ import annotations
@@ -38,6 +40,7 @@ from sim_mirror.host_copy import HostCopy
 from sim_mirror.hosting import AgentAccess, DaemonHost, DaemonRefused
 from sim_mirror.mcp.launcher import DaemonUnavailable
 from sim_mirror.mcp.relay import relay_command
+from sim_mirror.perception.motion.whole import analyse_motion
 from sim_mirror.scope import InvalidScope, Scope
 from sim_mirror.seams import (
     Admission,
@@ -94,6 +97,7 @@ __all__ = [
     "SimulatorUnavailable",
     "StateStore",
     "UsageProbe",
+    "analyse_motion",
     "claims_dir",
     "create_agent_router",
     "create_http_router",

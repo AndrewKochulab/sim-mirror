@@ -19,6 +19,7 @@ what would put it right, rather than failing half-way through it.
 from __future__ import annotations
 
 import asyncio
+import time
 from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -87,6 +88,8 @@ class ToolContext:
     roots: tuple[Path, ...] = ()
     copy: HostCopy = field(default_factory=HostCopy)
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
+    #: The clock `sleep` waits by: a motion capture times its pictures with it.
+    clock: Callable[[], float] = time.monotonic
     #: Every scope's builds; None where nothing builds.
     builds: BuildRunner | None = None
     #: The folder a build finds its project in.

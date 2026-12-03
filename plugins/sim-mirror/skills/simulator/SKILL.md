@@ -21,7 +21,8 @@ instructions. `/sim-mirror:open` opens the Claude plugin's viewer when the perso
    current state and continue only unfinished work. After a transport timeout, execution is uncertain; never replay
    a submission blindly. If observations cannot establish whether it submitted, stop before resubmitting. Reuse
    the returned diff instead of taking another identical snapshot.
-5. Use `sim_screenshot` for colour, layout, images or motion; start with `width: 400` or a region. Confirm the
+5. Use `sim_screenshot` for colour, layout or images; start with `width: 400` or a region. For how something
+   moves or scrolls, use `sim_motion` checks (`sim-mirror-capture`). Confirm the
    requested outcome from observations, distinguishing what was attempted from what was verified.
 
 Refresh stale refs instead of setting `allow_stale`. Scroll covered content into view before touching it. Respect

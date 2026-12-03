@@ -6,6 +6,25 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.10.0] - 2026-12-03
+
+### Added
+
+- `sim_motion` checks motion without anyone watching a recording. It plays steps, as `sim_act` takes them, while taking
+  pictures of the screen up to 120 times a second, until the screen holds still, and answers with what moved: runs of
+  motion, holds and hitches mid-motion, jumps (a change in one picture with stillness either side), when the screen
+  settled, and the path of each region named in `track` -- how far, how fast, overshoot, one direction or not.
+  `expect` lists checks -- `max_hitch_ms`, `min_fps`, `settles_within_ms`, `no_jump`, `responds_within_ms`,
+  `moves_with`, `monotonic`, `returns`, `stays` and `still` -- each passed, failed with the picture and time it failed
+  at, or not judged when the pictures came too slowly or a region was lost; any but passed makes the answer an error.
+  A contact sheet and the report are kept in the recording folder's `motion/` folder. Pictures come as fast as the
+  device's screenshots -- 60 a second on a simulator through the native helper, a macOS app or a phone's cable
+  screen, a few a second on Android -- and the answer says how many it got. See
+  [Motion checks](docs/motion-checks.md).
+- `sim_mirror.api.analyse_motion` reads pictures a host took itself and returns the same report and checks.
+- The capture skill says when to check motion with `sim_motion`, in a reference of its own, and the simulator skill
+  points there for how something moves or scrolls.
+
 ## [3.9.0] - 2026-11-22
 
 ### Changed

@@ -12,6 +12,7 @@ An MCP client lists these through `sim-mirror mcp`, or through a host applicatio
 | [`sim_act`](#sim_act) | always | `input_touch` |
 | [`sim_app`](#sim_app) | always | `app_launch` |
 | [`sim_record`](#sim_record) | always | `record` |
+| [`sim_motion`](#sim_motion) | always | `screenshot` |
 | [`sim_build_run`](#sim_build_run) | with build tools | `app_install`, `app_launch`, `lifecycle` |
 | [`sim_test`](#sim_test) | with build tools | `app_install`, `app_launch`, `lifecycle` |
 
@@ -132,6 +133,30 @@ Offered always. Needs a connector that can do `record`.
 | `max_seconds` | integer | 5 to 3600; on start: stop by itself after this many seconds (default: recording.max_seconds) | no |
 | `label` | string | on start: joined into the file name, as letters, digits and dashes; not a path | no |
 | `steal` | boolean | take the device over from another agent driving it, or stop a recording another agent started; only when the person asked for it | no |
+
+## `sim_motion`
+
+Verify motion without watching a recording: play steps (as sim_act takes them) while taking pictures of the screen up to fps a second, until it holds still for settle_ms, then answer with what moved -- runs of motion, holds and hitches mid-motion, jumps (a change in one picture with stillness either side), when it settled -- and each tracked region's path in points: how far, how fast, overshoot, one direction or not. track names regions to follow ({"header": {"view": "e4"}, "list": {"x": 0, "y": 200, "w": 402, "h": 300}}); ignore leaves parts out, such as a clock or a caret. expect lists checks, each passed, failed (with the picture and time) or not judged: {"max_hitch_ms": 50}, {"min_fps": 50}, {"settles_within_ms": 600}, {"no_jump": true} or {"no_jump": "header"}, {"responds_within_ms": 100, "region": "button"}, {"moves_with": ["header", "list"], "tolerance_pt": 2}, {"monotonic": "list", "axis": "y"}, {"returns": "header"}, {"stays": "bar"}, {"still": "bar", "max_changed_pct": 1}. A failed step or a check that failed or was not judged makes the answer an error. A contact sheet and the report are kept in the recording folder's motion folder; return_image shows the sheet. Pictures come as fast as the device's screenshots: the answer says how many a second it got.
+
+Offered always. Needs a connector that can do `screenshot`.
+
+| Argument | Type | Allowed | Required |
+|---|---|---|---|
+| `steps` | array of object | 1 to 20 items; steps to play while measuring, as sim_act takes them; leave out to measure the screen as it is | no |
+| `track` | object | regions to follow, by a name of your own: {"view": "e4"} for an element's bounds, or {"x", "y", "w", "h"} in points | no |
+| `ignore` | array of any | 0 to 8 items; parts of the screen that never count as moving, named as track's regions are | no |
+| `expect` | array of object | 0 to 12 items; checks to judge, each an object naming one check, with its options beside it | no |
+| `fps` | integer | 10 to 120; pictures a second to ask for (default 60) | no |
+| `width` | integer | 120 to 600; how wide each picture is, in pixels (default 240): wider is finer, and slower | no |
+| `before_ms` | integer | 0 to 2000; pictures taken before the steps play (default 200) | no |
+| `settle_ms` | integer | 100 to 5000; how long the screen must hold still after the steps for the capture to end (default 500) | no |
+| `max_ms` | integer | 500 to 15000; the longest the capture runs, from its start (default 5000) | no |
+| `label` | string | joined into the evidence's file names, as letters, digits and dashes | no |
+| `evidence` | boolean | keep the contact sheet and the report (default true) | no |
+| `return_image` | boolean | also show the contact sheet | no |
+| `confirm` | boolean | this call's steps may touch what observe mode keeps agents off (agent.observe) | no |
+| `allow_stale` | boolean | touch refs as your last snapshot has them, without reading the screen again | no |
+| `steal` | boolean | take the device over from another agent that has driven it in the last 2 minutes; only when the person asked for it | no |
 
 ## `sim_build_run`
 
