@@ -66,7 +66,7 @@ Cursor and any other MCP client.
 **Any MCP client**, as a stdio server:
 
 ```sh
-claude mcp add sim-mirror -- uvx --from sim-mirror==3.9.0 sim-mirror mcp
+claude mcp add sim-mirror -- uvx --from sim-mirror==3.10.0 sim-mirror mcp
 ```
 
 Configurations for [Codex](docs/clients/codex.md), [Cursor](docs/clients/cursor.md) and
@@ -76,7 +76,7 @@ The plugin includes four [workflow skills](docs/clients/skills.md); the release 
 **The command**, for `sim-mirror open`, `doctor` and the rest:
 
 ```sh
-uv tool install sim-mirror==3.9.0
+uv tool install sim-mirror==3.10.0
 # or
 brew install andrewkochulab/tap/sim-mirror
 ```
@@ -153,6 +153,11 @@ started or shut down, and what SimMirror changes on it is put back. See [Android
 **Recording.** The viewer's Record button, `sim_record` or `sim-mirror record` keep a device's screen as an MP4, a GIF
 or both, with each touch drawn where it landed and a 9:41 status bar, and `preset: "pr"` keeps one small enough for
 a pull request. See [Recording](docs/recording.md).
+
+**Motion checks.** `sim_motion` plays steps while taking pictures of the screen many times a second and answers
+with what moved: hitches, jumps, when it settled, and how named regions moved -- with checks such as "the header
+moves as one with the list" or "the bar stays still through the bounce" passed or failed, and a contact sheet. An
+agent verifies motion and scrolling without a person watching a recording. See [Motion checks](docs/motion-checks.md).
 
 **Connectors.** SimMirror's own native helper gives full control with nothing to install; idb_companion still can,
 and the simctl connector mirrors the screen view-only when neither is there, and says why. `auto` uses the fastest that

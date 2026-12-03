@@ -120,6 +120,8 @@ class Runtime:
     #: Whether each scope's real device can be touched, and setting that up.
     touch: TouchSetups
     sleep: Callable[[float], Awaitable[None]] = field(default=asyncio.sleep)
+    #: The clock `sleep` waits by.
+    clock: Callable[[], float] = field(default=time.monotonic)
     #: Which agent drives each device.
     drivers: Drivers = field(default_factory=Drivers)
     #: Which device each agent works on.
@@ -290,6 +292,7 @@ class Runtime:
             ),
             reaper=Reaper(manager, sleep=sleep),
             sleep=sleep,
+            clock=clock,
             drivers=Drivers(copy, clock=clock),
             selections=Selections(config, clock=clock),
             recordings=recordings or default_recordings(xcrun, copy, clock=clock, sleep=sleep),
@@ -379,6 +382,7 @@ class Runtime:
             roots=self.policy.install_roots(scope),
             copy=self.copy,
             sleep=self.sleep,
+            clock=self.clock,
             builds=self.builds,
             folder=self._build_folder(caller),
             settings_for=lambda folder: self._folder_settings(scope, folder),

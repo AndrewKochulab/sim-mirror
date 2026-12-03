@@ -55,7 +55,8 @@ serve -- `sim_act` on a view-only connector, or on a real device whose cable cam
 what puts it right. Until 2.4 a tool the connector could not serve was left out of the list instead; a client that
 read a missing tool as "cannot be used now" reads that refusal now. A tool added later, such as `sim_record`, is
 covered from the release that adds it, as are the new actions of `sim_device` and its optional `default`, and
-`sim_record`'s optional `steal`.
+`sim_record`'s optional `steal`; `sim_motion` and `sim_mirror.api.analyse_motion` from 3.10, and the shape of
+the report they answer with.
 
 Since 3.9 a device belongs to the agent connection that chose it, not to every agent of its scope
 (`device.selection = "agent"`): `sim_device choose` moves the agent that calls it, and every agent's other calls act

@@ -5,6 +5,9 @@ or both, with each touch drawn where it landed: the agent's and a person's. A pe
 with `sim_record`, and a terminal with `sim-mirror record`; all three record the same way and keep the files in the
 same folder.
 
+To check motion rather than show it -- whether scrolling hitched, a header kept up, a bar stayed put -- an agent
+uses [`sim_motion`](motion-checks.md), which answers with a report and checks instead of a video.
+
 ![A recording an agent made with sim_record: Settings › Appearance switched to dark and back, each tap drawn as a ring, under a demo status bar](media/recording-demo.gif)
 
 ## From the viewer

@@ -20,6 +20,8 @@
   touch, typing and the element tree
 - [Android](android.md) -- Android emulators and phones: adb, scrcpy's live screen, and Gradle builds and tests
 - [Recording](recording.md) -- a screen as an MP4 or a GIF, with each touch drawn, and a demo in a pull request
+- [Motion checks](motion-checks.md) -- `sim_motion`: play steps while taking pictures many times a second, and check
+  hitches, jumps, settling and how regions moved, without a person watching
 
 ## Change its settings
 
