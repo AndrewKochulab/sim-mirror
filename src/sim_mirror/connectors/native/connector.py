@@ -13,6 +13,15 @@ the device's framebuffer and its H.264 encoder -- the first low-latency encoder 
 one thing only a helper that runs can tell -- is ended and refused, so ``auto`` goes on to idb. The element tree's
 first read on a device is slow while the simulator's accessibility wakes up, so it is read once as the session starts,
 in the background.
+
+A booted simulator takes touches only the way the first one reached it -- dtuhid or Indigo -- and silently drops the
+other kind until it shuts down. Which way that was is not remembered by SimMirror, which may have been another version
+or another program, but the simulator's own launchd knows half of it: it starts the job that takes dtuhid
+(`DTUHID_JOB`) the first time anything sends that way, and counts each start until the simulator shuts down. So
+before a helper starts, the device is asked: once dtuhid has reached this boot, dtuhid is the way that is always taken
+-- either it came first, or Indigo did and both work -- and ``auto`` sends through it. A helper made to send through
+Indigo all the same cannot tell whether its touches arrive, so its session refuses input and says so rather than
+answering ``ok`` for taps the simulator drops (`HostCopy.input_path_dropped`).
 """
 
 from __future__ import annotations
@@ -20,11 +29,19 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterable, Awaitable, Callable, Sequence
 from pathlib import Path
 
 from sim_mirror.config.model import SimConfig
-from sim_mirror.connectors.base import Capability, ConnectorError, ConnectorReport, ConnectorUnavailable, DeviceSession
+from sim_mirror.connectors.base import (
+    Capability,
+    ConnectorError,
+    ConnectorReport,
+    ConnectorUnavailable,
+    DeviceSession,
+    HidEvent,
+    InputSink,
+)
 from sim_mirror.connectors.native.helper import (
     PACKAGED,
     PROGRAM,
@@ -41,6 +58,7 @@ from sim_mirror.connectors.registry import ConnectorContext
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.platform.developer_dir import ChosenXcode, choose_xcode
 from sim_mirror.platform.local_signing import LocalSigning
+from sim_mirror.platform.simctl import Simctl
 from sim_mirror.storage import app_support
 
 NAME = "native"
@@ -52,6 +70,36 @@ FEATURES = {Capability.ROTATE: "rotate", Capability.INPUT_MULTITOUCH: "multitouc
 TWO_FINGERS = frozenset({"indigo"})
 #: What the helper says when it can answer what is at points of the screen (`connectors.base.PointReader`).
 POINTS_FEATURE = "at"
+#: The launchd job in a simulator that takes input sent through dtuhid. launchd starts it the first time anything sends
+#: that way and counts each start until the simulator shuts down, so a count above zero says dtuhid has reached this
+#: boot -- whichever SimMirror, or other program, sent it.
+DTUHID_JOB = "com.apple.coredevice.dtuhidd"
+#: Asks whether input through dtuhid has reached a booted simulator since it booted, for its UDID and the Xcode in use:
+#: None when it cannot be told.
+DtuhidReached = Callable[[str, str], Awaitable[bool | None]]
+
+
+async def dtuhid_reached(simctl: Simctl, udid: str) -> bool | None:
+    """Whether input through dtuhid has reached this booted simulator since it booted: None when its launchd does not
+    say -- a runtime without the job, or one that cannot be asked."""
+    runs = await simctl.job_runs(udid, DTUHID_JOB)
+    return None if runs is None else runs > 0
+
+
+def transport_for(preference: str, reached: bool | None) -> str:
+    """The transport a helper is asked to send through: ``auto`` becomes dtuhid once dtuhid has reached this boot,
+    since a simulator that took dtuhid first drops Indigo, and one that took Indigo first takes both."""
+    return "dtuhid" if preference == "auto" and reached else preference
+
+
+class DroppedInput:
+    """The input of a session whose touches the simulator may drop: each is refused, saying why, rather than sent."""
+
+    def __init__(self, reason: str) -> None:
+        self.reason = reason
+
+    async def hid(self, events: AsyncIterable[HidEvent]) -> None:
+        raise ConnectorError(self.reason)
 
 
 def capabilities_of(version: HelperVersion) -> frozenset[Capability]:
@@ -83,11 +131,13 @@ class NativeConnector:
         candidates: Callable[[], Sequence[Path]] = default_candidates,
         ask_version: AskVersion = helper_version,
         choose: ChooseXcode = choose_xcode,
+        reached: DtuhidReached | None = None,
     ) -> None:
         self._launcher = launcher
         self._copy = copy or HostCopy()
         self._candidates = candidates
         self._choose = choose
+        self._reached = reached
         self._version = CachedVersions(ask_version)
 
     async def _usable(self, config: SimConfig) -> tuple[str, HelperVersion] | str:
@@ -114,11 +164,13 @@ class NativeConnector:
         binary, version = found
         capabilities = capabilities_of(version)
         xcode = await self._choose(config.developer_dir)
+        developer_dir = xcode.path if xcode else ""
+        reached = await self._reached(udid, developer_dir) if self._reached is not None else None
         running = await self._launcher.start(
             binary,
             udid,
-            xcode.path if xcode else "",
-            hid=config.native_hid_transport,
+            developer_dir,
+            hid=transport_for(config.native_hid_transport, reached),
             idle_key_frames=config.native_idle_key_frames,
             ready_timeout_s=config.native_startup_timeout,
         )
@@ -134,6 +186,9 @@ class NativeConnector:
             raise ConnectorUnavailable(self._copy.helper_input_unreachable(reasons), 409)
         if hello.hid not in TWO_FINGERS:
             capabilities = capabilities - {Capability.INPUT_MULTITOUCH}
+        # Indigo on a boot dtuhid has reached: dropped if dtuhid came first, which nothing can rule out.
+        dropped = self._copy.input_path_dropped(hello.hid) if reached and hello.hid != "dtuhid" else None
+        sink: InputSink = client if dropped is None else DroppedInput(dropped)
         warming = asyncio.ensure_future(_warm(client.accessibility))
 
         async def close() -> None:
@@ -149,16 +204,25 @@ class NativeConnector:
             connector=NAME,
             capabilities=capabilities,
             screen=client,
-            input=client,
+            input=sink,
             reader=client,
             rotator=client if Capability.ROTATE in capabilities else None,
             points=client if POINTS_FEATURE in version.features else None,
             is_alive=alive,
             on_close=close,
+            note=dropped,
+            answers=None if dropped is None else _said(dropped),
         )
 
     async def reap_orphans(self) -> int:
         return await self._launcher.reap_orphans()
+
+
+def _said(reason: str) -> Callable[[], Awaitable[str | None]]:
+    async def answers() -> str | None:
+        return reason
+
+    return answers
 
 
 async def _warm(read: Callable[[], Awaitable[object]]) -> None:
@@ -177,4 +241,8 @@ def create(context: ConnectorContext) -> NativeConnector:
         copy=context.copy,
         ensure_dir=state.ensure_dir,
     )
-    return NativeConnector(launcher, copy=context.copy)
+    return NativeConnector(
+        launcher,
+        copy=context.copy,
+        reached=lambda udid, developer_dir: dtuhid_reached(context.simctl_for(developer_dir), udid),
+    )

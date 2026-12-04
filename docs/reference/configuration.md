@@ -207,7 +207,7 @@ The native helper to run. Empty: the one shipped with SimMirror, else the one `s
 
 ### `connectors.native.hid_transport`
 
-How the native helper sends touches, buttons and keys. A booted simulator takes touches only the way the first one reached it, so `auto` sends the way the app a person sees it in does, and their clicks keep working: SimulatorKit's Indigo messages, as Simulator.app sends, with an Xcode that has Simulator.app, and dtuhid, the input service simulators run with CoreSimulator 1155.4 or later, with one that has Device Hub instead -- each falling back to the other. `dtuhid` or `indigo` uses only that one.
+How the native helper sends touches, buttons and keys. A booted simulator takes touches only the way the first one reached it, so `auto` sends the way the app a person sees it in does, and their clicks keep working: SimulatorKit's Indigo messages, as Simulator.app sends, with an Xcode that has Simulator.app, and dtuhid, the input service simulators run with CoreSimulator 1155.4 or later, with one that has Device Hub instead -- each falling back to the other. Once dtuhid has reached a simulator since it booted, `auto` sends through dtuhid, which it then always takes. `dtuhid` or `indigo` uses only that one; `indigo` on a simulator dtuhid has reached refuses input, since its touches may be dropped.
 
 - Default: `auto`
 - Allowed: one of `auto`, `dtuhid`, `indigo`

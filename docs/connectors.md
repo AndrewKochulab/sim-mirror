@@ -68,7 +68,13 @@ shuts down.
   SimulatorKit's Indigo messages, as Simulator.app sends, with an Xcode that has Simulator.app, and dtuhid (the input
   service simulators run with CoreSimulator 1155.4 or later) with one that has Device Hub instead. A booted simulator
   takes touches only the way the first one reached it and silently drops the other kind until it shuts down, so
-  sending the other way would leave a person's clicks in the simulator's window doing nothing.
+  sending the other way would leave a person's clicks in the simulator's window doing nothing. Which way came first
+  may have been decided before this SimMirror -- by an older version, which sent through dtuhid, or by another
+  program -- so before a helper starts, the simulator's launchd is asked whether its dtuhid service
+  (`com.apple.coredevice.dtuhidd`) has run since it booted. If it has, `auto` sends through dtuhid: either dtuhid came
+  first, or Indigo did and the simulator takes both. With `indigo` set on such a simulator, nothing can tell whether
+  its touches arrive, so input is refused, saying why, and `sim_device health` says `touch: no`; `sim_device restart`
+  or shutting the simulator down clears it.
 - **Starting.** The helper opens the device's screen and warms its encoders before it answers, so the first frame
   comes at once; `connectors.native.startup_timeout` bounds that. A still screen sends a key frame every second
   (`connectors.native.idle_key_frames`), so a viewer that joins sees it without waiting for a change.
