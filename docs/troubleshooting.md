@@ -102,6 +102,18 @@ device's input does not answer, try the other input path: `sim-mirror config set
 indigo` (or `dtuhid`); `sim-mirror doctor` checks the helper reaches a booted simulator. Its log is
 `native-<udid>.log` in the log folder.
 
+## Taps answer ok but nothing happens on a simulator
+
+A booted simulator takes touches only through the input path that first reached it -- dtuhid or SimulatorKit's Indigo
+-- and drops the other kind, saying nothing, until it shuts down. A simulator booted and touched under an older
+SimMirror (3.10.0 or earlier sent through dtuhid) and driven by a newer one beside Simulator.app (which sends through
+Indigo) was in that state: every `sim_act` step answered `ok` and nothing reached the app. SimMirror now asks the
+simulator whether dtuhid has reached it since it booted and sends through dtuhid when it has. With
+`connectors.native.hid_transport` set to `indigo` on such a simulator it refuses input instead, and
+`sim_device health` says `touch: no` and why. `sim_device restart` (or shutting the simulator down) clears the state;
+so does setting `hid_transport` back to `auto`. A person's clicks in Simulator.app's window stay dropped on such a
+simulator until it restarts.
+
 ## Snapshots do not read an app's own views
 
 An app shares its view hierarchy only when it links [SimMirrorKit](app-sdk.md), calls `SimMirror.start()`, and runs

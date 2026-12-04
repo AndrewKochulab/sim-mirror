@@ -108,6 +108,17 @@ class HostCopy:
         """Why a native helper that started cannot drive the device."""
         return f"The native helper cannot send input to this simulator: {reasons}"
 
+    def input_path_dropped(self, transport: str | None) -> str:
+        """Why a simulator's input is refused: its helper sends one way, and the simulator may have taken its first
+        touch the other way, after which it drops this kind until it shuts down."""
+        return (
+            f"Input is not sent to this simulator: its native helper sends through {transport}, and the simulator has "
+            "taken input through dtuhid since it booted -- from another SimMirror version or another program. A "
+            "simulator whose first touch came through dtuhid drops every touch sent another way until it shuts down, "
+            "and answers nothing that would say so. `sim_device restart` (or shutting the simulator down) fixes it; "
+            "or set connectors.native.hid_transport to auto."
+        )
+
     def mcpbridge_missing(self, developer_dir: str) -> str:
         where = f" at {developer_dir}" if developer_dir else ""
         return (

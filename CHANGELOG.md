@@ -6,6 +6,18 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A simulator booted under an older SimMirror takes the native helper's taps again, and a tap it would drop is never
+  answered `ok`. A booted simulator takes touches only through the input path that first reached it -- dtuhid or Indigo
+  -- and silently drops the other kind until it shuts down. SimMirror 3.10.0 and earlier sent through dtuhid, and since
+  3.11.0 `auto` sends through Indigo beside Simulator.app, so on a simulator an earlier version had touched every
+  `sim_act` step answered `ok`, `sim_device health` said `touch: yes`, and nothing reached the app until
+  `sim_device restart`. Before a helper starts, SimMirror now asks the simulator's launchd whether its dtuhid service
+  has run since it booted; when it has, `auto` sends through dtuhid, which such a simulator always takes. A helper
+  made to send through Indigo there (`connectors.native.hid_transport` `indigo`) has its input refused with why and how
+  to clear it, and `sim_device health` says `touch: no`.
+
 ## [3.13.0] - 2026-12-05
 
 ### Added

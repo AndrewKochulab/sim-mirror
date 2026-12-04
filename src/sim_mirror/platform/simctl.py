@@ -25,6 +25,8 @@ from sim_mirror.platform.xcrun import XcrunResult, XcrunRunner, run_xcrun, start
 
 _BUNDLE_ID = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.-]{0,254}\Z")
 _PID = re.compile(r":\s*(\d+)\s*\Z")
+#: How ``launchctl print`` says how many times launchd has started a job.
+_RUNS = re.compile(r"^\s*runs = (\d+)\s*$", re.MULTILINE)
 #: What simctl says for an app the device does not have (NSPOSIXErrorDomain, code 2).
 _NOT_INSTALLED = "No such file or directory"
 
@@ -368,6 +370,17 @@ class Simctl:
             )
         except FileNotFoundError as exc:
             raise SimctlError(str(exc)) from exc
+
+    async def job_runs(self, udid: str, label: str) -> int | None:
+        """How many times the booted device's launchd has started the job `label` -- a count that starts again at every
+        boot -- or None when it does not say: no such job, or a device that is not booted."""
+        argv = ("spawn", _udid(udid), "launchctl", "print", f"user/foreground/{_bundle_id(label)}")
+        try:
+            result = await self._run(*argv, timeout=10.0)
+        except SimctlError:
+            return None
+        found = _RUNS.search(result.out)
+        return int(found.group(1)) if found else None
 
     async def log_show(self, udid: str, *, since_s: int, predicate: str) -> str:
         """The device's unified log for the last `since_s` seconds that `predicate` matches, compact."""

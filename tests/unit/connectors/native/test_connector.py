@@ -13,14 +13,29 @@ import pytest
 
 from sim_mirror._version import __version__
 from sim_mirror.config.model import SimConfig
-from sim_mirror.connectors.base import Capability, ConnectorError, ConnectorUnavailable
-from sim_mirror.connectors.native.connector import CAPABILITIES, NativeConnector, create, default_candidates
+from sim_mirror.connectors.base import Capability, ConnectorError, ConnectorUnavailable, HidEvent
+from sim_mirror.connectors.native.connector import (
+    CAPABILITIES,
+    DtuhidReached,
+    NativeConnector,
+    create,
+    default_candidates,
+    dtuhid_reached,
+    transport_for,
+)
 from sim_mirror.connectors.native.helper import PACKAGED, HelperLauncher, HelperVersion, built_helper
 from sim_mirror.connectors.registry import ConnectorContext
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.platform.simctl import Simctl
 from sim_mirror.storage.app_support import STATE_DIR_ENV
-from sim_mirror.testing.fakes import BOOTED_UDID, SELECTED_XCODE, FakeEngine, FakeXcodeSelect, MemoryStateStore
+from sim_mirror.testing.fakes import (
+    BOOTED_UDID,
+    SELECTED_XCODE,
+    FakeEngine,
+    FakeXcodeSelect,
+    FakeXcrun,
+    MemoryStateStore,
+)
 from sim_mirror.testing.native import FakeHelper, FakeHelperSpawn, short_run_dir
 
 CONFIG = SimConfig.defaults()
@@ -55,6 +70,7 @@ async def native(
     helper: FakeHelper | None = None,
     versions: Versions | None = None,
     candidates: Sequence[Path] | None = None,
+    reached: DtuhidReached | None = None,
 ) -> AsyncIterator[tuple[NativeConnector, FakeHelperSpawn, Versions]]:
     spawn = FakeHelperSpawn(helper)
     versions = versions or Versions()
@@ -71,7 +87,12 @@ async def native(
         )
         yield (
             NativeConnector(
-                launcher, copy=HostCopy(), candidates=lambda: found, ask_version=versions, choose=FakeXcodeSelect()
+                launcher,
+                copy=HostCopy(),
+                candidates=lambda: found,
+                ask_version=versions,
+                choose=FakeXcodeSelect(),
+                reached=reached,
             ),
             spawn,
             versions,
@@ -179,6 +200,98 @@ async def test_a_helper_sending_through_dtuhid_offers_no_pinch_since_its_touches
             await session.close()
 
 
+class Reached:
+    """What the simulator's launchd says of dtuhid since it booted, recording each device and Xcode asked about."""
+
+    def __init__(self, answer: bool | None) -> None:
+        self.answer = answer
+        self.asked: list[tuple[str, str]] = []
+
+    async def __call__(self, udid: str, developer_dir: str) -> bool | None:
+        self.asked.append((udid, developer_dir))
+        return self.answer
+
+
+def _sent_hid(spawn: FakeHelperSpawn) -> str:
+    argv, _log = spawn.started[0]
+    return argv[argv.index("--hid") + 1]
+
+
+async def _tap(session: object) -> None:
+    async def events() -> AsyncIterator[HidEvent]:
+        yield HidEvent(kind="touch", phase="down", x=10, y=10)
+        yield HidEvent(kind="touch", phase="up", x=10, y=10)
+
+    await session.input.hid(events())  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize(
+    ("preference", "reached", "sent"),
+    [
+        ("auto", True, "dtuhid"),
+        ("auto", False, "auto"),
+        ("auto", None, "auto"),
+        ("indigo", True, "indigo"),
+        ("dtuhid", False, "dtuhid"),
+    ],
+)
+def test_auto_sends_through_dtuhid_once_dtuhid_has_reached_the_boot(
+    preference: str, reached: bool | None, sent: str
+) -> None:
+    assert transport_for(preference, reached) == sent
+
+
+async def test_a_boot_dtuhid_reached_first_is_touched_through_dtuhid_so_no_tap_is_dropped(tmp_path: Path) -> None:
+    # A simulator booted under a SimMirror that sent through dtuhid takes no Indigo until it shuts down: `auto` must
+    # not send Indigo to it, as a helper beside Simulator.app otherwise would.
+    reached = Reached(True)
+    async with native(tmp_path, helper=FakeHelper(hid="dtuhid"), reached=reached) as (connector, spawn, _v):
+        session = await connector.attach(BOOTED_UDID, CONFIG)
+        try:
+            assert _sent_hid(spawn) == "dtuhid" and reached.asked == [(BOOTED_UDID, SELECTED_XCODE)]
+            assert session.input is session.screen and session.answers is None and session.note is None
+            await _tap(session)
+            assert [event.phase for event in spawn.helper.engine.hid_events][-2:] == ["down", "up"]
+        finally:
+            await session.close()
+
+
+async def test_a_boot_dtuhid_has_not_reached_is_left_to_the_helper(tmp_path: Path) -> None:
+    async with native(tmp_path, helper=FakeHelper(hid="indigo"), reached=Reached(False)) as (connector, spawn, _v):
+        session = await connector.attach(BOOTED_UDID, CONFIG)
+        try:
+            assert _sent_hid(spawn) == "auto" and session.input is session.screen and session.answers is None
+        finally:
+            await session.close()
+
+
+async def test_indigo_on_a_boot_dtuhid_reached_refuses_input_rather_than_answer_ok_for_dropped_taps(
+    tmp_path: Path,
+) -> None:
+    config = CONFIG.with_values(native_hid_transport="indigo")
+    async with native(tmp_path, helper=FakeHelper(hid="indigo"), reached=Reached(True)) as (connector, spawn, _v):
+        session = await connector.attach(BOOTED_UDID, config)
+        try:
+            assert _sent_hid(spawn) == "indigo"
+            assert session.note is not None and "sim_device restart" in session.note
+            assert session.answers is not None and await session.answers() == session.note
+            with pytest.raises(ConnectorError) as refused:
+                await _tap(session)
+            assert str(refused.value) == session.note and "sends through indigo" in session.note
+            assert not [request for request in spawn.helper.requests if request.get("op") == "hid"]
+            assert Capability.INPUT_TOUCH in session.capabilities, "the screen is still seen and read"
+        finally:
+            await session.close()
+
+
+async def test_whether_dtuhid_reached_a_boot_is_what_its_launchd_counts() -> None:
+    printed = "user/501/com.apple.coredevice.dtuhidd = {\n\truns = 1\n}\n"
+    assert await dtuhid_reached(Simctl(FakeXcrun().on("simctl", "spawn", out=printed)), BOOTED_UDID) is True
+    never = "user/501/com.apple.coredevice.dtuhidd = {\n\truns = 0\n}\n"
+    assert await dtuhid_reached(Simctl(FakeXcrun().on("simctl", "spawn", out=never)), BOOTED_UDID) is False
+    assert await dtuhid_reached(Simctl(FakeXcrun().on("simctl", "spawn", rc=113)), BOOTED_UDID) is None
+
+
 async def test_a_helper_that_cannot_send_input_is_ended_and_refused_saying_why(tmp_path: Path) -> None:
     helper = FakeHelper(hid=None, reasons=["dtuhid: no digitizer", "indigo: no legacy client"])
     async with native(tmp_path, helper=helper) as (connector, spawn, _versions):
@@ -239,9 +352,18 @@ def test_a_helper_is_looked_for_in_the_wheel_and_then_where_it_is_built(
     assert tuple(default_candidates()) == (installed, PACKAGED, built) and installed.read_text() == "#!/bin/sh\n"
 
 
-def test_a_host_gets_one_whose_helpers_live_in_its_folders(tmp_path: Path) -> None:
+async def test_a_host_gets_one_whose_helpers_live_in_its_folders(tmp_path: Path) -> None:
     state = MemoryStateStore(tmp_path)
-    connector = create(ConnectorContext(state=state, copy=HostCopy(), simctl_for=lambda d: Simctl()))
+    xcrun = FakeXcrun().on("simctl", "spawn", out="\truns = 3\n")
+    asked: list[str] = []
+
+    def simctl_for(developer_dir: str) -> Simctl:
+        asked.append(developer_dir)
+        return Simctl(xcrun, developer_dir=developer_dir)
+
+    connector = create(ConnectorContext(state=state, copy=HostCopy(), simctl_for=simctl_for))
     assert (
         connector.name == "native" and connector._launcher.socket_for(BOOTED_UDID).parent == state.run_dir() / "native"
     )
+    assert connector._reached is not None and await connector._reached(BOOTED_UDID, "/X.app") is True
+    assert asked == ["/X.app"]

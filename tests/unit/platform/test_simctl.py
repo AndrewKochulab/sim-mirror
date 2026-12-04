@@ -125,6 +125,8 @@ Call = Callable[[Simctl], Awaitable[Any]]
         lambda s: s.appearance(UDID, "sepia"),
         lambda s: s.screenshot(UDID, kind="tiff"),
         lambda s: s.log_show(UDID, since_s=5, predicate="-x"),
+        lambda s: s.job_runs(UDID, "-x"),
+        lambda s: s.job_runs("nope", "com.apple.coredevice.dtuhidd"),
         lambda s: s.pbcopy(12345, "text"),
         lambda s: s.ui(UDID, "wallpaper"),
         lambda s: s.content_size(UDID, "gigantic"),
@@ -238,6 +240,20 @@ async def test_the_log_is_read_compact_for_a_window_and_a_predicate() -> None:
         "simctl", "spawn", UDID, "log", "show", "--last", "60s", "--style", "compact", "--predicate",
         'process == "Notes"',
     )  # fmt: skip
+
+
+async def test_a_job_says_how_often_launchd_started_it_since_the_device_booted() -> None:
+    printed = "user/501/com.apple.coredevice.dtuhidd = {\n\tstate = running\n\truns = 2\n\tlast exit code = 0\n}\n"
+    simctl, fake = make(FakeXcrun().on("simctl", "spawn", out=printed))
+    assert await simctl.job_runs(UDID, "com.apple.coredevice.dtuhidd") == 2
+    assert fake.calls[0].args == (
+        "simctl", "spawn", UDID, "launchctl", "print", "user/foreground/com.apple.coredevice.dtuhidd",
+    )  # fmt: skip
+    # No such job, or a device that is not booted: launchctl does not say.
+    missing, _ = make(FakeXcrun().on("simctl", "spawn", rc=113, err='Could not find service "x"'))
+    assert await missing.job_runs(UDID, "com.apple.coredevice.dtuhidd") is None
+    silent, _ = make(FakeXcrun().on("simctl", "spawn", out="user/501/x = {\n}\n"))
+    assert await silent.job_runs(UDID, "com.apple.coredevice.dtuhidd") is None
 
 
 def test_a_runtime_id_reads_as_a_person_says_it_and_a_udid_is_recognised() -> None:
