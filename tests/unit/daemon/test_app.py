@@ -342,13 +342,17 @@ async def test_revoking_a_token_lets_go_of_its_leases_at_once_and_a_host_s_of_th
         mine, theirs = here.daemon.tokens.match(agent), here.daemon.tokens.match(other)
         assert mine is not None and theirs is not None
         selections = here.daemon.runtime.selections
-        for record in (mine, theirs):
-            caller = Caller(TP1, key=record.id, title=record.id)
+        for caller in (
+            Caller(TP1, key=mine.id, title=mine.id),
+            Caller(TP1, key=theirs.id, title=theirs.id),
+            Caller(TP1, key=f"{mine.id}~lane-a", title="lane-a", lane="lane-a"),
+        ):
             selections.begin(caller)
-            selections.bind(caller, f"udid-{record.id}")
+            selections.bind(caller, f"udid-{caller.key}")
         revoked = await http.delete(f"/api/v1/admin/tokens/{mine.id}", headers=here.admin)
         assert revoked.json()["data"] == {"revoked": True}
         assert [agent.key for agent in selections.on(f"udid-{mine.id}")] == [], "the device it worked on is forgotten"
+        assert selections.on(f"udid-{mine.id}~lane-a") == [], "and its lanes' too"
         assert [agent.key for agent in selections.on(f"udid-{theirs.id}")] == [theirs.id]
         assert (
             here.daemon.leases.holders() == {"tp-1": {theirs.id}} and "the agent holding tp-1 let it go" in caplog.text
@@ -370,8 +374,12 @@ async def test_revoking_a_token_lets_go_of_its_leases_at_once_and_a_host_s_of_th
         )
         hosted = made.json()["data"]
         await http.post("/api/v1/agent/lease", headers=bearer(hosted["token"]))
+        laned = Caller(TP1, key=f"{hosted['id']}~lane-a", title="lane-a", lane="lane-a")
+        selections.begin(laned)
+        selections.bind(laned, "udid-hosted")
         gone = await http.delete(f"/api/v1/host/tokens/{hosted['id']}", headers=bearer(again["token"]))
         assert gone.json()["data"] == {"revoked": True} and not here.daemon.leases.held("notes:1")
+        assert selections.on("udid-hosted") == [], "a host's revoke lets go of every lane of the token"
         refused = await http.delete(f"/api/v1/host/tokens/{hosted['id']}", headers=bearer(again["token"]))
         assert refused.json()["data"] == {"revoked": False}
 

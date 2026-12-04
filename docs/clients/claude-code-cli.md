@@ -22,7 +22,7 @@ instead, start Claude Code with `claude --plugin-dir plugins/sim-mirror`.
 ## Install without the plugin
 
 ```sh
-claude mcp add sim-mirror -- uvx --from sim-mirror==3.12.1 sim-mirror mcp
+claude mcp add sim-mirror -- uvx --from sim-mirror==3.13.0 sim-mirror mcp
 ```
 
 `--scope project` (before the name) writes it to the project's `.mcp.json`, for everyone working on it. The tools are
@@ -34,7 +34,7 @@ named `mcp__sim-mirror__sim_snapshot` and so on.
 folder as the only place `sim_app install` and the build tools may reach. To choose otherwise:
 
 ```sh
-claude mcp add sim-mirror -- uvx --from sim-mirror==3.12.1 \
+claude mcp add sim-mirror -- uvx --from sim-mirror==3.13.0 \
   sim-mirror mcp --scope my-app --root /Users/me/Projects/my-app
 ```
 
@@ -155,6 +155,25 @@ session's of the same project. The label travels in a header, from the relay's e
 SIM_MIRROR_AGENT_LABEL=ticket-123 claude
 ```
 
+#### Several agents in one session: give each a lane
+
+Sub-agents a session starts -- several at once, each testing a screen of its own, say -- share the session's one
+`sim-mirror mcp`, so to SimMirror they are one agent, with one device: they would tap over each other. Give each a
+**lane**: a name of its own, such as `lane-a`, that it passes as `lane` on every call, to every tool. Each lane is then
+an agent of its own, exactly as a session is above -- its own device (`sim_device choose` with a lane moves only that
+lane), its own folder for builds, its own snapshots and pointer, the recordings it started -- and `device.exclusive`
+holds the lanes off each other's devices, naming the other in its refusal. Each is called by the session's name and
+its lane, `Claude Code #3fa2 · lane-a`, which `sim_device list` and `info` show beside the device it works on.
+
+A lane is 1 to 40 letters, digits, dots, dashes or underscores; anything else is refused. A call without one is the
+session's own agent, as before. Each lane goes quiet on its own after `device.agent_idle_minutes`, and every lane of a
+session is let go when the session ends. Tell the sub-agents in their prompts, for example:
+
+```text
+Use the SimMirror tools with "lane": "lane-a" on every call -- sim_device, sim_snapshot, sim_act and the rest.
+Start with sim_device list and choose a simulator nobody else uses.
+```
+
 #### Watching two devices side by side
 
 A viewer tab shows the project's own device and follows it. To watch each session's device, open one tab per device:
@@ -226,6 +245,33 @@ sim-mirror config set build.tools true
 
 They build the project in the agent's root folder with xcodebuild for its simulator, install and launch it, and answer
 with only what failed and where.
+
+### One heavy run at a time on the Mac
+
+Several xcodebuild test runs at once -- from several sessions, lanes, or other tools -- can overload a Mac until every
+one of them times out. Name a lock file, and test runs take turns:
+
+```sh
+sim-mirror config set test.lock_file /tmp/xcodebuild-test.lock
+```
+
+A `sim_test` run then holds an exclusive `flock(2)` on that file for as long as its tests run. A run that finds it held
+waits its turn, and its call answers with who holds it -- `test b2 waiting for another test run to finish (holder:
+sim-mirror pid 4242 · project-1a2b3c4d/lane-a, 2m10s; test.lock_file) · waited 45s · call again with build_id b2` --
+until it starts; its final answer says how long it waited. `build.lock_file` queues `sim_build_run`'s builds the same
+way, and naming one file for both queues builds and test runs together. Unset, the default, nothing waits.
+
+Any other tool joins the same queue by locking the same file the same way: `flock(fd, LOCK_EX)` on the file opened with
+`O_CREAT` -- not `lockf` or `fcntl`'s record locks, which `flock` does not see -- held while its run goes. While it
+holds the lock, a holder may write `<lock file>.holder`, which SimMirror writes too and reads to say who a run waits for:
+
+```json
+{"pid": 4242, "tool": "sim-mirror", "label": "project-1a2b3c4d/lane-a", "since": "2026-12-04T10:00:00Z"}
+```
+
+Its holder writes it whole after taking the lock and removes it before letting go. A note that is missing or cannot be
+read leaves the holder unknown; one naming a process that has ended is said to be stale. Neither the lock file nor its
+folder is ever deleted.
 
 ## Tips
 

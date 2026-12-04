@@ -23,6 +23,7 @@ import time
 from collections.abc import Callable, Iterable
 
 from sim_mirror.core.instance import DeviceInstance, Driver
+from sim_mirror.core.lanes import of_connection
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.seams import Caller
 
@@ -150,8 +151,13 @@ class Drivers:
 
     @staticmethod
     def let_go(key: str, instances: Iterable[DeviceInstance]) -> list[str]:
-        """The devices an agent's connection drove, let go now that connection has ended: their udids."""
-        held = [instance for instance in instances if instance.driver is not None and instance.driver.key == key]
+        """The devices an agent's connection drove -- its own agent, or any lane of it (`core.lanes`) -- let go now that
+        connection has ended: their udids."""
+        held = [
+            instance
+            for instance in instances
+            if instance.driver is not None and of_connection(instance.driver.key, key)
+        ]
         for instance in held:
             instance.driver = None
         return [instance.udid for instance in held]

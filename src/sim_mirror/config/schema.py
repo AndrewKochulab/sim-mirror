@@ -810,6 +810,23 @@ SETTINGS: tuple[Setting, ...] = (
             "Whether a test run with a failure also collects the simulator's diagnostics into its result bundle, as "
             "Xcode does by default. That can keep the run going for up to ten more minutes before the agent hears "
             "which tests failed, which the result bundle already says."),
+    Setting("build_lock_file", "build.lock_file", "", AbsolutePath(example="/tmp/xcodebuild-build.lock"),
+            "A file every `sim_build_run` build holds an exclusive lock on while its build tool runs -- not its "
+            "install and launch -- so builds on this Mac run one at a time: a build that finds it held waits its turn, "
+            "and its call says so and who holds it until it starts. Another tool shares the queue by locking the same "
+            "file with flock(2) (`LOCK_EX`), never lockf or fcntl's record locks; its holder writes "
+            "`<file>.holder`, JSON with its `pid`, `tool`, `label` and `since`, for whoever waits. The file and its "
+            "folder are made when missing, and never deleted. Name the same file as `test.lock_file` to queue builds "
+            "and test runs together. Empty: no queue.",
+            sensitive=True),
+    Setting("test_lock_file", "test.lock_file", "", AbsolutePath(example="/tmp/xcodebuild-test.lock"),
+            "A file every `sim_test` run holds an exclusive lock on for as long as its tests run, so heavy test runs "
+            "on this Mac -- SimMirror's and other tools' -- go one at a time rather than all timing out together: a "
+            "run that finds it held waits its turn, and its call says so and who holds it until it starts. Another "
+            "tool shares the queue by locking the same file with flock(2) (`LOCK_EX`), never lockf or fcntl's record "
+            "locks, and its holder writes `<file>.holder` -- JSON with its `pid`, `tool`, `label` and `since` -- for "
+            "whoever waits. The file and its folder are made when missing, and never deleted. Empty: no queue.",
+            sensitive=True),
     Setting("recording_folder", "recording.folder", "", AbsolutePath(example="/Users/you/Movies/SimMirror"),
             "Where recordings are kept, private to you. Empty: SimMirror in your Movies folder.",
             reach="global", sensitive=True),
@@ -903,6 +920,7 @@ SECTIONS: tuple[Section, ...] = (
         "How agents read a screen whose accessibility says nothing, and how they tell it has stopped moving.",
     ),
     Section("build", "Build", "Building and testing apps from an agent."),
+    Section("test", "Test", "Test runs from an agent, and the queue they wait in with other tools on this Mac."),
     Section(
         "recording",
         "Recording",

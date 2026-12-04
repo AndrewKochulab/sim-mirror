@@ -45,6 +45,7 @@ from sim_mirror.core.device_logs import DeviceLogBook
 from sim_mirror.core.devices import DeviceDirectory
 from sim_mirror.core.drivers import Drivers, Held, changes_device, exclusive
 from sim_mirror.core.instance import DeviceInstance
+from sim_mirror.core.lanes import InvalidLane, in_lane
 from sim_mirror.core.mac_backend import MacBackend
 from sim_mirror.core.manager import DeviceManager, SimulatorUnavailable
 from sim_mirror.core.reaper import Reaper
@@ -415,10 +416,17 @@ class Runtime:
     async def call(self, caller: Caller, name: object, arguments: object) -> Result:
         """Run one tool call for this agent -- or answer why not, as an error result: among the reasons, another agent
         drives the device a call that changes it would change (`core.drivers`), or works on it (`core.selections`).
-        What the agent should know first -- who else works on its device -- starts the answer."""
+        What the agent should know first -- who else works on its device -- starts the answer.
+
+        A call that names a ``lane`` is made by the agent of that lane of the caller's connection (`core.lanes`): an
+        agent of its own, with its own device, folder and snapshots."""
         refused = await self.refusal(caller.scope)
         if refused:
             return text(refused, error=True)
+        try:
+            caller, arguments = in_lane(caller, arguments)
+        except InvalidLane as exc:
+            return text(str(exc), error=True)
         self.selections.begin(caller)
         try:
             return await self._call(caller, name, arguments)
@@ -587,8 +595,8 @@ class Runtime:
 
     def let_go(self, key: str) -> list[str]:
         """An agent's connection ended -- its token revoked as its MCP server closes: the devices it drove pass over at
-        once, the device it worked on is no longer held for it, and the folder it named for its builds is forgotten.
-        Answers the udids it drove."""
+        once, the device it worked on is no longer held for it, and the folder it named for its builds is forgotten --
+        for its own agent and every lane of it (`core.lanes`). Answers the udids they drove."""
         self.selections.forget(key)
         self.folders.forget(key)
         return self.drivers.let_go(key, self.manager.instances())

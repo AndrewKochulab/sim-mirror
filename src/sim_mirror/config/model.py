@@ -112,6 +112,9 @@ class SimConfig:
     build_derived_data: Literal["scope", "checkout"]
     build_timeout_minutes: int
     build_test_diagnostics: bool
+    #: An absolute path, or empty for no queue (`build.queue`).
+    build_lock_file: str
+    test_lock_file: str
     recording_folder: str
     recording_format: Literal["mp4", "gif", "both"]
     recording_codec: Literal["h264", "hevc"]
