@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  # A branch with a pull request is tested by its pull_request run; a push run as well would test it twice.
   push:
-    branches: [main, "feature/**"]
+    branches: [main]
   pull_request:
   # By hand, on any branch, once this file is on main: `gh workflow run CI --ref <branch>`.
   workflow_dispatch:
@@ -10,9 +11,11 @@ on:
 permissions:
   contents: read
 
+# One run per pull request, or per branch for a push or a run by hand: a newer push cancels an older run of a pull
+# request, while every commit to main finishes its run.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   python:
