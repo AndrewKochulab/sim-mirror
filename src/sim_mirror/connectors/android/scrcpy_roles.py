@@ -12,7 +12,8 @@ virtual display each time, and an emulator's adb connection dropped within a min
 Screenshots stay adb's (`screen.AdbScreen`).
 
 **Input** is one control server for the session, started as it is attached and ended with it: a finger is sent as it
-moves -- down, each move, up -- in the display's pixels, about ten milliseconds a touch; a button or a key as its
+moves -- down, each move, up -- in the display's pixels, about ten milliseconds a touch; two fingers at once as two
+pointers, which the server makes one multi-touch, so a pinch zooms; a button or a key as its
 Android key, Command held as Control. **Text** of printable ASCII is typed as it is; anything else -- accents, emoji,
 other scripts, a line break -- is put on the clipboard and pasted, so it types whole.
 """
@@ -157,15 +158,24 @@ class ScrcpyInput:
         return (quarters, height, width) if quarters % 2 else (quarters, width, height)
 
     async def hid(self, events: AsyncIterable[HidEvent]) -> None:
-        down = False
+        down: set[int] = set()
         held: set[int] = set()
         async for event in events:
             if event.kind == "touch":
                 quarters, width, height = await self._display()
-                x, y = on_display(self._screen, quarters, event.x, event.y)
-                action = scrcpy.ACTION_UP if event.phase == "up" else scrcpy.ACTION_MOVE if down else scrcpy.ACTION_DOWN
-                down = event.phase != "up"
-                await self._control.send(scrcpy.touch(action, x, y, width, height))
+                fingers = [(scrcpy.FINGER, (event.x, event.y))]
+                if event.second is not None:
+                    fingers.append((scrcpy.SECOND_FINGER, event.second))
+                # Lifted in the order they went down, reversed: the second finger first.
+                for pointer, (px, py) in reversed(fingers) if event.phase == "up" else fingers:
+                    x, y = on_display(self._screen, quarters, px, py)
+                    if event.phase == "up":
+                        action = scrcpy.ACTION_UP
+                        down.discard(pointer)
+                    else:
+                        action = scrcpy.ACTION_MOVE if pointer in down else scrcpy.ACTION_DOWN
+                        down.add(pointer)
+                    await self._control.send(scrcpy.touch(action, x, y, width, height, pointer))
             elif event.kind == "button":
                 code = BUTTON_KEYCODES.get(event.button)
                 if code is None:

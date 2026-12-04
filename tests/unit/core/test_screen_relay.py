@@ -649,3 +649,44 @@ async def test_a_persons_input_clears_the_text_outlined_over_the_screen_once(tmp
     assert [len(text["boxes"]) for text in said] == [1, 0] and not instance.text.shown
     socket.leave()
     await asyncio.wait_for(running, 2)
+
+
+async def test_a_viewers_pinch_reaches_a_device_that_takes_two_fingers_and_is_refused_by_one_that_does_not(
+    tmp_path: Path,
+) -> None:
+    fingers = [{"nx": 0.25, "ny": 0.5}, {"nx": 0.75, "ny": 0.5}]
+    engine = FakeEngine()
+    rig = DeviceRig(tmp_path, idb=FakeConnector("idb", engine=engine))
+    instance = await rig.up()
+    socket, running = watch(rig, instance)
+    await asyncio.wait_for(socket.framed.wait(), 2)
+    assert "input_multitouch" in socket.texts[0]["capabilities"]
+    socket.say({"type": "multi_touch", "phase": "down", "fingers": fingers})
+    socket.say({"type": "multi_touch", "phase": "up", "fingers": fingers})
+    await until(lambda: len(engine.hid_events) == 2)
+    assert engine.hid_events == [
+        HidEvent.fingers("down", (100.5, 437.0), (301.5, 437.0)),
+        HidEvent.fingers("up", (100.5, 437.0), (301.5, 437.0)),
+    ]
+    socket.leave()
+    await asyncio.wait_for(running, 2)
+
+    one = FakeEngine()
+    rig = DeviceRig(
+        tmp_path / "one",
+        idb=FakeConnector("idb", engine=one, capabilities=FULL_CONTROL - {Capability.INPUT_MULTITOUCH}),
+    )
+    instance = await rig.up()
+    socket, running = watch(rig, instance)
+    await asyncio.wait_for(socket.framed.wait(), 2)
+    assert "input_multitouch" not in socket.texts[0]["capabilities"]
+    socket.say({"type": "multi_touch", "phase": "down", "fingers": fingers})
+    socket.say({"type": "multi_touch", "phase": "up", "fingers": fingers})
+    await until(lambda: refusals(socket))
+    assert refusals(socket) == [
+        "The simulator did not take that: idb touches the screen with one finger at a time, so it cannot pinch or use "
+        "two fingers"
+    ]
+    assert one.hid_events == []
+    socket.leave()
+    await asyncio.wait_for(running, 2)

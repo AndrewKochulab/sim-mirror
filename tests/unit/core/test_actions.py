@@ -20,7 +20,15 @@ from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.app.merge import AppHierarchyMerge
 from sim_mirror.connectors.base import Capability, ConnectorError, Crop, HidEvent, Screen, Shot
 from sim_mirror.core import gestures
-from sim_mirror.core.actions import MAX_STEPS, PAUSED, PERSON_WAIT_S, ActionError, AgentActions, check_steps
+from sim_mirror.core.actions import (
+    MAX_STEPS,
+    PAUSED,
+    PERSON_WAIT_S,
+    ActionError,
+    AgentActions,
+    check_steps,
+    pinch_spreads,
+)
 from sim_mirror.core.events import Event
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.perception.model import ElementNode, Frame, ScreenTree
@@ -37,6 +45,7 @@ from sim_mirror.protocol import WORKING_EVERY_S
 from sim_mirror.seams import Caller
 from sim_mirror.testing.app_sdk import FakeAppSdk, app_hierarchy, app_node, write_listing
 from sim_mirror.testing.fakes import (
+    FULL_CONTROL,
     JPEG,
     SCREEN,
     FakeConnector,
@@ -723,6 +732,50 @@ async def test_every_kind_of_step_says_what_it_did(tmp_path: Path) -> None:
     assert 0.5 in r.slept
 
 
+async def test_a_pinch_is_two_fingers_spread_apart_or_together_around_its_target(tmp_path: Path) -> None:
+    r = await rigged(tmp_path)
+    steps = [{"pinch": "e2", "scale": 2}, {"pinch": [201, 437], "scale": 0.5, "ms": 200}]
+    answer = await r.actions.act(r.instance, CALLER, steps, snapshot="none")
+    assert untimed(answer).splitlines() == [
+        'ok pinch e2 "General" (201,319) apart, 100 → 201pt',
+        "ok pinch (201,437) together, 201 → 100pt",
+    ]
+    fingers = [(e.phase, round(e.x), round(e.y), e.second and tuple(map(round, e.second))) for e in r.engine.hid_events]
+    assert fingers[0] == ("down", 151, 319, (251, 319)) and fingers[-1] == ("up", 151, 437, (251, 437))
+    assert len(fingers) == 24 + 1 + 12 + 1, "one move a frame, 400 ms then 200 ms"
+    assert all(second is not None for *_rest, second in fingers)
+    intents = [event for event in r.agent() if event["phase"] == "intent"]
+    assert [event["gesture"]["kind"] for event in intents] == ["pinch", "pinch"]
+    assert intents[0]["gesture"]["points"] == [(0.5, 0.3654)] and intents[0]["activity"] == "Pinching “General”"
+
+
+async def test_a_pinch_is_refused_where_the_device_takes_one_finger_or_has_no_room(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path, idb=FakeConnector("idb", capabilities=FULL_CONTROL - {Capability.INPUT_MULTITOUCH}))
+    one = AgentActions(rig.manager, rig.config, clock=rig.clock)
+    answer = await one.act(await rig.up(), CALLER, [{"pinch": [201, 437], "scale": 2}], snapshot="none")
+    assert untimed(answer) == (
+        "error step 1: idb touches the screen with one finger at a time, so it cannot pinch or use two fingers; a "
+        "simulator pinches through the native connector, and an Android device through scrcpy (sim-mirror android "
+        "setup)"
+    )
+    assert rig.idb.engine.hid_events == []
+    r = await rigged(tmp_path / "edge")
+    answer = await r.actions.act(r.instance, CALLER, [{"pinch": [10, 437], "scale": 3}], snapshot="none")
+    assert (
+        untimed(answer)
+        == "error step 1: (10,437) is too near the edge of the screen to pinch there; pinch nearer the middle"
+    )
+    assert r.engine.hid_events == []
+
+
+def test_a_pinchs_fingers_start_a_quarter_of_the_screen_apart_and_stay_on_it() -> None:
+    assert pinch_spreads(201, 402, 874, 2) == pytest.approx((100.5, 201))
+    assert pinch_spreads(201, 402, 874, 0.25) == pytest.approx((369.84, 100.5)), "kept 4% in from either side"
+    assert pinch_spreads(100, 402, 874, 4) == pytest.approx((100.5, 167.84))
+    assert pinch_spreads(201, 402, 874, 0.2) == pytest.approx((369.84, 100.5))
+    assert pinch_spreads(5, 402, 874, 2) == (20, 20), "no room at the edge"
+
+
 async def test_typing_into_a_field_taps_it_pastes_and_submits(tmp_path: Path) -> None:
     r = await rigged(tmp_path)
     await r.actions.act(r.instance, CALLER, [{"type": "Trip", "into": "e12", "submit": True}], snapshot="none")
@@ -832,6 +885,13 @@ async def test_a_step_that_cannot_be_played_on_this_screen_ends_the_batch_and_sa
         ({"drag": {"path": [[1, 1]]}}, "a drag is"),
         ({"drag": {"path": [[1, 1], [2]]}}, "a target is a ref"),
         ({"drag": {"path": [[1, 1], [2, 2]], "ms": 6000}}, "ms must be a whole number"),
+        ({"pinch": "e2"}, 'a pinch needs a "scale" from 0.2 to 5 other than 1: above 1 spreads the fingers apart'),
+        ({"pinch": "e2", "scale": 1}, 'a pinch needs a "scale"'),
+        ({"pinch": "e2", "scale": 6}, 'a pinch needs a "scale"'),
+        ({"pinch": "e2", "scale": True}, 'a pinch needs a "scale"'),
+        ({"pinch": "e2", "scale": "2"}, 'a pinch needs a "scale"'),
+        ({"pinch": {"at": "e2"}, "scale": 2}, "a target is a ref"),
+        ({"pinch": "e2", "scale": 2, "ms": 10}, "ms must be a whole number"),
         ({"type": ""}, "type takes text of 1 to 2000 characters"),
         ({"type": "a\x00b"}, "type takes text of 1 to 2000 characters"),
         ({"type": "Trip", "into": True}, "a target is a ref"),

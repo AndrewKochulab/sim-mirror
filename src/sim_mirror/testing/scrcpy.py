@@ -47,6 +47,8 @@ class Message:
 
     kind: str
     fields: tuple[object, ...] = ()
+    #: The pointer a touch is: `scrcpy.FINGER`, or `scrcpy.SECOND_FINGER` for the second of two at once.
+    pointer: int | None = None
 
 
 @dataclass
@@ -130,8 +132,8 @@ class FakeScrcpy:
     async def _message(self, kind: int, reader: asyncio.StreamReader) -> Message:
         if kind == scrcpy.INJECT_TOUCH:
             rest = await reader.readexactly(scrcpy._TOUCH.size - 1)
-            _, action, _pointer, x, y, w, h, pressure, _button, _buttons = scrcpy._TOUCH.unpack(bytes([kind]) + rest)
-            return Message("touch", (action, x, y, w, h, pressure))
+            _, action, pointer, x, y, w, h, pressure, _button, _buttons = scrcpy._TOUCH.unpack(bytes([kind]) + rest)
+            return Message("touch", (action, x, y, w, h, pressure), pointer)
         if kind == scrcpy.INJECT_KEYCODE:
             rest = await reader.readexactly(scrcpy._KEY.size - 1)
             _, action, code, _repeat, meta = scrcpy._KEY.unpack(bytes([kind]) + rest)

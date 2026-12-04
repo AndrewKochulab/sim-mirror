@@ -358,6 +358,31 @@ async def test_a_finger_is_sent_down_moving_and_up_in_the_displays_pixels(server
     await control.close()
 
 
+async def test_two_fingers_are_two_pointers_down_together_moving_and_lifted_second_first(server: FakeAdbServer) -> None:
+    fake = FakeScrcpy(server)
+    control = await control_of(server)
+    sink = ScrcpyInput(control, PIXEL, fixed())
+    await sink.hid(
+        stream([
+            HidEvent.fingers("down", (100, 200), (300, 200)),
+            HidEvent.fingers("down", (50, 200), (350, 200)),
+            HidEvent.fingers("up", (50, 200), (350, 200)),
+        ])
+    )  # fmt: skip
+    await settled(fake, 6)
+    first, second = scrcpy.FINGER, scrcpy.SECOND_FINGER
+    assert [(message.fields[:3], message.pointer) for message in fake.messages] == [
+        ((0, 262, 525), first),
+        ((0, 788, 525), second),
+        ((2, 131, 525), first),
+        ((2, 919, 525), second),
+        ((1, 919, 525), second),
+        ((1, 131, 525), first),
+    ]
+    assert scrcpy.touch(scrcpy.ACTION_DOWN, 1, 2, 3, 4)[2:10] == first.to_bytes(8, "big", signed=True)
+    await control.close()
+
+
 async def test_buttons_and_keys_are_androids_keys_with_command_as_control(server: FakeAdbServer) -> None:
     fake = FakeScrcpy(server)
     control = await control_of(server)

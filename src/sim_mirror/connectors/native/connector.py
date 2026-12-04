@@ -47,7 +47,9 @@ NAME = "native"
 #: Everything a device can be asked for; building is SimMirror's own, not a connector's.
 CAPABILITIES = frozenset(Capability) - {Capability.INPUT_POINTER, Capability.BUILD_PREVIEW}
 #: What the helper says it can do (``features``) that a capability needs: a helper built before it could is not asked.
-FEATURES = {Capability.ROTATE: "rotate"}
+FEATURES = {Capability.ROTATE: "rotate", Capability.INPUT_MULTITOUCH: "multitouch"}
+#: The helper's input transports that send two fingers at once: dtuhid's digitizer message carries one point.
+TWO_FINGERS = frozenset({"indigo"})
 #: What the helper says when it can answer what is at points of the screen (`connectors.base.PointReader`).
 POINTS_FEATURE = "at"
 
@@ -130,6 +132,8 @@ class NativeConnector:
             await self._launcher.stop(running)
             reasons = "; ".join(hello.reasons) or "it did not say why"
             raise ConnectorUnavailable(self._copy.helper_input_unreachable(reasons), 409)
+        if hello.hid not in TWO_FINGERS:
+            capabilities = capabilities - {Capability.INPUT_MULTITOUCH}
         warming = asyncio.ensure_future(_warm(client.accessibility))
 
         async def close() -> None:

@@ -21,7 +21,7 @@ Human-readable reference: [`docs/reference/protocol.md`](../docs/reference/proto
 | `v1/agent-event.schema.json` | `AgentIntent`, `AgentDone` |
 | `v1/screen-text.schema.json` | `ScreenText`, `TextBox`: the text a reading of the screen's pixels found, for a viewer to outline |
 | `v1/input-refused.schema.json` | `InputRefused`: a person's input the device did not take, and why, for the viewer it came from |
-| `v1/client-input.schema.json` | `TouchInput`, `ScrollInput`, `ButtonInput`, `KeyInput`, `TextInput`, `AppearanceInput` |
+| `v1/client-input.schema.json` | `TouchInput`, `ScrollInput`, `ButtonInput`, `KeyInput`, `TextInput`, `AppearanceInput`, `PointerInput`, `ChordInput`, `WheelInput`, `MultiTouchInput` |
 | `v1/http.schema.json` | What the daemon's routes answer inside `{"ok": true, "data": …}` -- `Health`, `Stopped`, `DeviceList`, `Chosen`, `EmbedTicket`, `Exchanged`, `Lease`, `Pause`, `TokenRecord`, `MadeToken`, `TokenList`, `Revoked` -- the agent routes' `AgentManifest` and `ToolResult`, a `Refusal`, and the `TokenKind` and `SessionKind` enums |
 | `v1/settings.schema.json` | The settings panel's HTTP shapes: `SettingsView`, `SettingEntry`, `RuleSpec`, `SettingsChange`, `SettingsRefusal`, and the `SettingEffect`, `SettingReach`, `SettingLayer`, `SettingsAccess` and `SettingsTarget` enums |
 | `v1/constants.json` | `PROTOCOL_VERSION`, binary frame tags, message, text and text-box limits, ticket and hello timeouts, how often refused input is said |
@@ -42,7 +42,9 @@ Human-readable reference: [`docs/reference/protocol.md`](../docs/reference/proto
    Annex-B bytes; a client's first H.264 frame is always a sync point with parameter sets).
 6. The client sends `ClientInput` messages. Anything else and any message over `MESSAGE_MAX_BYTES` is ignored. Input
    the device does not take -- it is not ready, or its connector refused it -- is answered with an `InputRefused` to
-   that client alone, at most once each `INPUT_REFUSED_EVERY_MS`.
+   that client alone, at most once each `INPUT_REFUSED_EVERY_MS`. A `MultiTouchInput` -- two fingers, such as a
+   pinch -- is sent only when the hello lists `input_multitouch`: an older server would drop it unread, and one whose
+   connector takes one finger at a time refuses it rather than play it as one finger.
 7. The server closes with `CLOSE_STOPPED` when the device is stopped and `CLOSE_RESTARTING` when it is restarting (a
    client reconnects after the latter).
 

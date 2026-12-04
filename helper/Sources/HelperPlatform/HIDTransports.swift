@@ -14,6 +14,10 @@ import XPC
 /// never a message.
 final class DTUHIDTransport: HIDTransport, @unchecked Sendable {
     static let service = "com.apple.coredevice.feature.remote.hid.digitizer"
+    /// Why two fingers are refused: no message of this service is known to carry a second finger.
+    static let oneFinger =
+        "the simulator takes touches through dtuhid here, which touches with one finger at a time, so it cannot pinch; "
+        + "set connectors.native.hid_transport to indigo to pinch"
 
     let name = "dtuhid"
     private let connection: xpc_connection_t
@@ -43,6 +47,7 @@ final class DTUHIDTransport: HIDTransport, @unchecked Sendable {
     }
 
     func send(_ step: HIDStep) throws {
+        if case .fingers = step { throw HelperFailure(Self.oneFinger, status: 409) }
         let (type, payload) = Self.message(step)
         let message = xpc_dictionary_create(nil, nil, 0)
         xpc_dictionary_set_string(message, "messageType", type)
@@ -60,7 +65,7 @@ final class DTUHIDTransport: HIDTransport, @unchecked Sendable {
     static func message(_ step: HIDStep) -> (String, xpc_object_t) {
         let payload = xpc_dictionary_create(nil, nil, 0)
         switch step {
-        case .touch(let phase, let x, let y):
+        case .touch(let phase, let x, let y), .fingers(let phase, let x, let y, _, _):
             let point = xpc_dictionary_create(nil, nil, 0)
             xpc_dictionary_set_double(point, "x", x)
             xpc_dictionary_set_double(point, "y", y)
@@ -136,6 +141,11 @@ final class IndigoTransport: HIDTransport, @unchecked Sendable {
         case .touch(let phase, let x, let y):
             var point = CGPoint(x: x, y: y)
             message = mouse(&point, nil, Self.digitizer, phase == .end ? 2 : 1, 1, 1, 0)
+        case .fingers(let phase, let x, let y, let x2, let y2):
+            // The second point is the second finger, as Simulator.app's Option-drag pinch sends it.
+            var point = CGPoint(x: x, y: y)
+            var second = CGPoint(x: x2, y: y2)
+            message = mouse(&point, &second, Self.digitizer, phase == .end ? 2 : 1, 1, 1, 0)
         case .button(let usage, let down):
             message = arbitrary(Self.digitizer, usage.page, usage.code, down ? 1 : 2)
         case .key(let code, let down):

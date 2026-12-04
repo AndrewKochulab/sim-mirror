@@ -40,7 +40,7 @@ export type Appearance = (typeof APPEARANCES)[number]
 
 // Something a connector can do with a device. The viewer and the agent tools offer only what the connector in use
 // can do.
-export const CAPABILITIES = ['lifecycle', 'device_list', 'appearance', 'open_url', 'app_install', 'app_launch', 'logs', 'screenshot', 'stream_jpeg', 'stream_h264', 'input_touch', 'input_pointer', 'input_button', 'input_key', 'input_text', 'element_tree', 'build_preview', 'record', 'status_bar', 'location', 'accessibility', 'rotate'] as const
+export const CAPABILITIES = ['lifecycle', 'device_list', 'appearance', 'open_url', 'app_install', 'app_launch', 'logs', 'screenshot', 'stream_jpeg', 'stream_h264', 'input_touch', 'input_pointer', 'input_button', 'input_key', 'input_text', 'element_tree', 'build_preview', 'record', 'status_bar', 'location', 'accessibility', 'rotate', 'input_multitouch'] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
 // What a device is: a simulator on this Mac, a real iPhone or iPad connected to it, or an Android device -- an
@@ -246,9 +246,25 @@ export interface WheelInput {
   dx: number
 }
 
+// Where one finger of a multi-touch is, as shares of the screen.
+export interface Finger {
+  nx: Share
+  ny: Share
+}
+
+// Two fingers' touch, such as a pinch: both go down, move and lift together, and a down, its moves and its up are
+// one gesture on the device. Sent only to a server whose hello lists the input_multitouch capability: an older
+// server, or a connector that takes one finger at a time, does not, and a viewer says so instead of sending it. A
+// server that gets one anyway refuses it (InputRefused) rather than playing it as one finger.
+export interface MultiTouchInput {
+  type: 'multi_touch'
+  phase: TouchPhase
+  fingers: Finger[]
+}
+
 // What a person does to the screen, sent by the viewer after the hello. The server acts on these and nothing else,
 // and ignores any other message.
-export type ClientInput = TouchInput | ScrollInput | ButtonInput | KeyInput | TextInput | AppearanceInput | PointerInput | ChordInput | WheelInput
+export type ClientInput = TouchInput | ScrollInput | ButtonInput | KeyInput | TextInput | AppearanceInput | PointerInput | ChordInput | WheelInput | MultiTouchInput
 
 // A width and a height.
 export interface Size {

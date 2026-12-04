@@ -222,6 +222,8 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         f"At most {MAX_STEPS} steps a call: split a longer walkthrough into several calls. "
         'Steps: {"tap": T}, {"long_press": T, "ms": 800}, {"swipe": {"from": T, "direction": "up"}} or {"swipe": '
         '{"from": T, "to": [x, y]}}, each with an optional "ms": 300, {"drag": {"path": [[x, y], ...], "ms": 600}}, '
+        '{"pinch": T, "scale": 2} (two fingers around T: above 1 spreads them, zooming in; below 1, from 0.2 to 5, '
+        'brings them together; optional "ms": 400; on a simulator or an Android device with scrcpy), '
         '{"type": "Groceries", "into": T, "clear": true, "submit": true} (the words to type are the value of "type"; '
         'typing adds to what a field already holds, "clear": true replaces it), {"press": "home" | "lock" | "return" '
         '| "back" | "delete" | "w" ...} -- back, app_switch and the volume on Android --, {"keys": "cmd+shift+t '

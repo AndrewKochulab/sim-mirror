@@ -5,8 +5,8 @@
     assert problems == []
 
 It probes, attaches to a device the connector's own fakes stand for, uses each role the reported capabilities
-promise -- a screenshot, the start of an H.264 stream, a tap, the accessibility document -- and closes the session
-twice. Every broken promise is listed, so one run says all that is wrong.
+promise -- a screenshot, the start of an H.264 stream, a tap, a pinch, the accessibility document -- and closes the
+session twice. Every broken promise is listed, so one run says all that is wrong.
 """
 
 from __future__ import annotations
@@ -72,6 +72,11 @@ async def _session_problems(session: DeviceSession, connector: Connector, report
             await session.input.hid(_tap(screen.width_pt / 2, screen.height_pt / 2))
         except ConnectorError as exc:
             problems.append(f"a tap in the middle of the screen is taken ({exc})")
+    if Capability.INPUT_MULTITOUCH in session.capabilities and session.input is not None:
+        try:
+            await session.input.hid(_pinch(screen.width_pt / 2, screen.height_pt / 2, screen.width_pt / 4))
+        except ConnectorError as exc:
+            problems.append(f"a pinch in the middle of the screen is taken ({exc})")
     if Capability.ELEMENT_TREE in session.capabilities and session.reader is not None:
         document: object = await session.reader.accessibility()
         if not isinstance(document, dict):
@@ -82,6 +87,13 @@ async def _session_problems(session: DeviceSession, connector: Connector, report
 async def _tap(x: float, y: float) -> AsyncIterator[HidEvent]:
     yield HidEvent.touch("down", x, y)
     yield HidEvent.touch("up", x, y)
+
+
+async def _pinch(x: float, y: float, spread: float) -> AsyncIterator[HidEvent]:
+    """Two fingers either side of a point, moving apart: a pinch that zooms in."""
+    yield HidEvent.fingers("down", (x - spread / 2, y), (x + spread / 2, y))
+    yield HidEvent.fingers("down", (x - spread, y), (x + spread, y))
+    yield HidEvent.fingers("up", (x - spread, y), (x + spread, y))
 
 
 async def _stream_problems(session: DeviceSession) -> list[str]:
