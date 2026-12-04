@@ -45,6 +45,31 @@ def test_a_drag_that_goes_nowhere_holds_and_a_zero_duration_is_one_frame() -> No
         gestures.drag([], 1)
 
 
+def test_a_pinch_is_two_fingers_either_side_of_a_point_moving_apart_or_together_evenly() -> None:
+    events = gestures.pinch((200, 400), 100, 160, 3 / 60)
+    assert [event.phase for _at, event in events] == ["down"] * 3 + ["up"]
+    assert [(event.x, event.second) for _at, event in events] == pytest.approx(
+        [(150, (250, 400)), (140, (260, 400)), (130, (270, 400)), (120, (280, 400))]
+    )
+    assert {event.y for _at, event in events} == {400}
+    assert [at for at, _event in events] == pytest.approx([0, 1 / 60, 2 / 60, 3 / 60])
+    together = gestures.pinch((10, 10), 40, 20, 0)
+    assert together == [
+        (0.0, HidEvent.fingers("down", (-10, 10), (30, 10))),
+        (gestures.STEP_S, HidEvent.fingers("up", (0, 10), (20, 10))),
+    ]
+    assert gestures.pinch((0, 0), 1, 2)[-1][0] == gestures.PINCH_S
+    with pytest.raises(ValueError, match="both spreads are more than 0 points"):
+        gestures.pinch((0, 0), 0, 10, 1)
+
+
+def test_two_fingers_are_a_touch_with_a_second_point_and_one_finger_has_none() -> None:
+    assert HidEvent.fingers("down", (1, 2), (3, 4)) == HidEvent("touch", "down", x=1, y=2, x2=3, y2=4)
+    assert HidEvent.fingers("up", (1, 2), (3, 4)).second == (3, 4)
+    assert HidEvent.touch("down", 1, 2).second is None
+    assert HidEvent("touch", "down", x2=3).second is None
+
+
 def test_keys_buttons_select_all_and_paste() -> None:
     assert gestures.key("return") == [(0.0, HidEvent.key(40, "down")), (0.05, HidEvent.key(40, "up"))]
     with pytest.raises(ValueError, match="not a key"):

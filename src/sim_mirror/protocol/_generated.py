@@ -128,6 +128,7 @@ Capability = Literal[
     "location",
     "accessibility",
     "rotate",
+    "input_multitouch",
 ]
 CAPABILITIES: tuple[Capability, ...] = (
     "lifecycle",
@@ -152,6 +153,7 @@ CAPABILITIES: tuple[Capability, ...] = (
     "location",
     "accessibility",
     "rotate",
+    "input_multitouch",
 )
 
 
@@ -513,9 +515,27 @@ class WheelInput(TypedDict):
     dx: float
 
 
+class Finger(TypedDict):
+    """Where one finger of a multi-touch is, as shares of the screen.
+    """
+    nx: Share
+    ny: Share
+
+
+class MultiTouchInput(TypedDict):
+    """Two fingers' touch, such as a pinch: both go down, move and lift together, and a down, its moves and its up
+    are one gesture on the device. Sent only to a server whose hello lists the input_multitouch capability: an
+    older server, or a connector that takes one finger at a time, does not, and a viewer says so instead of
+    sending it. A server that gets one anyway refuses it (InputRefused) rather than playing it as one finger.
+    """
+    type: Literal["multi_touch"]
+    phase: TouchPhase
+    fingers: list[Finger]
+
+
 #: What a person does to the screen, sent by the viewer after the hello. The server acts on these and nothing else,
 #: and ignores any other message.
-ClientInput = TouchInput | ScrollInput | ButtonInput | KeyInput | TextInput | AppearanceInput | PointerInput | ChordInput | WheelInput
+ClientInput = TouchInput | ScrollInput | ButtonInput | KeyInput | TextInput | AppearanceInput | PointerInput | ChordInput | WheelInput | MultiTouchInput
 
 
 class Size(TypedDict):

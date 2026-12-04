@@ -306,6 +306,8 @@ class ScreenRelay:
                     keyboard_is_us=self._manager.keyboard_is_us,
                     text=session.text,
                     buttons=session.pressable,
+                    multitouch=session.can(Capability.INPUT_MULTITOUCH),
+                    connector=session.connector,
                 )
                 self._person_session = session
             try:

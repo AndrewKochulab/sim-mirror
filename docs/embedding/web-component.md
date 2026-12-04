@@ -207,10 +207,12 @@ work the way they do in iPhone Mirroring:
   itself there.
 - **Swiping right from the left edge goes back.** A swipe to the right that starts within the left 10% of the screen
   goes down on the edge itself -- iOS's swipe back -- and lifts once it has crossed the screen.
-- **A pinch sends nothing.** Ctrl and the wheel (how Chromium and Firefox report a trackpad pinch) and Safari's gesture
-  events are kept from zooming the page over the screen. The protocol's touch is one finger
-  (`protocol/v1/client-input`), so there is no second finger to give it; a pinch needs a two-finger touch message and
-  a connector that plays it (see below).
+- **Pinching is two fingers** either side of the pointer. Ctrl and the wheel (how Chromium and Firefox report a
+  trackpad pinch) and Safari's gesture events put two fingers down side by side, a quarter of the screen's narrower
+  side apart, and move them apart or together as the trackpad zooms -- one `multi_touch` message a move
+  (`protocol/v1/client-input`). They lift when Safari's gesture ends, or once the wheel has been still for 120 ms. The
+  page never zooms over the screen. A pinch goes only to a device whose connector says it takes two fingers at once
+  (`input_multitouch`); on any other the viewer says it cannot pinch there, and sends nothing.
 - **The page scrolls as it did** wherever the pointer is not over the device's screen -- the bars beside it, a view-only
   mirror -- and while a menu is open over the screen.
 
@@ -218,8 +220,11 @@ A macOS app takes the wheel as a wheel (`input_pointer`). A person's finger, fro
 input to the server as before -- `touch` down, moves and up -- so the server's rule that an agent waits for a person
 who is touching the device holds for it unchanged.
 
-What a pinch would need: a client message with two fingers (a second `nx2`/`ny2` on `touch`, or a `pinch` message with
-a centre and a scale), a capability that says a connector plays it, `HidEvent` with a second point, and each connector:
-the native helper's dtuhid transport sends `IndigoDigitizerEvent` with only `pointOne`, and its Indigo transport passes
-no second point to `IndigoHIDMessageForMouseNSEvent`; idb's `HIDPinch` is in the bundled protocol file but not used;
-adb input has no second finger, and WebDriverAgent would take it as W3C actions.
+Which devices take a pinch:
+
+| Connector | Pinch |
+|---|---|
+| `native` (a simulator) | Yes, while the helper sends through Indigo -- `connectors.native.hid_transport` `indigo`, or `auto` beside Simulator.app. dtuhid's digitizer message carries one point, so a helper sending through it offers no pinch. |
+| `android` with scrcpy | Yes: two pointers. Through adb alone, no. |
+| `idb`, `iphone` (WebDriverAgent), `mac`, `simctl` | No: one finger at a time. |
+

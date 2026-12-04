@@ -134,6 +134,35 @@ async def test_a_drag_cancelled_midway_lifts_its_finger_so_other_touches_reach_t
         await helper.stop()
 
 
+async def test_two_fingers_go_as_one_event_and_a_pinch_cancelled_midway_lifts_both(socket_path: Path) -> None:
+    helper, client = await serving(socket_path)
+    held = asyncio.Event()
+
+    async def pinch() -> AsyncIterator[HidEvent]:
+        yield HidEvent.fingers("down", (100, 200), (300, 200))
+        held.set()
+        await asyncio.Event().wait()
+        yield HidEvent.fingers("up", (100, 200), (300, 200))  # pragma: no cover
+
+    try:
+        sending = asyncio.create_task(client.hid(pinch()))
+        await held.wait()
+        await asyncio.sleep(0.05)
+        sending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await sending
+        assert helper.engine.hid_events == [
+            HidEvent.fingers("down", (100, 200), (300, 200)),
+            HidEvent.fingers("up", (100, 200), (300, 200)),
+        ]
+        assert [request["events"] for request in helper.requests][-1] == [
+            {"kind": "touch", "phase": "up", "x": 100.0, "y": 200.0, "x2": 300.0, "y2": 200.0}
+        ]
+    finally:
+        await client.close()
+        await helper.stop()
+
+
 async def test_a_failed_touch_stream_lifts_its_finger_and_still_says_why(socket_path: Path) -> None:
     helper, client = await serving(socket_path)
 

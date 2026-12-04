@@ -28,7 +28,8 @@
         "status_bar",
         "location",
         "accessibility",
-        "rotate"
+        "rotate",
+        "input_multitouch"
       ]
     },
     "DeviceKind": {

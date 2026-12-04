@@ -50,6 +50,8 @@ INJECT_KEYCODE, INJECT_TEXT, INJECT_TOUCH, SET_CLIPBOARD, RESET_VIDEO = 0, 1, 2,
 ACTION_DOWN, ACTION_UP, ACTION_MOVE = 0, 1, 2
 #: The pointer a finger is: scrcpy's own id for a finger, not the mouse.
 FINGER = -2
+#: The pointer a second finger is, as scrcpy's own pinch names it: the server makes the two one multi-touch.
+SECOND_FINGER = -3
 _TOUCH = struct.Struct(">BBqiiHHHii")
 _KEY = struct.Struct(">BBiii")
 #: The most text one message types.
@@ -146,11 +148,12 @@ def reset_video() -> bytes:
     return struct.pack(">B", RESET_VIDEO)
 
 
-def touch(action: int, x: int, y: int, width: int, height: int) -> bytes:
-    """A finger going down, moving or lifting at a point of the display; full pressure while down."""
+def touch(action: int, x: int, y: int, width: int, height: int, pointer: int = FINGER) -> bytes:
+    """A finger going down, moving or lifting at a point of the display; full pressure while down. A second finger
+    down at once is another `pointer`."""
     pressure = 0 if action == ACTION_UP else 0xFFFF
     # A finger presses no mouse button: both button fields are 0.
-    return _TOUCH.pack(INJECT_TOUCH, action, FINGER, x, y, width, height, pressure, 0, 0)
+    return _TOUCH.pack(INJECT_TOUCH, action, pointer, x, y, width, height, pressure, 0, 0)
 
 
 def key(action: int, keycode: int, meta: int = 0) -> bytes:

@@ -30,6 +30,9 @@
     },
     {
       "$ref": "#/$defs/WheelInput"
+    },
+    {
+      "$ref": "#/$defs/MultiTouchInput"
     }
   ],
   "$defs": {
@@ -264,6 +267,47 @@
         "ny",
         "dy",
         "dx"
+      ]
+    },
+    "Finger": {
+      "description": "Where one finger of a multi-touch is, as shares of the screen.",
+      "type": "object",
+      "properties": {
+        "nx": {
+          "$ref": "common.schema.json#/$defs/Share"
+        },
+        "ny": {
+          "$ref": "common.schema.json#/$defs/Share"
+        }
+      },
+      "required": [
+        "nx",
+        "ny"
+      ]
+    },
+    "MultiTouchInput": {
+      "description": "Two fingers' touch, such as a pinch: both go down, move and lift together, and a down, its moves and its up are one gesture on the device. Sent only to a server whose hello lists the input_multitouch capability: an older server, or a connector that takes one finger at a time, does not, and a viewer says so instead of sending it. A server that gets one anyway refuses it (InputRefused) rather than playing it as one finger.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "multi_touch"
+        },
+        "phase": {
+          "$ref": "#/$defs/TouchPhase"
+        },
+        "fingers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Finger"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "type",
+        "phase",
+        "fingers"
       ]
     }
   }

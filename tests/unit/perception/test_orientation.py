@@ -95,6 +95,9 @@ async def test_touches_in_the_interface_go_to_the_screen_and_buttons_as_they_are
     sent = [event async for event in Interface(SCREEN, "landscape_right").events(given())]  # type: ignore[arg-type]
     assert sent == [HidEvent.touch("down", 312, 844), HidEvent.press("home", "down")]
     assert Interface(SCREEN).event(HidEvent.touch("up", 5, 6)) == HidEvent.touch("up", 5, 6)
+    # Both fingers of a pinch are turned onto the screen.
+    turned = Interface(SCREEN, "landscape_right").event(HidEvent.fingers("down", (844, 90), (744, 90)))
+    assert turned == HidEvent.fingers("down", (312, 844), (312, 744))
 
 
 def test_a_sideways_screenshot_is_asked_for_narrow_enough_to_be_no_wider_upright() -> None:

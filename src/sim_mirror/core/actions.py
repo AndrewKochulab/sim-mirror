@@ -2,9 +2,9 @@
 """What an agent does to a device: steps played in order, and drawn on every screen watching it.
 
 The agent tools come here for everything that looks at or touches a device. A call is a batch of steps -- tap, long
-press, swipe, drag, type, press, pause -- because a round trip is what an agent pays for, not a gesture. After the
-steps it can wait, for text to appear or go or for the screen to settle after an animation (`perception.wait`), and it
-answers with what changed on screen (`perception.snapshot`).
+press, swipe, drag, pinch, type, press, pause -- because a round trip is what an agent pays for, not a gesture. After
+the steps it can wait, for text to appear or go or for the screen to settle after an animation (`perception.wait`),
+and it answers with what changed on screen (`perception.snapshot`).
 
 **Every gesture is announced before it lands.** The device's `EventBus` carries an agent intent with the gesture's
 points as shares of the screen, so a viewer's pointer glides there; while anyone is watching, the gesture then waits
@@ -71,6 +71,7 @@ from sim_mirror.connectors.base import (
     Presence,
     Shot,
     button_refusal,
+    one_finger_only,
 )
 from sim_mirror.core import activity, gestures
 from sim_mirror.core.instance import DeviceInstance
@@ -115,6 +116,7 @@ STEP_KINDS = (
     "long_press",
     "swipe",
     "drag",
+    "pinch",
     "type",
     "press",
     "pause",
@@ -136,6 +138,7 @@ STEP_OPTIONS: dict[str, tuple[str, ...]] = {
     "long_press": ("ms", "modifiers"),
     "swipe": (),
     "drag": ("modifiers",),
+    "pinch": ("scale", "ms"),
     "type": ("into", "clear", "submit"),
     "press": ("modifiers",),
     "pause": (),
@@ -172,6 +175,16 @@ CALL_S = 300.0
 FRESH_S = 2.0
 #: How far a ref's element may move, in points, before a touch read against an older snapshot is refused.
 MOVED_PT = 10.0
+#: How far a pinch may zoom: the factor its fingers' spread changes by, above 1 apart (in), below 1 together (out).
+PINCH_SCALE = (0.2, 5.0)
+PINCH_MS = 400
+#: How far apart a pinch's fingers are when they are nearest -- where one that zooms in starts, one that zooms out
+#: ends -- as a share of the screen's narrower side.
+PINCH_SPREAD = 0.25
+#: The share of the screen's width a pinch's fingers keep clear of at either side, and how near they ever come, in
+#: points.
+PINCH_EDGE = 0.04
+PINCH_NEAREST_PT = 20.0
 #: How far a swipe given only a direction goes, as a share of the screen.
 SWIPE_SHARE = 0.35
 #: How long after tapping a field the text goes into it, so the field has focus.
@@ -201,7 +214,7 @@ TURN_SETTLE = {"settle_ms": 300, "timeout_ms": 3000}
 #: a list still moving only stops it -- on an iPhone 17 Pro a row read 0.8 s after a swipe and tapped was not opened.
 MOVED_SETTLE = {"settle_ms": 300, "timeout_ms": 2500}
 #: The gestures that set what is on the screen moving, to be waited out (`MOVED_SETTLE`).
-MOVING = frozenset({"swipe", "drag"})
+MOVING = frozenset({"swipe", "drag", "pinch"})
 
 PERSON_USING = "the person watching is using the device; try again in a moment"
 PAUSED = "a person has paused agents on this device; try again once they resume"
@@ -425,6 +438,16 @@ def _check_values(kind: str, what: Any, step: dict[str, Any]) -> None:
         for point in path:
             _check_target(point)
         _whole(what.get("ms"), 300, GESTURE_MS, "ms")
+    elif kind == "pinch":
+        _check_target(what)
+        scale = step.get("scale")
+        low, high = PINCH_SCALE
+        if not is_number(scale) or not isinstance(scale, (int, float)) or not low <= scale <= high or scale == 1:
+            raise ActionError(
+                f'a pinch needs a "scale" from {low:g} to {high:g} other than 1: above 1 spreads the fingers apart '
+                "(zooms in), below 1 brings them together (zooms out)"
+            )
+        _whole(step.get("ms"), PINCH_MS, GESTURE_MS, "ms")
     elif kind == "type":
         if not isinstance(what, str) or not 0 < len(what) <= TYPE_MAX or "\x00" in what:
             raise ActionError(f"type takes text of 1 to {TYPE_MAX} characters")
@@ -456,6 +479,18 @@ def _check_inner(number: int, kind: str, what: Any) -> None:
     if kind == "drag":
         refused += ' -- a drag moves as soon as it touches; {"long_press": T, "ms": 800} holds still'
     raise ActionError(refused)
+
+
+def pinch_spreads(x: float, width: float, height: float, scale: float) -> tuple[float, float]:
+    """How far apart, in points, a pinch at `x` across a screen `width` by `height` puts its fingers down and lifts
+    them, for `scale`: from `PINCH_SPREAD` of the narrower side to `scale` times that, or to it from `1 / scale`
+    times it -- each kept inside the screen, `PINCH_EDGE` of its width from either side. Equal spreads say there is
+    no room."""
+    nearest = PINCH_SPREAD * min(width, height)
+    start, end = (nearest, nearest * scale) if scale >= 1 else (nearest / scale, nearest)
+    edge = PINCH_EDGE * width
+    room = max(PINCH_NEAREST_PT, 2 * min(x - edge, width - edge - x))
+    return min(max(start, PINCH_NEAREST_PT), room), min(max(end, PINCH_NEAREST_PT), room)
 
 
 def _offers(instance: DeviceInstance, feature: str, *, default: bool = False) -> bool:
@@ -1308,6 +1343,8 @@ class AgentActions:
                 "drag", f"drag {_where(*points[0])} → {_where(*points[-1])} through {len(points)} points{kept}",
                 tuple(gestures.drag(points, ms / 1000)), tuple(points),
             )  # fmt: skip
+        if kind == "pinch":
+            return await self._pinch(instance, caller, what, step, max_elements)
         if kind == "type":
             return await self._typing(instance, caller, what, step, max_elements, guard)
         if kind == "press":
@@ -1324,6 +1361,29 @@ class AgentActions:
             return Gesture("press", f"press {what}{kept}", tuple(timed), caption=what)
         pause = _whole(what, 0, PAUSE_MS, "pause")
         return Gesture("pause", f"pause {pause}ms", pause_s=pause / 1000)
+
+    async def _pinch(
+        self, instance: DeviceInstance, caller: Caller, what: Any, step: dict[str, Any], max_elements: int
+    ) -> Gesture:
+        """Two fingers either side of a point, spread apart or brought together by the step's scale -- only on a device
+        whose connector takes two fingers at once, never played as one."""
+        if Capability.INPUT_MULTITOUCH not in instance.capabilities:
+            raise ActionError(
+                f"{one_finger_only(instance.connector)}; a simulator pinches through the native connector, and an "
+                "Android device through scrcpy (sim-mirror android setup)"
+            )
+        x, y, label, named = await self._target(instance, caller, what, max_elements)
+        interface = instance.interface
+        assert interface is not None
+        start, end = pinch_spreads(x, interface.screen.width_pt, interface.screen.height_pt, float(step["scale"]))
+        if start == end:
+            raise ActionError(f"{named} is too near the edge of the screen to pinch there; pinch nearer the middle")
+        ms = _whole(step.get("ms"), PINCH_MS, GESTURE_MS, "ms")
+        way = "apart" if end > start else "together"
+        return Gesture(
+            "pinch", f"pinch {named} {way}, {start:.0f} → {end:.0f}pt",
+            tuple(gestures.pinch((x, y), start, end, ms / 1000)), ((x, y),), label,
+        )  # fmt: skip
 
     def _chord(self, instance: DeviceInstance, key: str, held: tuple[str, ...], guard: ObserveGuard | None) -> Gesture:
         """A press of `key` -- one that is not text, or a character -- with `held` modifier keys down."""

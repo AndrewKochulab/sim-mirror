@@ -58,8 +58,8 @@ ADB = frozenset({
 })  # fmt: skip
 #: What only an emulator does: it is put somewhere through its console.
 EMULATOR_ONLY = frozenset({Capability.LOCATION})
-#: What scrcpy adds: the screen live.
-SCRCPY = frozenset({Capability.STREAM_H264})
+#: What scrcpy adds: the screen live, and two fingers at once -- adb's input taps and swipes with one.
+SCRCPY = frozenset({Capability.STREAM_H264, Capability.INPUT_MULTITOUCH})
 #: The most screenshots a second adb alone shows.
 FPS_LIMIT = 4
 

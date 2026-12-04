@@ -155,6 +155,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
   const input = attachInput({
     canvas, screen, send: (message) => stream.send(message), allows: stream.allows, blocked: () => layers.open,
     onUnsent: () => controls.tell('That did not reach the device: its screen is not connected.'),
+    onRefused: (message) => controls.tell(message),
   })
   const controls = createControls({
     el, picker: q('[data-smv-picker]'), display: q('[data-smv-display]'), recordSize: q('[data-smv-record-size]'),

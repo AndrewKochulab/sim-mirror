@@ -3,6 +3,7 @@ import Foundation
 
 /// One input event, as SimMirror sends it: a finger at a point, a hardware button or a keyboard key, down or up.
 /// Points are the screen's own portrait points, whichever way an app's interface is turned: so is a simulator's digitizer.
+/// A touch with a second point (`x2`, `y2`) is two fingers at once, down, moving and up together: a pinch.
 public struct HIDEvent: Equatable, Sendable, Codable {
     public enum Kind: String, Sendable, Codable { case touch, button, key }
     public enum Phase: String, Sendable, Codable { case down, up }
@@ -13,14 +14,21 @@ public struct HIDEvent: Equatable, Sendable, Codable {
     public let y: Double
     public let button: String
     public let code: Int
+    public let x2: Double?
+    public let y2: Double?
 
-    public init(kind: Kind, phase: Phase, x: Double = 0, y: Double = 0, button: String = "", code: Int = 0) {
+    public init(
+        kind: Kind, phase: Phase, x: Double = 0, y: Double = 0, button: String = "", code: Int = 0, x2: Double? = nil,
+        y2: Double? = nil
+    ) {
         self.kind = kind
         self.phase = phase
         self.x = x
         self.y = y
         self.button = button
         self.code = code
+        self.x2 = x2
+        self.y2 = y2
     }
 
     public init(from decoder: Decoder) throws {
@@ -31,6 +39,8 @@ public struct HIDEvent: Equatable, Sendable, Codable {
         y = try container.decodeIfPresent(Double.self, forKey: .y) ?? 0
         button = try container.decodeIfPresent(String.self, forKey: .button) ?? ""
         code = try container.decodeIfPresent(Int.self, forKey: .code) ?? 0
+        x2 = try container.decodeIfPresent(Double.self, forKey: .x2)
+        y2 = try container.decodeIfPresent(Double.self, forKey: .y2)
     }
 }
 
@@ -63,6 +73,8 @@ public enum DigitizerPhase: UInt64, Equatable, Sendable {
 public enum HIDStep: Equatable, Sendable {
     /// A finger at a fraction of the screen's width and height.
     case touch(DigitizerPhase, x: Double, y: Double)
+    /// Two fingers at once, each at a fraction of the screen's width and height.
+    case fingers(DigitizerPhase, x: Double, y: Double, x2: Double, y2: Double)
     case button(HIDUsage, down: Bool)
     case key(UInt32, down: Bool)
 }
@@ -167,14 +179,18 @@ public final class InputDriver: @unchecked Sendable {
     private func touch(_ event: HIDEvent) -> HIDStep {
         let x = Self.fraction(event.x, of: screen.widthPt)
         let y = Self.fraction(event.y, of: screen.heightPt)
+        let phase: DigitizerPhase
         switch event.phase {
         case .down:
-            defer { touching = true }
-            return .touch(touching ? .position : .start, x: x, y: y)
+            phase = touching ? .position : .start
+            touching = true
         case .up:
+            phase = .end
             touching = false
-            return .touch(.end, x: x, y: y)
         }
+        guard let x2 = event.x2, let y2 = event.y2 else { return .touch(phase, x: x, y: y) }
+        return .fingers(
+            phase, x: x, y: y, x2: Self.fraction(x2, of: screen.widthPt), y2: Self.fraction(y2, of: screen.heightPt))
     }
 
     /// A button's steps. Apple Pay has no usage of its own: it is the side button pressed twice.

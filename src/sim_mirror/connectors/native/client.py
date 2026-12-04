@@ -20,7 +20,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from sim_mirror.connectors.base import ConnectorError, Crop, HidEvent, Screen, Shot
@@ -236,17 +236,17 @@ class HelperClient:
         """Send events as they come. A finger still down when they stop early -- the call cancelled or failed mid-drag
         -- is lifted where it was: a simulator ignores every other touch, a person's in Simulator.app too, while one
         stays down."""
-        down: tuple[float, float] | None = None
+        down: HidEvent | None = None
         with _failures("sending input"):
             try:
                 async for event in events:
                     await self._send_input(event)
                     if event.kind == "touch":
-                        down = (event.x, event.y) if event.phase == "down" else None
+                        down = event if event.phase == "down" else None
             finally:
                 if down is not None:
                     with contextlib.suppress(Exception):
-                        await asyncio.shield(self._send_input(HidEvent.touch("up", *down)))
+                        await asyncio.shield(self._send_input(replace(down, phase="up")))
 
     async def _send_input(self, event: HidEvent) -> None:
         async with self._input_lock:
@@ -283,7 +283,10 @@ class HelperClient:
 
 def _event(event: HidEvent) -> dict[str, Any]:
     if event.kind == "touch":
-        return {"kind": "touch", "phase": event.phase, "x": event.x, "y": event.y}
+        touch: dict[str, Any] = {"kind": "touch", "phase": event.phase, "x": event.x, "y": event.y}
+        if event.second is not None:
+            touch["x2"], touch["y2"] = event.second
+        return touch
     if event.kind == "button":
         return {"kind": "button", "phase": event.phase, "button": event.button}
     return {"kind": "key", "phase": event.phase, "code": event.code}

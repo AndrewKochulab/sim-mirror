@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Gestures as timed input events: what a tap, a swipe or a drag is, touch by touch.
+"""Gestures as timed input events: what a tap, a swipe, a drag or a pinch is, touch by touch.
 
 Every function here is pure and returns ``(at_seconds, HidEvent)`` pairs; `play` turns them into the stream an input
 sink sends, sleeping until each one is due. The timing is the gesture: iOS reads a swipe's velocity from how far each
@@ -17,6 +17,7 @@ import math
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from itertools import pairwise
+from typing import Literal
 
 from sim_mirror.connectors.base import HidEvent
 
@@ -26,6 +27,7 @@ STEP_S = 1 / 60
 TAP_S = 0.05
 LONG_PRESS_S = 0.8
 SWIPE_S = 0.3
+PINCH_S = 0.4
 
 #: HID usage ids of the keys that are not text, in the protocol's order of `KEY_NAMES`.
 KEYS = {
@@ -120,6 +122,25 @@ def drag(points: Sequence[Point], duration_s: float) -> list[Timed]:
 
 def swipe(start: Point, end: Point, duration_s: float = SWIPE_S) -> list[Timed]:
     return drag([start, end], duration_s)
+
+
+def pinch(center: Point, start_spread: float, end_spread: float, duration_s: float = PINCH_S) -> list[Timed]:
+    """Two fingers down either side of `center`, side by side and `start_spread` points apart, moving apart or
+    together at an even speed until they are `end_spread` apart, then lifting: apart zooms in, together zooms out."""
+    if start_spread <= 0 or end_spread <= 0:
+        raise ValueError("a pinch's fingers are apart: both spreads are more than 0 points")
+    duration_s = max(duration_s, STEP_S)
+    steps = max(1, round(duration_s / STEP_S))
+    x, y = center
+
+    def at(spread: float, phase: Literal["down", "up"] = "down") -> HidEvent:
+        return HidEvent.fingers(phase, (x - spread / 2, y), (x + spread / 2, y))
+
+    events: list[Timed] = [(0.0, at(start_spread))]
+    for index in range(1, steps):
+        events.append((duration_s * index / steps, at(start_spread + (end_spread - start_spread) * index / steps)))
+    events.append((duration_s, at(end_spread, "up")))
+    return events
 
 
 def key(name: str) -> list[Timed]:

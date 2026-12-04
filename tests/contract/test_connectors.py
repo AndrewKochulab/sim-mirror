@@ -166,6 +166,7 @@ async def test_a_stream_that_does_not_start_at_a_key_frame_and_a_tap_that_fails_
     assert await check_connector(FakeConnector(engine=engine), CONFIG, BOOTED_UDID) == [
         "an H.264 stream starts at a key frame carrying its sequence parameter set",
         "a tap in the middle of the screen is taken (input cannot reach the simulator)",
+        "a pinch in the middle of the screen is taken (input cannot reach the simulator)",
     ]
 
 

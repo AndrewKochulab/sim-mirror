@@ -7,7 +7,8 @@ A connector probes its environment (`Connector.probe`): whether it can be used o
 `DeviceSession` with the roles the core drives -- each present only when the connector has the capabilities behind it:
 
 * `ScreenSource` -- the screen's size, screenshots, and with ``STREAM_H264`` an H.264 stream;
-* `InputSink` -- touches, buttons and keys, one stream per gesture (the ``INPUT_*`` capabilities);
+* `InputSink` -- touches, buttons and keys, one stream per gesture (the ``INPUT_*`` capabilities); two fingers at
+  once only with ``INPUT_MULTITOUCH``, which a sink without it is never sent;
 * `ScreenReader` -- what is on screen, as an accessibility document (``ELEMENT_TREE``);
 * `Rotator` -- turning a simulator, as Simulator.app's Device > Rotate does (``ROTATE``).
 
@@ -59,6 +60,8 @@ class Capability(str, Enum):
     LOCATION = "location"
     ACCESSIBILITY = "accessibility"
     ROTATE = "rotate"
+    #: Two fingers at once, such as a pinch (`HidEvent.fingers`): a connector without it takes one finger at a time.
+    INPUT_MULTITOUCH = "input_multitouch"
 
 
 #: The capabilities that need an `InputSink`.
@@ -104,7 +107,10 @@ class Crop:
 
 @dataclass(frozen=True)
 class HidEvent:
-    """One input event: a finger, a button or a key going down or up."""
+    """One input event: a finger, a button or a key going down or up.
+
+    A touch with a second finger (`x2`, `y2`) is two fingers at once: both down, moving and up together, as a pinch
+    is. Only a sink whose session has ``INPUT_MULTITOUCH`` is sent one."""
 
     kind: Literal["touch", "button", "key"]
     phase: Phase
@@ -112,10 +118,22 @@ class HidEvent:
     y: float = 0.0
     button: str = ""
     code: int = 0
+    x2: float | None = None
+    y2: float | None = None
 
     @classmethod
     def touch(cls, phase: Phase, x: float, y: float) -> HidEvent:
         return cls("touch", phase, x=x, y=y)
+
+    @classmethod
+    def fingers(cls, phase: Phase, first: tuple[float, float], second: tuple[float, float]) -> HidEvent:
+        """Two fingers touching at once, at `first` and `second`."""
+        return cls("touch", phase, x=first[0], y=first[1], x2=second[0], y2=second[1])
+
+    @property
+    def second(self) -> tuple[float, float] | None:
+        """Where the second finger of a two-finger touch is; None for one finger."""
+        return None if self.x2 is None or self.y2 is None else (self.x2, self.y2)
 
     @classmethod
     def press(cls, button: str, phase: Phase) -> HidEvent:
@@ -130,6 +148,11 @@ class HidEvent:
 
 class ConnectorError(Exception):
     """A call on a device that did not work, said so a person can act on it."""
+
+
+def one_finger_only(connector: str) -> str:
+    """Why a two-finger touch, such as a pinch, cannot be played on a device whose connector takes one finger."""
+    return f"{connector} touches the screen with one finger at a time, so it cannot pinch or use two fingers"
 
 
 def button_refusal(button: str, pressable: Sequence[str]) -> str | None:

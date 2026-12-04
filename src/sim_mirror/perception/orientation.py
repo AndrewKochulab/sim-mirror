@@ -134,7 +134,11 @@ class Interface:
         if event.kind != "touch" or not self.turned:
             return event
         x, y = self.on_device(event.x, event.y)
-        return replace(event, x=x, y=y)
+        second = event.second
+        if second is None:
+            return replace(event, x=x, y=y)
+        x2, y2 = self.on_device(*second)
+        return replace(event, x=x, y=y, x2=x2, y2=y2)
 
     async def events(self, events: AsyncIterable[HidEvent]) -> AsyncIterator[HidEvent]:
         """Events at points of the interface, as they come, at those points of the device's screen."""

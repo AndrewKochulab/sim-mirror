@@ -48,6 +48,29 @@ final class RecordingTransport: HIDTransport, @unchecked Sendable {
         #expect(InputDriver.fraction(3, of: 0) == 0)
     }
 
+    @Test func twoFingersAreOneContactWithBothPointsInFractionsOfTheScreen() throws {
+        let events = try JSONDecoder().decode(
+            [HIDEvent].self,
+            from: Data(#"[{"kind":"touch","phase":"down","x":100.5,"y":437,"x2":301.5,"y2":437}]"#.utf8)
+        )
+        #expect(events == [HIDEvent(kind: .touch, phase: .down, x: 100.5, y: 437, x2: 301.5, y2: 437)])
+        let transport = RecordingTransport()
+        let driver = InputDriver(transport: transport, screen: iPhone17)
+        try driver.play(events)
+        try driver.play([
+            HIDEvent(kind: .touch, phase: .down, x: 0, y: 437, x2: 402, y2: 437),
+            HIDEvent(kind: .touch, phase: .up, x: -5, y: 874, x2: 500, y2: 874),
+            HIDEvent(kind: .touch, phase: .down, x: 201, y: 437, x2: 201),
+        ])
+        #expect(transport.sent == [
+            .fingers(.start, x: 0.25, y: 0.5, x2: 0.75, y2: 0.5),
+            .fingers(.position, x: 0, y: 0.5, x2: 1, y2: 0.5),
+            .fingers(.end, x: 0, y: 1, x2: 1, y2: 1),
+            // A second point without both its coordinates is one finger.
+            .touch(.start, x: 0.5, y: 0.5),
+        ])
+    }
+
     @Test func buttonsAreConsumerUsagesAndApplePayIsTheSideButtonTwice() throws {
         #expect(try InputDriver.button("home", down: true) == [.button(.menu, down: true)])
         #expect(try InputDriver.button("lock", down: false) == [.button(.power, down: false)])

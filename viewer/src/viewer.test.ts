@@ -28,7 +28,7 @@ import {
 } from './protocol.generated'
 import { readDevice } from './status-view'
 import { STYLE_ID } from './styles'
-import { MOVE_MS, TYPE_SETTLE_MS } from './viewer-input'
+import { MOVE_MS, NO_PINCH, TYPE_SETTLE_MS } from './viewer-input'
 import { WHEEL_LIFT_MS } from './wheel-touch'
 import { RECONNECT_MS, readServerHello } from './viewer-stream'
 import { settingsView } from '../test-support/settings'
@@ -266,24 +266,88 @@ describe('createViewer', () => {
     canvas.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }))
   })
 
-  it('keeps a pinch from zooming the page over the screen, and sends nothing for it', async () => {
+  it('pinches two fingers around the pointer for a ctrl+wheel over the screen, and leaves one beside it to the page', async () => {
     vi.useFakeTimers(INPUT_CLOCK)
     const { canvas } = await live()
-    const pinch = new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: -8, ctrlKey: true, cancelable: true })
-    canvas.dispatchEvent(pinch)
-    const beside = new WheelEvent('wheel', { clientX: 450, clientY: 437, deltaY: -8, ctrlKey: true, cancelable: true })
+    const zoom = (deltaY: number, x = 201) =>
+      new WheelEvent('wheel', { clientX: x, clientY: 437, deltaY, ctrlKey: true, cancelable: true })
+    const beside = zoom(-8, 450)
     canvas.dispatchEvent(beside)
-    const safari = (type: string, init: { clientX?: number; clientY?: number } = {}) => {
+    const pinch = zoom(-100 * Math.log(2))
+    canvas.dispatchEvent(pinch)
+    vi.advanceTimersByTime(MOVE_MS)
+    // Once the fingers are down, the wheel keeps pinching wherever the pointer has gone, and scrolls nothing.
+    const after = zoom(0, 450)
+    canvas.dispatchEvent(after)
+    const scroll = new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: 30, cancelable: true })
+    canvas.dispatchEvent(scroll)
+    vi.advanceTimersByTime(WHEEL_LIFT_MS)
+    expect([beside.defaultPrevented, pinch.defaultPrevented, after.defaultPrevented, scroll.defaultPrevented])
+      .toEqual([false, true, true, true])
+    const at = (phase: string, left: number, right: number) =>
+      ({ type: 'multi_touch', phase, fingers: [{ nx: left, ny: 0.5 }, { nx: right, ny: 0.5 }] })
+    expect(socket().sent).toEqual([at('down', 0.375, 0.625), at('move', 0.25, 0.75), at('up', 0.25, 0.75)])
+  })
+
+  it('pinches with Safari’s gesture events, its scale the fingers’ spread', async () => {
+    vi.useFakeTimers(INPUT_CLOCK)
+    const { canvas } = await live()
+    const safari = (type: string, init: { clientX?: number; clientY?: number; scale?: number } = {}) => {
       const event = new Event(type, { cancelable: true })
       Object.assign(event, init)
       canvas.dispatchEvent(event)
       return event.defaultPrevented
     }
-    expect([pinch.defaultPrevented, beside.defaultPrevented]).toEqual([true, false])
-    expect([safari('gesturestart'), safari('gesturechange', { clientX: 201, clientY: 437 })]).toEqual([true, true])
-    expect(safari('gesturechange', { clientX: 450, clientY: 437 })).toBe(false)
-    expect(safari("gesturechange", { clientX: 450 })).toBe(false)
+    // Beside the screen it is the page's; with nowhere to say, it is kept from zooming the page and does nothing.
+    expect(safari('gesturestart', { clientX: 450, clientY: 437 })).toBe(false)
+    expect(safari('gesturechange', { clientX: 450, clientY: 437, scale: 2 })).toBe(false)
+    expect(safari('gestureend')).toBe(false)
+    expect([safari('gesturestart'), safari('gesturechange', { scale: 2 })]).toEqual([true, true])
+    expect(socket().sent).toEqual([])
+    expect(safari('gesturestart', { clientX: 201, clientY: 437, scale: 1 })).toBe(true)
+    // A ctrl+wheel Safari may send beside its gestures adds nothing to them.
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: 50, ctrlKey: true }))
+    expect(safari('gesturechange', { clientX: 450, clientY: 437, scale: 0.5 })).toBe(true)
+    vi.advanceTimersByTime(MOVE_MS)
+    expect(safari('gestureend', { clientX: 201, clientY: 437, scale: 0.5 })).toBe(true)
+    const at = (phase: string, left: number, right: number) =>
+      ({ type: 'multi_touch', phase, fingers: [{ nx: left, ny: 0.5 }, { nx: right, ny: 0.5 }] })
+    expect(socket().sent).toEqual([at('down', 0.375, 0.625), at('move', 0.4375, 0.5625), at('up', 0.4375, 0.5625)])
+    // A press lifts a pinch under way: one gesture at a time.
+    safari('gesturestart', { clientX: 201, clientY: 437 })
+    canvas.dispatchEvent(pointer('pointerdown', 201, 437))
+    expect(socket().sent.slice(-3)).toEqual([
+      at('down', 0.375, 0.625), at('up', 0.375, 0.625), { type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 },
+    ])
+    // Nor does a pinch start while a finger drags.
+    safari('gesturestart', { clientX: 201, clientY: 437 })
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: -50, ctrlKey: true }))
+    expect(socket().sent).toHaveLength(6)
+  })
+
+  it('says a device that takes one finger at a time cannot be pinched, and sends nothing for it', async () => {
+    vi.useFakeTimers(INPUT_CLOCK)
+    const hello = { ...HELLO, capabilities: FULL.filter((capability) => capability !== 'input_multitouch') }
+    const { canvas, $ } = await live({}, hello)
+    const pinch = new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: -8, ctrlKey: true, cancelable: true })
+    canvas.dispatchEvent(pinch)
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: -8, ctrlKey: true }))
     vi.advanceTimersByTime(WHEEL_LIFT_MS)
+    expect(pinch.defaultPrevented).toBe(true)
+    expect($<HTMLElement>('[data-smv-note]').textContent).toBe(NO_PINCH)
+    expect(socket().sent).toEqual([])
+  })
+
+  it('takes a pinch over a view-only mirror or a macOS app as no zoom of the page, and sends nothing', async () => {
+    vi.useFakeTimers(INPUT_CLOCK)
+    const { canvas } = await live({}, { ...HELLO, capabilities: VIEW_ONLY })
+    const pinch = new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: -8, ctrlKey: true, cancelable: true })
+    canvas.dispatchEvent(pinch)
+    const gesture = new Event('gesturestart', { cancelable: true })
+    Object.assign(gesture, { clientX: 201, clientY: 437 })
+    canvas.dispatchEvent(gesture)
+    vi.advanceTimersByTime(WHEEL_LIFT_MS)
+    expect([pinch.defaultPrevented, gesture.defaultPrevented]).toEqual([true, true])
     expect(socket().sent).toEqual([])
   })
 

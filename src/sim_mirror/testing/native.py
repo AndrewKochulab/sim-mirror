@@ -190,6 +190,8 @@ async def _events(raw: list[dict[str, Any]]) -> AsyncIterator[HidEvent]:
             y=float(event.get("y", 0.0)),
             button=str(event.get("button", "")),
             code=int(event.get("code", 0)),
+            x2=float(event["x2"]) if "x2" in event else None,
+            y2=float(event["y2"]) if "y2" in event else None,
         )
 
 

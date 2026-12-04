@@ -24,7 +24,7 @@ from sim_mirror.testing.fakes import BOOTED_UDID, SELECTED_XCODE, FakeEngine, Fa
 from sim_mirror.testing.native import FakeHelper, FakeHelperSpawn, short_run_dir
 
 CONFIG = SimConfig.defaults()
-THIS_VERSION = HelperVersion(__version__, 1, "1171.7", ("render", "capture", "rotate", "at"))
+THIS_VERSION = HelperVersion(__version__, 1, "1171.7", ("render", "capture", "rotate", "at", "multitouch"))
 #: A helper of this version built before it could turn a device.
 UNTURNING = HelperVersion(__version__, 1, "1171.7", ("render", "capture"))
 
@@ -83,7 +83,7 @@ async def test_with_a_helper_of_this_version_it_has_every_capability_but_buildin
         report = await connector.probe(CONFIG)
         assert report.available and report.name == "native" and report.capabilities == CAPABILITIES
         assert Capability.BUILD_PREVIEW not in CAPABILITIES and Capability.INPUT_TOUCH in CAPABILITIES
-        assert Capability.ROTATE in CAPABILITIES
+        assert Capability.ROTATE in CAPABILITIES and Capability.INPUT_MULTITOUCH in CAPABILITIES
         binary = str(tmp_path / "bin" / "sim-mirror-helper")
         assert report.versions == {"sim-mirror-helper": binary, "version": __version__, "CoreSimulator": "1171.7"}
         await connector.probe(CONFIG)
@@ -93,7 +93,10 @@ async def test_with_a_helper_of_this_version_it_has_every_capability_but_buildin
 async def test_a_helper_built_before_it_could_turn_a_device_is_used_but_not_asked_to(tmp_path: Path) -> None:
     async with native(tmp_path, versions=Versions(UNTURNING)) as (connector, spawn, _versions):
         report = await connector.probe(CONFIG)
-        assert report.available and report.capabilities == CAPABILITIES - {Capability.ROTATE}
+        assert report.available and report.capabilities == CAPABILITIES - {
+            Capability.ROTATE,
+            Capability.INPUT_MULTITOUCH,
+        }
         session = await connector.attach(BOOTED_UDID, CONFIG)
         try:
             assert session.capabilities == report.capabilities and session.rotator is None
@@ -143,7 +146,7 @@ async def test_a_helper_of_another_version_is_not_used(tmp_path: Path, answer: H
 
 async def test_attaching_starts_a_helper_that_drives_the_device_and_closing_ends_it(tmp_path: Path) -> None:
     config = CONFIG.with_values(native_hid_transport="indigo", native_idle_key_frames=False, native_startup_timeout=9)
-    async with native(tmp_path) as (connector, spawn, _versions):
+    async with native(tmp_path, helper=FakeHelper(hid="indigo")) as (connector, spawn, _versions):
         session = await connector.attach(BOOTED_UDID, config)
         try:
             argv, _log = spawn.started[0]
@@ -162,6 +165,18 @@ async def test_attaching_starts_a_helper_that_drives_the_device_and_closing_ends
             await session.close()
         assert not session.alive
         assert await connector.reap_orphans() == 0
+
+
+async def test_a_helper_sending_through_dtuhid_offers_no_pinch_since_its_touches_are_one_finger(
+    tmp_path: Path,
+) -> None:
+    async with native(tmp_path, helper=FakeHelper(hid="dtuhid")) as (connector, _spawn, _versions):
+        assert Capability.INPUT_MULTITOUCH in (await connector.probe(CONFIG)).capabilities
+        session = await connector.attach(BOOTED_UDID, CONFIG)
+        try:
+            assert session.capabilities == CAPABILITIES - {Capability.INPUT_MULTITOUCH}
+        finally:
+            await session.close()
 
 
 async def test_a_helper_that_cannot_send_input_is_ended_and_refused_saying_why(tmp_path: Path) -> None:

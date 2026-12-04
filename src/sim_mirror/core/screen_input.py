@@ -2,14 +2,17 @@
 """What a person does to the screen in a viewer, as input the device takes.
 
 The screen socket accepts the protocol's short list of messages and nothing else (`protocol/v1/client-input`): a finger
-going down, moving and lifting; a scroll; a hardware button; a key that is not text; text; the appearance. Coordinates
-arrive as shares of the frame -- 0 to 1 across and down -- so the page never needs the device's size, and become points
-here.
+going down, moving and lifting, or two at once; a scroll; a hardware button; a key that is not text; text; the
+appearance. Coordinates arrive as shares of the frame -- 0 to 1 across and down -- so the page never needs the
+device's size, and become points here.
 
 A finger's down, moves and up are one input stream, as a real finger is one touch: `PersonInput` opens the stream on
 down, feeds it on every move, and ends it on up or cancel -- or, for a window that went away mid-drag, lifts the finger
-where it last was. Text is typed or pasted as the scope's ``device.typing`` says (`text_entry`), the way an agent's
-is. Nothing here installs, launches or opens anything: that is the agent tools' business, under their own checks.
+where it last was. Two fingers -- a pinch -- are one stream the same way, on a device whose connector takes them
+(``INPUT_MULTITOUCH``); anywhere else their down is refused, saying why, rather than played as one finger, and their
+moves and up are dropped. One gesture at a time: a finger going down lifts whatever is down first. Text is typed or
+pasted as the scope's ``device.typing`` says (`text_entry`), the way an agent's is. Nothing here installs, launches
+or opens anything: that is the agent tools' business, under their own checks.
 
 On a device whose connector cannot take input (the simctl mirror), only the appearance -- which simctl sets -- is
 acted on; everything else is ignored, as a viewer showing a mirror sends none.
@@ -20,8 +23,8 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import AsyncIterator, Callable, Sequence
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, replace
+from typing import Any, Literal
 
 from sim_mirror.connectors.base import (
     IOS_BUTTONS,
@@ -32,6 +35,7 @@ from sim_mirror.connectors.base import (
     Screen,
     TextSink,
     button_refusal,
+    one_finger_only,
 )
 from sim_mirror.core import gestures
 from sim_mirror.core.device_changes import Changes
@@ -52,6 +56,9 @@ class Command:
     name: str = ""
     text: str = ""
     dx: float = 0.0
+    #: The second finger of a two-finger touch (``multi_touch``).
+    x2: float = 0.0
+    y2: float = 0.0
 
 
 def _fraction(value: Any) -> float | None:
@@ -67,11 +74,24 @@ def _point(message: dict[str, Any], screen: Screen) -> tuple[float, float] | Non
     return across * screen.width_pt, down * screen.height_pt
 
 
+def _fingers(message: dict[str, Any], screen: Screen) -> Command | None:
+    phase, fingers = message.get("phase"), message.get("fingers")
+    if phase not in TOUCH_PHASES or not isinstance(fingers, list) or len(fingers) != 2:
+        return None
+    points = [_point(finger, screen) if isinstance(finger, dict) else None for finger in fingers]
+    if points[0] is None or points[1] is None:
+        return None
+    (x, y), (x2, y2) = points[0], points[1]
+    return Command("multi_touch", phase=phase, x=x, y=y, x2=x2, y2=y2)
+
+
 def translate(message: Any, screen: Screen) -> Command | None:
     """The command one viewer message becomes; None for anything not on the list."""
     if not isinstance(message, dict):
         return None
     kind = message.get("type")
+    if kind == "multi_touch":
+        return _fingers(message, screen)
     if kind in ("touch", "scroll", "wheel", "pointer"):
         point = _point(message, screen)
         if point is None:
@@ -119,6 +139,13 @@ def translate(message: Any, screen: Screen) -> Command | None:
     return None
 
 
+def _event(phase: Literal["down", "up"], command: Command) -> HidEvent:
+    """The touch event a touch command is: one finger, or two."""
+    if command.kind == "multi_touch":
+        return HidEvent.fingers(phase, (command.x, command.y), (command.x2, command.y2))
+    return HidEvent.touch(phase, command.x, command.y)
+
+
 async def _finger(events: asyncio.Queue[HidEvent | None]) -> AsyncIterator[HidEvent]:
     while (event := await events.get()) is not None:
         yield event
@@ -137,8 +164,13 @@ class PersonInput:
         keyboard_is_us: KeyboardCheck = mac_keyboard_is_us,
         text: TextSink | None = None,
         buttons: Sequence[str] = IOS_BUTTONS,
+        multitouch: bool = False,
+        connector: str = "this device's connector",
     ) -> None:
         self._sink = sink
+        #: Whether the device takes two fingers at once (``INPUT_MULTITOUCH``), and what to name when it does not.
+        self._multitouch = multitouch
+        self._connector = connector
         #: The buttons this device has: a person's press of another is refused before it reaches the connector.
         self._buttons = buttons
         #: What types text whole on this device, when it can: then no key is pressed and nothing pasted.
@@ -152,7 +184,8 @@ class PersonInput:
         self._keyboard_is_us = keyboard_is_us
         self._events: asyncio.Queue[HidEvent | None] | None = None
         self._stream: asyncio.Task[None] | None = None
-        self._last = (0.0, 0.0)
+        #: Where the fingers down last were, lifted there when the stream ends.
+        self._last = HidEvent.touch("up", 0.0, 0.0)
 
     async def run(self, command: Command) -> None:
         if command.kind == "appearance":
@@ -175,7 +208,7 @@ class PersonInput:
                 action["text"] = command.text
             await sink.mac_action(action)
             return
-        if command.kind == "touch":
+        if command.kind in ("touch", "multi_touch"):
             await self._touch(sink, command)
             return
         if command.kind == "scroll":
@@ -199,21 +232,26 @@ class PersonInput:
         await sink.hid(gestures.play(events))
 
     async def _touch(self, sink: InputSink, command: Command) -> None:
+        two = command.kind == "multi_touch"
         if command.phase == "down":
             try:
                 await self._lift()
             finally:
+                if two and not self._multitouch:
+                    # Never played as one finger: a pinch that became a drag would scroll what it meant to zoom.
+                    raise ConnectorError(one_finger_only(self._connector))
                 # A finger the device refused before is said, and this one still goes down.
                 self._events = asyncio.Queue()
                 self._stream = asyncio.get_running_loop().create_task(sink.hid(_finger(self._events)))
-                self._last = (command.x, command.y)
-                self._events.put_nowait(HidEvent.touch("down", command.x, command.y))
+                self._last = _event("down", command)
+                self._events.put_nowait(self._last)
             return
-        if self._events is None:
+        if self._events is None or (self._last.second is not None) != two:
+            # Nothing down, or not this many fingers: the rest of a gesture whose down was refused or lifted.
             return
-        self._last = (command.x, command.y)
+        self._last = _event("down", command)
         if command.phase == "move":
-            self._events.put_nowait(HidEvent.touch("down", command.x, command.y))
+            self._events.put_nowait(self._last)
         else:
             await self._lift()
 
@@ -224,7 +262,7 @@ class PersonInput:
         self._events = self._stream = None
         if events is None or stream is None:
             return
-        events.put_nowait(HidEvent.touch("up", *self._last))
+        events.put_nowait(replace(self._last, phase="up"))
         events.put_nowait(None)
         await stream
 

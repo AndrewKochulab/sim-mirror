@@ -10,15 +10,17 @@
  *
  * Two fingers scrolling on a trackpad, or a mouse's wheel, are a finger dragged on a touch screen (`wheel-touch.ts`):
  * it scrolls either way, follows the trackpad's momentum, and goes back from the left edge. A macOS app takes the
- * wheel as a wheel. A pinch -- ctrl and the wheel in Chromium and Firefox, a gesture in Safari -- is kept from zooming
- * the page over the screen, and sends nothing: the protocol's touch is one finger. Only a wheel over the screen, or
- * one that keeps a finger moving there, is taken from the page; anywhere else the page scrolls.
+ * wheel as a wheel. A pinch -- ctrl and the wheel in Chromium and Firefox, a gesture in Safari -- is two fingers
+ * pinching around the pointer (`pinch-touch.ts`) on a device that takes two at once (`input_multitouch`), and is kept
+ * from zooming the page over the screen; on any other the viewer says it cannot pinch, and sends nothing. Only a wheel
+ * over the screen, or one that keeps fingers moving there, is taken from the page; anywhere else the page scrolls.
  *
  * While a menu is open over the screen (`blocked`) nothing is sent: a key typed there, or the press that closes the
  * menu, is meant for the menu.
  */
 import { TEXT_MAX_CHARS, type Capability, type ClientInput, type KeyName } from './protocol.generated'
 import type { ScreenCanvas } from './screen-canvas'
+import { createPinchTouch } from './pinch-touch'
 import { createWheelTouch } from './wheel-touch'
 
 /** The keys that reach the device by name, from `KeyboardEvent.key` to what the protocol calls them. */
@@ -42,7 +44,14 @@ export interface InputOptions {
   blocked(): boolean
   /** A touch, a key or text went nowhere: the screen is not connected. */
   onUnsent?(): void
+  /** Something a person did that this device cannot take, said once. */
+  onRefused?(message: string): void
 }
+
+/** What a pinch on a device that takes one finger at a time says. */
+export const NO_PINCH =
+  'This device cannot be pinched from here: it takes one finger at a time. A simulator pinches through SimMirror’s '
+  + 'native connector, and an Android device through scrcpy.'
 
 export interface ViewerInput {
   /** Send what was typed but not sent yet. */
@@ -52,7 +61,7 @@ export interface ViewerInput {
   destroy(): void
 }
 
-export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }: InputOptions): ViewerInput {
+export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, onRefused }: InputOptions): ViewerInput {
   /** Send what a person meant as one thing -- a finger down, a key, some text -- and say so when it went nowhere. A
    * move or a lift that went nowhere follows a down that was already said. */
   const deliver = (message: ClientInput) => {
@@ -104,6 +113,17 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     moveMs: MOVE_MS,
     onUnsent,
   })
+  const pinch = createPinchTouch({
+    area: () => screen.area(),
+    points: () => screen.size(),
+    send,
+    can: () => allows('input_multitouch'),
+    moveMs: MOVE_MS,
+    onUnsent,
+    onRefused: () => onRefused?.(NO_PINCH),
+  })
+  /** Whether Safari's gesture events are saying the pinch under way: a wheel then says nothing more of it. */
+  let gesturing = false
 
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button === 2 && !blocked() && allows('input_pointer')) {
@@ -116,8 +136,9 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     const at = screen.point(event)
     if (!at.inside) return
     event.preventDefault()
-    // A finger the wheel put down lifts first: one finger at a time.
+    // Fingers the wheel or a pinch put down lift first: one gesture at a time.
     touchWheel.lift()
+    pinch.lift()
     finger = event.pointerId
     if (typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId)
     canvas.focus()
@@ -148,10 +169,19 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     const at = screen.point(event)
     if (blocked()) {
       touchWheel.lift()
+      pinch.lift()
       return
     }
     if (event.ctrlKey) {
-      // A pinch: kept from zooming the page over the screen, with nothing to send.
+      // A pinch: never a zoom of the page over the screen, and two fingers on a device that takes them.
+      if (at.inside || pinch.active) event.preventDefault()
+      if (gesturing || finger !== null || !allows('input_touch') || allows('input_pointer')) return
+      touchWheel.lift()
+      pinch.wheel(event, at)
+      return
+    }
+    if (pinch.active) {
+      // A scroll while fingers pinch is part of the pinch, not a finger of its own.
       if (at.inside) event.preventDefault()
       return
     }
@@ -170,15 +200,30 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     }
     if (touchWheel.wheel(event, at)) event.preventDefault()
   }, { passive: false })
-  // Safari's pinch: the same, as gestures rather than a wheel.
-  const pinch = (event: Event) => {
-    const where = event as Event & { clientX?: number; clientY?: number }
-    if (where.clientX === undefined || screen.point({ clientX: where.clientX, clientY: where.clientY ?? 0 }).inside) {
-      event.preventDefault()
-    }
-  }
-  canvas.addEventListener('gesturestart', pinch)
-  canvas.addEventListener('gesturechange', pinch)
+  // Safari's pinch: the same, as gestures rather than a wheel, with the scale since it began.
+  type Gesture = Event & { clientX?: number; clientY?: number; scale?: number }
+  const over = (event: Gesture) =>
+    event.clientX === undefined ? null : screen.point({ clientX: event.clientX, clientY: event.clientY ?? 0 })
+  canvas.addEventListener('gesturestart', (event: Gesture) => {
+    const at = over(event)
+    if (at !== null && !at.inside) return
+    event.preventDefault()
+    if (at === null || blocked() || finger !== null || !allows('input_touch') || allows('input_pointer')) return
+    touchWheel.lift()
+    gesturing = true
+    pinch.start(at)
+  })
+  canvas.addEventListener('gesturechange', (event: Gesture) => {
+    const at = over(event)
+    if (gesturing || at === null || at.inside) event.preventDefault()
+    if (gesturing && event.scale !== undefined) pinch.scale(event.scale)
+  })
+  canvas.addEventListener('gestureend', (event: Gesture) => {
+    if (!gesturing) return
+    event.preventDefault()
+    gesturing = false
+    pinch.end()
+  })
   canvas.addEventListener('contextmenu', (event) => event.preventDefault())
   canvas.addEventListener('keydown', (event) => {
     // The device gets the keys; the page's own shortcuts do not see them.
@@ -217,10 +262,13 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     flushTyped,
     releaseFinger() {
       finger = null
+      gesturing = false
       touchWheel.release()
+      pinch.release()
     },
     destroy() {
       touchWheel.destroy()
+      pinch.destroy()
       if (typeTimer !== null) window.clearTimeout(typeTimer)
       if (pending !== null) window.clearTimeout(pending)
     },

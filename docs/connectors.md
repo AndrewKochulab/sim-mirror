@@ -18,6 +18,7 @@ Android device, whichever connector is in use; a connector owns the screen, inpu
 | `stream_jpeg`, `stream_h264` | The live screen as JPEG frames or as H.264 |
 | `input_pointer` | App-scoped clicks, hover, scrolling, key chords and menu paths |
 | `input_touch`, `input_button`, `input_key`, `input_text` | Touches and gestures, hardware buttons, keys, text |
+| `input_multitouch` | Two fingers at once: a pinch from the viewer or `sim_act` |
 | `element_tree` | What is on screen, as an accessibility tree |
 | `record` | Record the screen as an MP4 or a GIF |
 | `status_bar` | Show a demo status bar |
@@ -34,12 +35,12 @@ cannot serve is refused saying why: without `input_touch`, `sim_act`; without `e
 
 | Connector | Needs | Can do |
 |---|---|---|
-| `native` | Only Xcode: SimMirror's own helper comes in the package, or `sim-mirror helper build` builds it | Everything above except `build_preview`: JPEG and H.264, all input, the element tree, and turning the simulator |
-| `idb` | idb_companion 1.5, from Homebrew or `connectors.idb.companion_path` | Everything above except `build_preview` and `rotate`: JPEG and H.264, all input, the element tree |
+| `native` | Only Xcode: SimMirror's own helper comes in the package, or `sim-mirror helper build` builds it | Everything above except `build_preview`: JPEG and H.264, all input, the element tree, and turning the simulator; two fingers only while its helper sends through Indigo, since dtuhid's touches are one finger |
+| `idb` | idb_companion 1.5, from Homebrew or `connectors.idb.companion_path` | Everything above except `build_preview`, `rotate` and `input_multitouch`: JPEG and H.264, all input but two fingers, the element tree |
 | `simctl` | Only Xcode | View-only: JPEG at up to 4 frames a second, lifecycle, device list, appearance, open URL, install, launch, logs, screenshots, recording, a demo status bar, a location and accessibility; its screen is [read from its pixels](screen-understanding.md#read-from-pixels) while `perception.ocr` is on |
 | `mcpbridge` | Xcode 27, and Xcode's approval | Everything simctl can, and the element tree, read through Xcode's UI hierarchy; no input |
-| `iphone` | A real iPhone or iPad the Mac knows, and `real_devices.enabled` | What the device says it can do through `devicectl`: screenshots, apps, logs over the cable, recording, appearance, location and accessibility; the live screen as H.264 over the cable; with WebDriverAgent, all input and the element tree |
-| `android` | The Android SDK, and `android.enabled` | Everything above except `build_preview`, for an Android emulator or phone: JPEG through adb alone, and H.264 once scrcpy's server is set up; all input, the element tree, and turning the display. A phone has no `location` |
+| `iphone` | A real iPhone or iPad the Mac knows, and `real_devices.enabled` | What the device says it can do through `devicectl`: screenshots, apps, logs over the cable, recording, appearance, location and accessibility; the live screen as H.264 over the cable; with WebDriverAgent, all input but two fingers, and the element tree |
+| `android` | The Android SDK, and `android.enabled` | Everything above except `build_preview`, for an Android emulator or phone: JPEG through adb alone, and H.264 once scrcpy's server is set up; all input -- two fingers through scrcpy only --, the element tree, and turning the display. A phone has no `location` |
 
 ### mac-app
 

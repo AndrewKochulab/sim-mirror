@@ -6,6 +6,20 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Pinching on a Mac trackpad in the viewer pinches the device: Safari's gesture events, and the ctrl+wheel Chromium
+  and Firefox send for a pinch, put two fingers down either side of the pointer and move them apart or together as the
+  trackpad zooms. Before, a pinch over the screen sent nothing. It goes to a simulator whose native helper sends
+  through Indigo and to an Android device with scrcpy; on any other device the viewer says it cannot pinch there.
+- A `multi_touch` client message -- two fingers, one phase -- and an `input_multitouch` capability that says a
+  connector plays it. A client sends it only when the hello lists the capability, so an older server is never sent
+  one, and a server whose device takes one finger refuses it with `input_refused` and the reason, never playing it as
+  one finger.
+- `sim_act` takes a `pinch` step: `{"pinch": T, "scale": 2}` spreads two fingers around T to twice their distance,
+  zooming in, and a scale below 1 brings them together; `"ms"` sets how long it takes (400 by default). A connector
+  that touches with one finger refuses it, saying which devices can pinch.
+
 ## [3.11.0] - 2026-12-04
 
 ### Fixed

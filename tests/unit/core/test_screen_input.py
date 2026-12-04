@@ -52,14 +52,31 @@ from sim_mirror.testing.fakes import BOOTED_UDID, SCREEN, FakeEngine, FakeKeyboa
         ({"type": "install", "path": "/tmp/Evil.app"}, None),
         ({"type": "open_url", "url": "file:///etc/hosts"}, None),
         (["touch"], None),
+        (
+            {"type": "multi_touch", "phase": "down", "fingers": [{"nx": 0.25, "ny": 0.5}, {"nx": 0.75, "ny": 0.5}]},
+            Command("multi_touch", phase="down", x=100.5, y=437.0, x2=301.5, y2=437.0),
+        ),
+        ({"type": "multi_touch", "phase": "up", "fingers": [{"nx": 0, "ny": 0}, {"nx": 1, "ny": 1}]},
+         Command("multi_touch", phase="up", x=0.0, y=0.0, x2=402.0, y2=874.0)),
+        ({"type": "multi_touch", "phase": "down", "fingers": [{"nx": 0.5, "ny": 0.5}]}, None),
+        ({"type": "multi_touch", "phase": "down", "fingers": [{"nx": 0.5, "ny": 0.5}] * 3}, None),
+        ({"type": "multi_touch", "phase": "down", "fingers": [{"nx": 0.5, "ny": 0.5}, {"nx": 2, "ny": 0.5}]}, None),
+        ({"type": "multi_touch", "phase": "down", "fingers": [{"nx": 0.5, "ny": 0.5}, [0.5, 0.5]]}, None),
+        ({"type": "multi_touch", "phase": "hover", "fingers": [{"nx": 0.5, "ny": 0.5}] * 2}, None),
+        ({"type": "multi_touch", "phase": "down", "fingers": "two"}, None),
     ],
-)
+)  # fmt: skip
 def test_translate_is_a_whitelist_and_speaks_in_points(message: Any, command: Command | None) -> None:
     assert translate(message, SCREEN) == command
 
 
 def make(
-    engine: FakeEngine | None = None, *, mirror: bool = False, typing: str = "auto", us: bool = False
+    engine: FakeEngine | None = None,
+    *,
+    mirror: bool = False,
+    typing: str = "auto",
+    us: bool = False,
+    multitouch: bool = False,
 ) -> tuple[PersonInput, FakeEngine, FakeXcrun, list[int]]:
     engine = engine or FakeEngine()
     xcrun = FakeXcrun()
@@ -70,6 +87,8 @@ def make(
         on_touch=lambda: touched.append(1),
         typing=typing,
         keyboard_is_us=FakeKeyboard(us=us),
+        multitouch=multitouch,
+        connector="idb",
     )
     return person, engine, xcrun, touched
 
@@ -106,6 +125,50 @@ async def test_a_stray_move_is_ignored_and_a_finger_left_down_is_lifted_where_it
     await person.run(Command("touch", phase="down", x=3, y=3))
     await person.run(Command("touch", phase="cancel", x=4, y=4))
     assert engine.hid_events[-1] == HidEvent.touch("up", 4, 4)
+
+
+def pinch(phase: str, spread: float) -> Command:
+    return Command("multi_touch", phase=phase, x=201 - spread / 2, y=437, x2=201 + spread / 2, y2=437)
+
+
+async def test_two_fingers_are_one_stream_on_a_device_that_takes_them() -> None:
+    person, engine, _xcrun, touched = make(multitouch=True)
+    await person.run(pinch("down", 100))
+    await person.run(pinch("move", 150))
+    # A one-finger move belongs to no finger that is down: dropped, not played as part of the pinch.
+    await person.run(Command("touch", phase="move", x=5, y=5))
+    await person.run(pinch("up", 200))
+    await person.run(pinch("down", 50))
+    await person.run(pinch("cancel", 60))
+    assert engine.hid_events == [
+        HidEvent.fingers("down", (151, 437), (251, 437)),
+        HidEvent.fingers("down", (126, 437), (276, 437)),
+        HidEvent.fingers("up", (101, 437), (301, 437)),
+        HidEvent.fingers("down", (176, 437), (226, 437)),
+        HidEvent.fingers("up", (171, 437), (231, 437)),
+    ]
+    assert len(touched) == 6
+    # A finger going down lifts the pinch still down, wherever it last was.
+    await person.run(pinch("down", 40))
+    await person.run(Command("touch", phase="down", x=9, y=9))
+    await person.close()
+    assert engine.hid_events[-4:] == [
+        HidEvent.fingers("down", (181, 437), (221, 437)),
+        HidEvent.fingers("up", (181, 437), (221, 437)),
+        HidEvent.touch("down", 9, 9),
+        HidEvent.touch("up", 9, 9),
+    ]
+
+
+async def test_two_fingers_are_refused_where_the_device_takes_one_and_never_played_as_one() -> None:
+    person, engine, _xcrun, _touched = make()
+    await person.run(Command("touch", phase="down", x=9, y=9))
+    with pytest.raises(ConnectorError, match="idb touches the screen with one finger at a time, so it cannot pinch"):
+        await person.run(pinch("down", 100))
+    await person.run(pinch("move", 150))
+    await person.run(pinch("up", 200))
+    # The finger that was down lifted first; nothing of the pinch reached the device.
+    assert engine.hid_events == [HidEvent.touch("down", 9, 9), HidEvent.touch("up", 9, 9)]
 
 
 async def test_a_finger_the_device_refused_says_so_when_it_lifts_and_the_next_still_goes_down() -> None:

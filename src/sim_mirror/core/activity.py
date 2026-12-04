@@ -20,6 +20,7 @@ _GESTURES = {
     "tap": "Tapping",
     "long_press": "Pressing and holding",
     "drag": "Dragging",
+    "pinch": "Pinching",
     "scroll": "Scrolling",
     "right_click": "Right-clicking",
     "hover": "Pointing at",
