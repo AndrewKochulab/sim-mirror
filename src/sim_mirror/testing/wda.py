@@ -5,9 +5,10 @@
 (`connectors.iphone.wda_client.usbmux_opener`). What it answers is WebDriver's JSON; a test can make any route fail as
 WebDriverAgent fails, and read every request it was sent. Like WebDriverAgent, it serves one request at a time, in the
 order they came -- every route runs on its main queue -- and serves a request to its end even when whoever sent it
-stopped waiting: with `source_delay_s` set, an element tree takes that long to build, and everything sent after it
-waits. `wda_archive` makes a release's archive, or one that is not;
-`TEST_RELEASE` pins the smallest one, and `builds_wda` has a fake xcodebuild build it.
+stopped waiting: with `source_delay_s` set, an element tree takes that long to build, and with `source_gate` set, it
+is not built until the test sets that event -- either way, everything sent after it waits. `wda_archive` makes a
+release's archive, or one that is not; `TEST_RELEASE` pins the smallest one, and `builds_wda` has a fake xcodebuild
+build it.
 """
 
 from __future__ import annotations
@@ -109,6 +110,9 @@ class FakeWda:
         self.answers: dict[tuple[str, str], tuple[int, Any]] = {}
         #: How long building the element tree takes, as it does for a long list on a device.
         self.source_delay_s = 0.0
+        #: When an event, building the element tree also waits until it is set: a test that must see what happens while
+        #: the tree is being built opens it when it has, rather than racing a delay.
+        self.source_gate: asyncio.Event | None = None
         #: The requests served to their end, in the order they were: method and path, the session left out.
         self.served: list[tuple[str, str]] = []
         #: How many connections are closed before a word is answered, as a restarting WebDriverAgent closes them.
@@ -160,8 +164,11 @@ class FakeWda:
                 self.hang_ups -= 1
                 return
             async with self._main:
-                if _unsessioned(target) == "/source" and self.source_delay_s:
-                    await asyncio.sleep(self.source_delay_s)
+                if _unsessioned(target) == "/source":
+                    if self.source_delay_s:
+                        await asyncio.sleep(self.source_delay_s)
+                    if self.source_gate is not None:
+                        await self.source_gate.wait()
                 status, document = self._answer(method, target, body)
                 self.served.append((method, _unsessioned(target)))
             payload = document if isinstance(document, bytes) else json.dumps(document).encode()
