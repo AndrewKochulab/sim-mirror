@@ -106,6 +106,69 @@ async def test_input_goes_one_event_at_a_time_in_order(socket_path: Path) -> Non
         await helper.stop()
 
 
+async def test_a_drag_cancelled_midway_lifts_its_finger_so_other_touches_reach_the_device(socket_path: Path) -> None:
+    helper, client = await serving(socket_path)
+    held = asyncio.Event()
+
+    async def drag() -> AsyncIterator[HidEvent]:
+        yield HidEvent.touch("down", 10, 20)
+        yield HidEvent.touch("down", 30, 40)
+        held.set()
+        await asyncio.Event().wait()  # the call is cancelled before the finger is lifted
+        yield HidEvent.touch("up", 30, 40)  # pragma: no cover
+
+    try:
+        sending = asyncio.create_task(client.hid(drag()))
+        await held.wait()
+        await asyncio.sleep(0.05)
+        sending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await sending
+        assert helper.engine.hid_events == [
+            HidEvent.touch("down", 10, 20),
+            HidEvent.touch("down", 30, 40),
+            HidEvent.touch("up", 30, 40),
+        ]
+    finally:
+        await client.close()
+        await helper.stop()
+
+
+async def test_a_failed_touch_stream_lifts_its_finger_and_still_says_why(socket_path: Path) -> None:
+    helper, client = await serving(socket_path)
+
+    async def broken() -> AsyncIterator[HidEvent]:
+        yield HidEvent.touch("down", 5, 6)
+        yield HidEvent.touch("up", 5, 6)
+        yield HidEvent.touch("down", 7, 8)
+        raise ConnectorError("the viewer went away")
+
+    try:
+        with pytest.raises(ConnectorError, match="the viewer went away"):
+            await client.hid(broken())
+        assert helper.engine.hid_events[-2:] == [HidEvent.touch("down", 7, 8), HidEvent.touch("up", 7, 8)]
+        await client.hid(events(HidEvent.press("home", "down"), HidEvent.press("home", "up")))
+        assert helper.engine.hid_events[-1] == HidEvent.press("home", "up"), "a finger lifted is not lifted again"
+    finally:
+        await client.close()
+        await helper.stop()
+
+
+async def test_a_lift_the_helper_cannot_take_leaves_the_first_failure_to_say_why(socket_path: Path) -> None:
+    helper, client = await serving(socket_path)
+
+    async def then_gone() -> AsyncIterator[HidEvent]:
+        yield HidEvent.touch("down", 1, 2)
+        await helper.stop()
+        raise ConnectorError("the helper ended")
+
+    try:
+        with pytest.raises(ConnectorError, match="the helper ended"):
+            await client.hid(then_gone())
+    finally:
+        await client.close()
+
+
 async def test_a_turn_names_the_interface_and_what_the_helper_refuses_it_says(socket_path: Path) -> None:
     helper, client = await serving(socket_path)
     try:

@@ -6,6 +6,17 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A simulator SimMirror booted and touched can be used by hand again. A booted simulator takes touches only the way
+  the first one reached it and drops the other kind until it shuts down: the native helper sent through dtuhid, and
+  Simulator.app sends SimulatorKit's Indigo messages, so once an agent had tapped, a person's clicks and drags in
+  Simulator.app's window did nothing -- unless they had used the window first. With `connectors.native.hid_transport`
+  `auto`, the helper now sends the way the person's app does: Indigo beside Simulator.app, dtuhid beside Xcode 27's
+  Device Hub, each falling back to the other.
+- A finger left down when a gesture stops early -- the call cancelled or failed mid-drag -- is lifted where it was. A
+  simulator ignores every other touch, a person's too, while one stays down.
+
 ### Changed
 
 - A `sim_screenshot` answer says which part of the screen it shows in points and how many pixels each point is --
