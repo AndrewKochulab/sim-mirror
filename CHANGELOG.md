@@ -6,6 +6,8 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.12.0] - 2026-12-05
+
 ### Added
 
 - Pinching on a Mac trackpad in the viewer pinches the device: Safari's gesture events, and the ctrl+wheel Chromium
