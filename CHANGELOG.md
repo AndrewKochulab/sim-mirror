@@ -6,6 +6,8 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.13.0] - 2026-12-05
+
 ### Added
 
 - Several agents of one session can each have a device of their own: every tool takes an optional `lane` -- a name of
