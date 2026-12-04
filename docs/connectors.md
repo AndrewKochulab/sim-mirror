@@ -63,8 +63,11 @@ shuts down.
 - **Which helper.** `connectors.native.helper_path` when set; else the one in the package (the wheel on PyPI carries
   one built for both Mac architectures); else the one `sim-mirror helper build` built with the Xcode in use. A helper
   from another SimMirror version is not used. `sim-mirror helper status` says which is used and why.
-- **Input.** `connectors.native.hid_transport`: `auto` sends through dtuhid, the input service simulators run with
-  CoreSimulator 1155.4 or later, and through SimulatorKit's older Indigo messages before that.
+- **Input.** `connectors.native.hid_transport`: `auto` sends the way the app a person sees the simulator in does --
+  SimulatorKit's Indigo messages, as Simulator.app sends, with an Xcode that has Simulator.app, and dtuhid (the input
+  service simulators run with CoreSimulator 1155.4 or later) with one that has Device Hub instead. A booted simulator
+  takes touches only the way the first one reached it and silently drops the other kind until it shuts down, so
+  sending the other way would leave a person's clicks in the simulator's window doing nothing.
 - **Starting.** The helper opens the device's screen and warms its encoders before it answers, so the first frame
   comes at once; `connectors.native.startup_timeout` bounds that. A still screen sends a key frame every second
   (`connectors.native.idle_key_frames`), so a viewer that joins sees it without waiting for a change.

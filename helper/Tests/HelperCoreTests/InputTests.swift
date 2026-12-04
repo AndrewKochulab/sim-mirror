@@ -77,14 +77,26 @@ final class RecordingTransport: HIDTransport, @unchecked Sendable {
         #expect(driver.transport === transport)
     }
 
-    @Test func autoPrefersDTUHIDFromTheCoreSimulatorThatShipsIt() {
-        #expect(TransportPolicy.order(.auto, coreSimulator: "1171.7") == ["dtuhid", "indigo"])
-        #expect(TransportPolicy.order(.auto, coreSimulator: "1155.10") == ["dtuhid", "indigo"])
-        #expect(TransportPolicy.order(.auto, coreSimulator: "1051.55") == ["indigo"])
+    @Test func autoSendsTheWayThePersonsOwnAppDoes() {
+        // Simulator.app's Indigo first, so a person's clicks keep working once SimMirror has touched the device.
+        #expect(TransportPolicy.order(.auto, coreSimulator: "1171.7") == ["indigo", "dtuhid"])
+        #expect(TransportPolicy.order(.auto, coreSimulator: "1171.7", viewer: .simulatorApp) == ["indigo", "dtuhid"])
+        #expect(TransportPolicy.order(.auto, coreSimulator: "1155.10", viewer: .unknown) == ["indigo", "dtuhid"])
+        // Device Hub sends through dtuhidd.
+        #expect(TransportPolicy.order(.auto, coreSimulator: "1171.7", viewer: .deviceHub) == ["dtuhid", "indigo"])
+        #expect(TransportPolicy.order(.auto, coreSimulator: "1051.55", viewer: .deviceHub) == ["indigo"])
         #expect(TransportPolicy.order(.auto, coreSimulator: nil) == ["indigo"])
         #expect(TransportPolicy.order(.dtuhid, coreSimulator: nil) == ["dtuhid"])
         #expect(TransportPolicy.order(.indigo, coreSimulator: "1171.7") == ["indigo"])
         #expect(TransportPolicy.Preference.allCases.map(\.rawValue) == ["auto", "dtuhid", "indigo"])
         #expect(DigitizerPhase.end.rawValue == 2)
+    }
+
+    @Test func theViewerIsTheAppTheXcodeInUseShips() {
+        let xcode26: Set = ["/X26.app/Contents/Developer/Applications/Simulator.app"]
+        let xcode27: Set = ["/X27.app/Contents/Applications/DeviceHub.app"]
+        #expect(SimulatorViewer.of(developerDir: "/X26.app/Contents/Developer", exists: xcode26.contains) == .simulatorApp)
+        #expect(SimulatorViewer.of(developerDir: "/X27.app/Contents/Developer", exists: xcode27.contains) == .deviceHub)
+        #expect(SimulatorViewer.of(developerDir: "/Library/Developer/CommandLineTools", exists: { _ in false }) == .unknown)
     }
 }
