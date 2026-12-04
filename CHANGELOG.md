@@ -6,6 +6,17 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The viewer takes a Mac's trackpad the way iPhone Mirroring does. Two fingers scrolling over a touch screen put a
+  finger down where the pointer is and move it with the content, in both directions, with the trackpad's momentum; the
+  finger lifts still, so the device adds no fling of its own. A brush of the trackpad taps nothing, and a swipe to the
+  right from the screen's left edge is iOS's swipe back. Each scroll the viewer sent used to be played as a short
+  swipe of its own (`scroll`), which scrolled only up and down, in jerks, with a fling after each. A wheel beside the
+  screen, over a view-only mirror or while a menu is open now scrolls the page; a pinch is kept from zooming the page
+  over the screen and sends nothing, as the protocol's touch is one finger. See [A person's
+  input](docs/embedding/web-component.md#a-persons-input).
+
 ## [3.10.0] - 2026-12-03
 
 ### Added

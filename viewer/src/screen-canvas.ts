@@ -103,6 +103,10 @@ export interface ScreenCanvas {
    */
   drawFrame(source: CanvasImageSource, width: number, height: number, units?: Size): void
   point(event: { clientX: number; clientY: number }): FramePoint
+  /** Where the screen is drawn, in the page's CSS pixels: the canvas's box less the bars around the screen. */
+  area(): Rect
+  /** The screen's size in its own units: the last frame's, else the canvas's pixels. */
+  size(): Size
   destroy(): void
 }
 
@@ -158,6 +162,7 @@ export function createScreenCanvas(canvas: HTMLCanvasElement, options: ScreenCan
   let waiting: { bytes: ArrayBuffer; units?: Size } | null = null
   const shown: Waiting[] = []
   let painting: number | null = null
+  const screenSize = (): Size => ({ w: frame.w || canvas.width, h: frame.h || canvas.height })
 
   function paint(source: CanvasImageSource, w: number, h: number, units?: Size): void {
     frame = { w: units?.w || w, h: units?.h || h }
@@ -242,9 +247,15 @@ export function createScreenCanvas(canvas: HTMLCanvasElement, options: ScreenCan
       present({ ...hold(source), w: width, h: height, units })
     },
     point(event) {
-      const size = { w: frame.w || canvas.width, h: frame.h || canvas.height }
-      return framePoint(event, canvas.getBoundingClientRect(), size, fit)
+      return framePoint(event, canvas.getBoundingClientRect(), screenSize(), fit)
     },
+    area() {
+      const box = canvas.getBoundingClientRect()
+      const inner = fit === 'contain' ? fitRect({ w: box.width, h: box.height }, screenSize())
+        : { x: 0, y: 0, w: box.width, h: box.height }
+      return { ...inner, x: box.left + inner.x, y: box.top + inner.y }
+    },
+    size: screenSize,
     destroy() {
       destroyed = true
       waiting = null

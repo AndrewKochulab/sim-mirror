@@ -104,6 +104,19 @@ describe('createScreenCanvas with createImageBitmap', () => {
     expect(screen.point({ clientX: 201, clientY: 437 })).toMatchObject({ x: 201, y: 437, inside: true })
   })
 
+  it('says where the screen is drawn on the page, and its size', () => {
+    const canvas = canvasAt()
+    canvas.getBoundingClientRect = () => ({ left: 10, top: 20, width: 400, height: 400 }) as DOMRect
+    canvas.width = 200
+    canvas.height = 100
+    const contained = createScreenCanvas(canvas)
+    expect(contained.size()).toEqual({ w: 200, h: 100 })
+    // A screen twice as wide as it is tall, letterboxed in a square box.
+    expect(contained.area()).toEqual({ x: 10, y: 120, w: 400, h: 200 })
+    const stretched = createScreenCanvas(canvas, { fit: 'stretch' })
+    expect(stretched.area()).toEqual({ x: 10, y: 20, w: 400, h: 400 })
+  })
+
   it('draws the newest frame after the one decoding, never the ones it replaced', async () => {
     const { calls, bitmap } = bitmaps()
     const screen = createScreenCanvas(canvasAt(), { fit: 'stretch' })

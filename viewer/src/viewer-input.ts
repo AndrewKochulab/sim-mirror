@@ -2,17 +2,24 @@
 /**
  * What a person does to the screen, sent as the protocol's input messages -- and nothing else.
  *
- * A finger's touches as shares of the screen, a scroll, a named key, text: never an install, a launch or an address.
- * Each is sent only when the device's connector takes it, so a view-only mirror sends nothing. Moves and scrolls go at
+ * A finger's touches as shares of the screen, a named key, text: never an install, a launch or an address. Each is
+ * sent only when the device's connector takes it, so a view-only mirror sends nothing. Moves and scrolls go at
  * most one every `MOVE_MS` -- timed, not painted, so a page whose window is hidden still sends them -- and a move still
  * waiting goes before the finger lifts. Typing goes in bursts, each one becoming a paste on the device, so a word is
  * one message, not five. Cmd/Ctrl+V is left to the browser, whose `paste` event is the only way to read the clipboard.
+ *
+ * Two fingers scrolling on a trackpad, or a mouse's wheel, are a finger dragged on a touch screen (`wheel-touch.ts`):
+ * it scrolls either way, follows the trackpad's momentum, and goes back from the left edge. A macOS app takes the
+ * wheel as a wheel. A pinch -- ctrl and the wheel in Chromium and Firefox, a gesture in Safari -- is kept from zooming
+ * the page over the screen, and sends nothing: the protocol's touch is one finger. Only a wheel over the screen, or
+ * one that keeps a finger moving there, is taken from the page; anywhere else the page scrolls.
  *
  * While a menu is open over the screen (`blocked`) nothing is sent: a key typed there, or the press that closes the
  * menu, is meant for the menu.
  */
 import { TEXT_MAX_CHARS, type Capability, type ClientInput, type KeyName } from './protocol.generated'
 import type { ScreenCanvas } from './screen-canvas'
+import { createWheelTouch } from './wheel-touch'
 
 /** The keys that reach the device by name, from `KeyboardEvent.key` to what the protocol calls them. */
 export const KEY_MAP: Readonly<Record<string, KeyName>> = {
@@ -54,6 +61,7 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
   /** The pointer a touch is following; one finger at a time. */
   let finger: number | null = null
   let move: { nx: number; ny: number } | null = null
+  /** A macOS app's wheel, waiting to be sent. */
   let wheel: { nx: number; ny: number; dy: number; dx: number } | null = null
   let hover: { nx: number; ny: number } | null = null
   let pending: number | null = null
@@ -68,10 +76,7 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     sentAt = performance.now()
     if (move && finger !== null) send({ type: 'touch', phase: 'move', ...move })
     move = null
-    if (wheel) {
-      if (allows('input_pointer')) send({ type: 'wheel', ...wheel })
-      else send({ type: 'scroll', nx: wheel.nx, ny: wheel.ny, dy: wheel.dy })
-    }
+    if (wheel) send({ type: 'wheel', ...wheel })
     wheel = null
     if (hover) send({ type: 'pointer', action: 'hover', ...hover })
     hover = null
@@ -92,6 +97,14 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     typed = ''
   }
 
+  const touchWheel = createWheelTouch({
+    area: () => screen.area(),
+    points: () => screen.size(),
+    send,
+    moveMs: MOVE_MS,
+    onUnsent,
+  })
+
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button === 2 && !blocked() && allows('input_pointer')) {
       const at = screen.point(event)
@@ -103,6 +116,8 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     const at = screen.point(event)
     if (!at.inside) return
     event.preventDefault()
+    // A finger the wheel put down lifts first: one finger at a time.
+    touchWheel.lift()
     finger = event.pointerId
     if (typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId)
     canvas.focus()
@@ -130,12 +145,40 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
   canvas.addEventListener('pointerup', lift('up'))
   canvas.addEventListener('pointercancel', lift('cancel'))
   canvas.addEventListener('wheel', (event) => {
-    event.preventDefault()
     const at = screen.point(event)
-    if (!at.inside || blocked() || !allows('input_touch')) return
-    wheel = { nx: share(at.nx), ny: share(at.ny), dy: (wheel?.dy ?? 0) + event.deltaY, dx: (wheel?.dx ?? 0) + event.deltaX }
-    schedule()
+    if (blocked()) {
+      touchWheel.lift()
+      return
+    }
+    if (event.ctrlKey) {
+      // A pinch: kept from zooming the page over the screen, with nothing to send.
+      if (at.inside) event.preventDefault()
+      return
+    }
+    if (allows('input_pointer')) {
+      if (!at.inside) return
+      event.preventDefault()
+      wheel = { nx: share(at.nx), ny: share(at.ny), dy: (wheel?.dy ?? 0) + event.deltaY, dx: (wheel?.dx ?? 0) + event.deltaX }
+      schedule()
+      return
+    }
+    if (!allows('input_touch')) return
+    if (finger !== null) {
+      // A finger already dragging holds the screen; the page does not scroll under it either.
+      if (at.inside) event.preventDefault()
+      return
+    }
+    if (touchWheel.wheel(event, at)) event.preventDefault()
   }, { passive: false })
+  // Safari's pinch: the same, as gestures rather than a wheel.
+  const pinch = (event: Event) => {
+    const where = event as Event & { clientX?: number; clientY?: number }
+    if (where.clientX === undefined || screen.point({ clientX: where.clientX, clientY: where.clientY ?? 0 }).inside) {
+      event.preventDefault()
+    }
+  }
+  canvas.addEventListener('gesturestart', pinch)
+  canvas.addEventListener('gesturechange', pinch)
   canvas.addEventListener('contextmenu', (event) => event.preventDefault())
   canvas.addEventListener('keydown', (event) => {
     // The device gets the keys; the page's own shortcuts do not see them.
@@ -174,8 +217,10 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent }:
     flushTyped,
     releaseFinger() {
       finger = null
+      touchWheel.release()
     },
     destroy() {
+      touchWheel.destroy()
       if (typeTimer !== null) window.clearTimeout(typeTimer)
       if (pending !== null) window.clearTimeout(pending)
     },

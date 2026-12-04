@@ -29,6 +29,7 @@ import {
 import { readDevice } from './status-view'
 import { STYLE_ID } from './styles'
 import { MOVE_MS, TYPE_SETTLE_MS } from './viewer-input'
+import { WHEEL_LIFT_MS } from './wheel-touch'
 import { RECONNECT_MS, readServerHello } from './viewer-stream'
 import { settingsView } from '../test-support/settings'
 
@@ -237,26 +238,89 @@ describe('createViewer', () => {
     expect(capture).toHaveBeenCalledWith(7)
   })
 
-  it('scrolls by what the wheel moved, at most every MOVE_MS, from over the screen only', async () => {
+  it('drags a finger for a trackpad scroll over the screen, and leaves a wheel anywhere else to the page', async () => {
     vi.useFakeTimers(INPUT_CLOCK)
     const { canvas } = await live()
-    const wheel = (deltaY: number) => new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY, cancelable: true })
+    const wheel = (deltaY: number, x = 201, y = 437) =>
+      new WheelEvent('wheel', { clientX: x, clientY: y, deltaY, cancelable: true })
+    // The bars beside the screen are the page's: nothing is held back there.
+    const beside = wheel(30, 450, 437)
+    canvas.dispatchEvent(beside)
+    expect(beside.defaultPrevented).toBe(false)
     const first = wheel(30)
     canvas.dispatchEvent(first)
     canvas.dispatchEvent(wheel(40))
-    canvas.dispatchEvent(wheel(5))
     vi.advanceTimersByTime(MOVE_MS)
-    canvas.getBoundingClientRect = () => ({ ...RECT, width: 1000 }) as DOMRect
-    const outside = new WheelEvent('wheel', { clientX: 5, clientY: 5, deltaY: 10, cancelable: true })
-    canvas.dispatchEvent(outside)
-    vi.advanceTimersByTime(MOVE_MS)
-    expect(first.defaultPrevented).toBe(true)
-    expect(outside.defaultPrevented).toBe(true)
+    // Once the finger is down, the wheel keeps it moving wherever the pointer has gone.
+    const after = wheel(10, 450, 437)
+    canvas.dispatchEvent(after)
+    vi.advanceTimersByTime(WHEEL_LIFT_MS)
+    expect([first.defaultPrevented, after.defaultPrevented]).toEqual([true, true])
     expect(socket().sent).toEqual([
-      { type: 'scroll', nx: 0.5, ny: 0.5, dy: 30 },
-      { type: 'scroll', nx: 0.5, ny: 0.5, dy: 45 },
+      { type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 },
+      { type: 'touch', phase: 'move', nx: 0.5, ny: 0.4657 },
+      { type: 'touch', phase: 'move', nx: 0.5, ny: 0.4199 },
+      { type: 'touch', phase: 'move', nx: 0.5, ny: 0.4085 },
+      { type: 'touch', phase: 'up', nx: 0.5, ny: 0.4085 },
     ])
     canvas.dispatchEvent(new MouseEvent('contextmenu', { cancelable: true }))
+  })
+
+  it('keeps a pinch from zooming the page over the screen, and sends nothing for it', async () => {
+    vi.useFakeTimers(INPUT_CLOCK)
+    const { canvas } = await live()
+    const pinch = new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: -8, ctrlKey: true, cancelable: true })
+    canvas.dispatchEvent(pinch)
+    const beside = new WheelEvent('wheel', { clientX: 450, clientY: 437, deltaY: -8, ctrlKey: true, cancelable: true })
+    canvas.dispatchEvent(beside)
+    const safari = (type: string, init: { clientX?: number; clientY?: number } = {}) => {
+      const event = new Event(type, { cancelable: true })
+      Object.assign(event, init)
+      canvas.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    expect([pinch.defaultPrevented, beside.defaultPrevented]).toEqual([true, false])
+    expect([safari('gesturestart'), safari('gesturechange', { clientX: 201, clientY: 437 })]).toEqual([true, true])
+    expect(safari('gesturechange', { clientX: 450, clientY: 437 })).toBe(false)
+    expect(safari("gesturechange", { clientX: 450 })).toBe(false)
+    vi.advanceTimersByTime(WHEEL_LIFT_MS)
+    expect(socket().sent).toEqual([])
+  })
+
+  it('lifts the wheel’s finger for a press, and holds the wheel back while a person drags', async () => {
+    vi.useFakeTimers(INPUT_CLOCK)
+    const { canvas } = await live()
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: 30, cancelable: true }))
+    canvas.dispatchEvent(pointer('pointerdown', 201, 437))
+    const during = new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: 30, cancelable: true })
+    canvas.dispatchEvent(during)
+    const beside = new WheelEvent('wheel', { clientX: 450, clientY: 437, deltaY: 30, cancelable: true })
+    canvas.dispatchEvent(beside)
+    canvas.dispatchEvent(pointer('pointerup', 201, 437))
+    vi.advanceTimersByTime(WHEEL_LIFT_MS)
+    expect([during.defaultPrevented, beside.defaultPrevented]).toEqual([true, false])
+    expect(socket().sent).toEqual([
+      { type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 },
+      { type: 'touch', phase: 'move', nx: 0.5, ny: 0.4657 },
+      { type: 'touch', phase: 'up', nx: 0.5, ny: 0.4657 },
+      { type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 },
+      { type: 'touch', phase: 'up', nx: 0.5, ny: 0.5 },
+    ])
+  })
+
+  it('forgets the wheel’s finger when the connection ends, and lifts it when a menu opens over the screen', async () => {
+    vi.useFakeTimers(INPUT_CLOCK)
+    const { view, canvas, $ } = await live()
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: 30, cancelable: true }))
+    $<HTMLButtonElement>('[data-smv="devices"]').click()
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: 30, cancelable: true }))
+    expect(socket().sent.at(-1)).toEqual({ type: 'touch', phase: 'up', nx: 0.5, ny: 0.4657 })
+    $<HTMLButtonElement>('[data-smv="devices"]').click()
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: 30, cancelable: true }))
+    const count = socket().sent.length
+    view.setActive(false)
+    vi.advanceTimersByTime(WHEEL_LIFT_MS)
+    expect(socket().sent).toHaveLength(count)
   })
 
   it('types in bursts, names the keys the device knows, and leaves shortcuts and paste to the browser', async () => {
