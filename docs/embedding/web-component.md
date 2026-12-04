@@ -189,3 +189,37 @@ On connecting, the server says what it offers and the viewer answers with what i
 can decode it in a secure page (HTTPS, `http://127.0.0.1` or `http://localhost`) and it has not failed on this page,
 then JPEG. A connector that cannot touch the screen makes the viewer a mirror: it says so, offers no buttons it cannot
 press, and sends no input.
+
+## A person's input
+
+A click on the screen is a tap, and a press held and dragged is a finger dragged. Keys go to the device: named keys by
+name, text in bursts, and Cmd/Ctrl+V pastes the Mac's clipboard as text.
+
+On a touch screen -- a simulator, an iPhone, an Android device -- two fingers on a Mac's trackpad, or a mouse's wheel,
+work the way they do in iPhone Mirroring:
+
+- **Scrolling** puts a finger down where the pointer is and moves it with the content, up and down and sideways, as far
+  as the content moved on the page. The trackpad's momentum keeps it moving; once the wheel has been still for 120 ms
+  the finger lifts where it stopped, still, so the device adds no fling of its own to the one the Mac already played.
+  A finger that reaches the edge of the screen lifts and goes down again where it started.
+- **Nothing is tapped by a brush of the trackpad**: no finger goes down until the wheel has moved 12 of the device's
+  points. Away from the left edge a finger goes down at least 6% in from every edge, clear of the swipes iOS keeps for
+  itself there.
+- **Swiping right from the left edge goes back.** A swipe to the right that starts within the left 10% of the screen
+  goes down on the edge itself -- iOS's swipe back -- and lifts once it has crossed the screen.
+- **A pinch sends nothing.** Ctrl and the wheel (how Chromium and Firefox report a trackpad pinch) and Safari's gesture
+  events are kept from zooming the page over the screen. The protocol's touch is one finger
+  (`protocol/v1/client-input`), so there is no second finger to give it; a pinch needs a two-finger touch message and
+  a connector that plays it (see below).
+- **The page scrolls as it did** wherever the pointer is not over the device's screen -- the bars beside it, a view-only
+  mirror -- and while a menu is open over the screen.
+
+A macOS app takes the wheel as a wheel (`input_pointer`). A person's finger, from a trackpad or a press, is the same
+input to the server as before -- `touch` down, moves and up -- so the server's rule that an agent waits for a person
+who is touching the device holds for it unchanged.
+
+What a pinch would need: a client message with two fingers (a second `nx2`/`ny2` on `touch`, or a `pinch` message with
+a centre and a scale), a capability that says a connector plays it, `HidEvent` with a second point, and each connector:
+the native helper's dtuhid transport sends `IndigoDigitizerEvent` with only `pointOne`, and its Indigo transport passes
+no second point to `IndigoHIDMessageForMouseNSEvent`; idb's `HIDPinch` is in the bundled protocol file but not used;
+adb input has no second finger, and WebDriverAgent would take it as W3C actions.

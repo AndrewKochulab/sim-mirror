@@ -42,7 +42,8 @@ In your app's folder:
 sim-mirror open
 ```
 
-A browser tab opens on your project's simulator. You can tap, scroll, type and press Home in it at any time.
+A browser tab opens on your project's simulator. You can tap, scroll, type and press Home in it at any time: scroll
+with two fingers on a trackpad, and swipe right from the screen's left edge to go back.
 
 ## 4. Ask
 

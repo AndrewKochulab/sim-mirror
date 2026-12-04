@@ -39,6 +39,10 @@ it('sends secondary clicks, bounded hover, horizontal wheel and app chords only 
   vi.advanceTimersByTime(MOVE_MS)
   canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaX: 10, deltaY: 20 }))
   canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaX: 5, deltaY: 7 }))
+  // Off the window's picture, the wheel is the page's.
+  const beside = new WheelEvent('wheel', { clientX: 450, clientY: 437, deltaY: 9, cancelable: true })
+  canvas.dispatchEvent(beside)
+  expect(beside.defaultPrevented).toBe(false)
   vi.advanceTimersByTime(MOVE_MS)
   canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, shiftKey: true }))
   canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', ctrlKey: true, altKey: true }))

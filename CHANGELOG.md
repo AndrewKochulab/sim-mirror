@@ -39,6 +39,14 @@ All notable changes to SimMirror are documented here. The format follows
   picture can be tapped without guessing the scale.
 - A call refused on a device another agent holds or works on ends with when the device is free if that agent makes
   no call before then, or -- while one of its calls runs -- how long after that call ends.
+- The viewer takes a Mac's trackpad the way iPhone Mirroring does. Two fingers scrolling over a touch screen put a
+  finger down where the pointer is and move it with the content, in both directions, with the trackpad's momentum; the
+  finger lifts still, so the device adds no fling of its own. A brush of the trackpad taps nothing, and a swipe to the
+  right from the screen's left edge is iOS's swipe back. Each scroll the viewer sent used to be played as a short
+  swipe of its own (`scroll`), which scrolled only up and down, in jerks, with a fling after each. A wheel beside the
+  screen, over a view-only mirror or while a menu is open now scrolls the page; a pinch is kept from zooming the page
+  over the screen and sends nothing, as the protocol's touch is one finger. See [A person's
+  input](docs/embedding/web-component.md#a-persons-input).
 
 ## [3.10.0] - 2026-12-03
 
