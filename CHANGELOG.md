@@ -26,6 +26,11 @@ All notable changes to SimMirror are documented here. The format follows
   again after a newer MCP server had launched, and the newer server then offered the older daemon's tools under its
   own version; it now replaces such a daemon at its next tool call, at most every 15 seconds, and the call's answer
   says so.
+- The viewer's note over the screen -- a recording kept, a device that could not be used, input the device did not
+  take -- keeps its words and its close button inside it. The close button was placed over the note's top right
+  corner, so on a one-line note it hung out of the note's bottom edge, a longer note's words ran under it, and a path
+  or identifier with no break ran out of the note and was cut off. The words now sit in a body beside the button and
+  wrap there, at any width, and a note taller than the screen scrolls its body with the button still in reach.
 
 ### Changed
 
