@@ -6,6 +6,8 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.13.1] - 2026-12-05
+
 ### Fixed
 
 - A simulator booted under an older SimMirror takes the native helper's taps again, and a tap it would drop is never
