@@ -13,6 +13,8 @@ public final class SimulatorDevice: Device, @unchecked Sendable {
     public let source: String? = nil
     private let handle: SimDeviceHandle
     private let preference: TransportPolicy.Preference
+    /// The app a person sees this simulator in, which decides the input path `auto` takes.
+    private let viewer: SimulatorViewer
     private let idleKeyFrames: Bool
     private let log: Log
     /// How long a screenshot or stream waits for the simulator's first picture, and how long warming up does.
@@ -30,6 +32,7 @@ public final class SimulatorDevice: Device, @unchecked Sendable {
         handle = try SimDeviceHandle(udid: options.udid, developerDir: developerDir)
         try handle.requireBooted()
         preference = options.hid
+        viewer = SimulatorViewer.of(developerDir: developerDir, exists: FileManager.default.fileExists(atPath:))
         self.idleKeyFrames = idleKeyFrames
         self.log = log
     }
@@ -71,7 +74,7 @@ public final class SimulatorDevice: Device, @unchecked Sendable {
         defer { lock.unlock() }
         if let driver { return driver }
         var reasons: [String] = []
-        for name in TransportPolicy.order(preference, coreSimulator: coreSimulator) {
+        for name in TransportPolicy.order(preference, coreSimulator: coreSimulator, viewer: viewer) {
             do {
                 let transport: HIDTransport = name == "dtuhid" ? try DTUHIDTransport(device: handle) : try IndigoTransport(device: handle)
                 let opened = InputDriver(transport: transport, screen: screen)

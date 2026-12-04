@@ -265,7 +265,7 @@ async def _stop(args: dict[str, Any], ctx: ToolContext) -> Result:
     shutdown = flag_arg(args.get("shutdown"), "shutdown")
     running = ctx.instance()
     if running is None:
-        return text("Nothing is running here to stop; sim_device boot starts the device.")
+        return text(await _nothing_to_stop(ctx, shutdown))
     if running.busy:
         raise ToolRefused(f"the device is busy: {running.busy}")
     real = not ctx.manager.runs_here(running)
@@ -289,6 +289,33 @@ async def _stop(args: dict[str, Any], ctx: ToolContext) -> Result:
     else:
         kept = f"the {noun} keeps running, and shutdown: true shuts it down too"
     return text(f"stopped {running.name}: {kept}. The next call that needs the device starts it again.")
+
+
+async def _nothing_to_stop(ctx: ToolContext, shutdown: bool) -> str:
+    """What a stop with no session to end says: plainly that, and -- when the agent's device is still booted, as after
+    its connection or SimMirror started again -- that it was not shut down, and how to shut it down. SimMirror shuts
+    down only a device it runs a session on, since it cannot tell who else booted one it does not."""
+    nothing = "Nothing is running here to stop; sim_device boot starts the device."
+    udid = ctx.udid or ctx.manager.default_udid(ctx.scope)
+    if udid is None:
+        return nothing
+    try:
+        listed = await ctx.manager.devices(ctx.scope)
+    except SimulatorUnavailable:
+        return nothing
+    found = next((choice for choice in listed if choice["udid"] == udid), None)
+    if found is None or found["state"] != "Booted":
+        return nothing
+    said = (
+        f"Nothing was stopped: SimMirror has no session on {found['name']} ({udid}) -- this connection is new, or "
+        "SimMirror started again since it was used -- though it is still booted."
+    )
+    if not shutdown:
+        return said
+    return (
+        f"{said} It was not shut down: SimMirror shuts down only a device it runs a session on. sim_device choose "
+        f"with udid {udid}, then stop with shutdown: true, shuts it down."
+    )
 
 
 async def _restart(ctx: ToolContext) -> Result:
