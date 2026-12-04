@@ -14,7 +14,7 @@ from typing import Any
 from PIL import Image
 
 from sim_mirror.build.folders import Folders
-from sim_mirror.connectors.base import Capability, Shot
+from sim_mirror.connectors.base import Capability, Crop, Shot
 from sim_mirror.core.actions import AgentActions
 from sim_mirror.seams import Caller
 from sim_mirror.testing.checkouts import linked_worktree, main_checkout
@@ -25,10 +25,13 @@ from sim_mirror.tools.context import ToolContext
 from sim_mirror.tools.registry import ToolRegistry
 from sim_mirror.tools.results import Result, text
 from sim_mirror.tools.schemas import SAVE_TO_MAX
-from sim_mirror.tools.screenshot import screen_note
+from sim_mirror.tools.screenshot import scale, screen_note
 
 REGISTRY = ToolRegistry()
 CALLER = Caller(scope("tp-1"), key="agent-1", title="Claude · notes")
+
+#: What a screenshot of the whole fake screen says of its pixels and points.
+SCALE = "shows 402x874pt, 1px per pt: taps and regions are in points"
 
 
 def rigged(tmp_path: Path, **options: Any) -> DeviceRig:
@@ -63,7 +66,7 @@ async def test_a_screenshot_is_saved_in_the_scope_s_folder_for_its_owner_alone_a
     project.mkdir()
     saved = await use(rig, {"save_to": "evidence/login"}, folder=project)
     file = project / "evidence" / "login.jpg"
-    assert said(saved) == f"1 frame · 402x874px\nsaved {file} · {len(JPEG)} bytes · 402x874px"
+    assert said(saved) == f"1 frame · 402x874px · {SCALE}\nsaved {file} · {len(JPEG)} bytes · 402x874px"
     assert file.read_bytes() == JPEG and private(file), "a name with no ending is a JPEG, as it came"
     image = {"type": "image", "data": base64.b64encode(JPEG).decode(), "mimeType": "image/jpeg"}
     assert saved["content"][1:] == [image] and saved["isError"] is False
@@ -98,7 +101,7 @@ async def test_return_image_false_answers_only_where_each_numbered_frame_was_sav
     saved = await use(rig, {"save_to": "run.JPEG", "frames": 2, "return_image": False}, caller=caller)
     first, second = root / "run-1.JPEG", root / "run-2.JPEG"
     assert saved == text(
-        f"2 frames · 402x874px\nsaved {first} · {len(JPEG)} bytes · 402x874px\n"
+        f"2 frames · 402x874px · {SCALE}\nsaved {first} · {len(JPEG)} bytes · 402x874px\n"
         f"saved {second} · {len(JPEG)} bytes · 402x874px"
     )
     assert first.read_bytes() == second.read_bytes() == JPEG and private(first) and private(second)
@@ -226,7 +229,7 @@ async def test_a_screen_that_is_not_live_says_why_in_the_caption(tmp_path: Path)
     phone = FakeConnector("phone", kinds=frozenset({"physical"}), session_capabilities=VIEW_ONLY, note=cable)
     rig = rigged(tmp_path, phones=FakePhoneBackend(), phone=phone)
     await rig.manager.choose(CALLER.scope, "00008120-0011223344556677")
-    assert said(await use(rig, {})) == f"1 frame · 402x874px\nnote: {cable}"
+    assert said(await use(rig, {})) == f"1 frame · 402x874px · {SCALE}\nnote: {cable}"
     instance = await rig.manager.ensure(CALLER.scope)
     assert instance.session is not None
     instance.fallback_reason = None
@@ -244,4 +247,12 @@ async def test_a_live_screen_s_caption_has_no_note(tmp_path: Path) -> None:
     rig = rigged(tmp_path)
     instance = await rig.manager.ensure(CALLER.scope)
     instance.fallback_reason = "something said earlier"
-    assert said(await use(rig, {})) == "1 frame · 402x874px"
+    assert said(await use(rig, {})) == f"1 frame · 402x874px · {SCALE}"
+
+
+def test_a_screenshot_says_the_points_it_shows_and_how_many_pixels_each_is() -> None:
+    whole = scale(Shot(b"", 300, 652), Crop(0, 0, 402, 874))
+    assert whole == "shows 402x874pt, 0.75px per pt: taps and regions are in points"
+    region = scale(Shot(b"", 600, 300), Crop(20.5, 100, 200, 100))
+    assert region == "shows 200x100pt at (20.5,100), 3px per pt: taps and regions are in points"
+    assert scale(Shot(b"", 10, 10), Crop(0, 0, 0, 0)).endswith(", 1px per pt: taps and regions are in points")

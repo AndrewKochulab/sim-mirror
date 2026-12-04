@@ -99,7 +99,16 @@ class Drivers:
         """The refusal of a call on a device another agent holds: who, since when, and how to take it."""
         since = time.strftime("%H:%M:%S", time.localtime(holder.since_wall))
         quiet = round(self._clock() - holder.last_call)
-        return Held(self._copy.device_held(instance.name, holder.title, since, quiet))
+        said = self._copy.device_held(instance.name, holder.title, since, quiet)
+        free = None if holder.calls > 0 else HOLD_S - (self._clock() - holder.last_call)
+        return Held(f"{said} {self.free(free, HOLD_S)}")
+
+    def free(self, in_s: float | None, after_s: float) -> str:
+        """When a held device is free: at a time of day `in_s` from now, or -- None, a call of the holder's under way
+        -- `after_s` after that call ends."""
+        if in_s is None:
+            return self._copy.free_after_call(round(after_s))
+        return self._copy.free_at(time.strftime("%H:%M:%S", time.localtime(self._wall() + max(0.0, in_s))))
 
     def drives(self, caller: Caller, instance: DeviceInstance) -> bool:
         """Whether this agent holds the device now: a call of its under way, or one within `HOLD_S`."""

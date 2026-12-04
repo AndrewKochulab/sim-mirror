@@ -46,6 +46,9 @@ CALLER = Caller(scope("tp-1"), key="agent-1", title="Claude · notes")
 REGISTRY = ToolRegistry()
 LIST = ("simctl", "list", "devices", "-j")
 
+#: What a screenshot of the whole fake screen says of its pixels and points.
+SCALE = "shows 402x874pt, 1px per pt: taps and regions are in points"
+
 
 def context(rig: DeviceRig, **changes: Any) -> ToolContext:
     actions = AgentActions(rig.manager, rig.config, clock=rig.clock, sleep=no_wait)
@@ -119,7 +122,7 @@ async def test_a_tool_the_connector_cannot_serve_is_refused_with_the_connector_a
     ), "the cause -- why a lesser connector shows it -- and where the fix is"
     assert "sim_act needs input_touch, which the simctl connector" in said(await use(rig, "sim_act", {"steps": []}))
     assert said(await use(rig, "sim_screenshot", {})) == (
-        "1 frame · 402x874px\nnote: the idb connector is switched off in this test"
+        f"1 frame · 402x874px · {SCALE}\nnote: the idb connector is switched off in this test"
     ), "a screen that is not live says why"
 
 
@@ -428,12 +431,12 @@ async def test_snapshot_screenshot_and_act_answer_as_mcp_does(tmp_path: Path) ->
     assert said(full).startswith("iOS 26.5 · Settings · 402x874pt · #") and full["isError"] is False
     assert await use(rig, "sim_snapshot", {"mode": "all"}) == text("mode is diff or full", error=True)
     shots = await use(rig, "sim_screenshot", {"frames": 2, "interval_ms": 100})
-    assert said(shots) == "2 frames · 402x874px" and shots["isError"] is False
+    assert said(shots) == f"2 frames · 402x874px · {SCALE}" and shots["isError"] is False
     image = {"type": "image", "data": base64.b64encode(JPEG).decode(), "mimeType": "image/jpeg"}
     assert shots["content"][1:] == [image, image]
     assert rig.idb.engine.screenshots[-1][0] == 400
     one = await use(rig, "sim_screenshot", {"width": 300})
-    assert said(one) == "1 frame · 402x874px" and rig.idb.engine.screenshots[-1][0] == 300
+    assert said(one) == f"1 frame · 402x874px · {SCALE}" and rig.idb.engine.screenshots[-1][0] == 300
     assert await use(rig, "sim_screenshot", {"width": 5000}) == text(
         "width must be a whole number of pixels from 160 to 1200", error=True
     )
