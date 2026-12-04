@@ -365,7 +365,8 @@ async def test_a_touch_is_not_queued_behind_a_tree_webdriveragent_is_still_build
     orientation = Orientation(client, SCREEN)
     reader = WdaReader(client, orientation, SCREEN, timeout_s=0.1)
     await reader.accessibility()
-    wda.source_delay_s = 0.6
+    # The tree is built only when the test says so, however slow the machine running it.
+    wda.source_gate = built = asyncio.Event()
     with pytest.raises(WdaError, match="did not build the element tree"):
         await reader.accessibility()
     tap = [HidEvent.touch("down", 100, 200), HidEvent.touch("up", 100, 200)]
@@ -378,9 +379,12 @@ async def test_a_touch_is_not_queued_behind_a_tree_webdriveragent_is_still_build
     received = [path for _method, path, _body in wda.requests]
     assert not [path for path in received if path.endswith(("/actions", "/wda/keys", "/wda/homescreen"))]
     # Given long enough, it is sent once the tree is done -- after it, not queued behind it.
+    asked = len(wda.calls("/status"))
     late = asyncio.get_running_loop().create_task(WdaInput(client, orientation, wait_s=3.0).hid(stream(tap)))
-    await asyncio.sleep(0.2)
+    while len(wda.calls("/status")) == asked:  # it asks whether WebDriverAgent is free, and waits for its answer
+        await asyncio.sleep(0.01)
     assert not late.done() and not wda.calls("/actions"), "not sent while the tree is still being built"
+    built.set()
     await late
     assert wda.served.index(("GET", "/source")) < wda.served.index(("POST", "/actions"))
     assert len(wda.calls("/actions")) == 1 and client.busy is None
