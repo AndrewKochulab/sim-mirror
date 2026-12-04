@@ -99,6 +99,14 @@ class Selections:
         """How long ago its last call began or ended, in whole seconds."""
         return round(self._clock() - agent.last_call)
 
+    def free_in_s(self, agent: Agent) -> float | None:
+        """How long until the agent stops being live if it makes no call -- None while a call of its is under way."""
+        return None if agent.calls > 0 else self._idle_s(agent.scope) - (self._clock() - agent.last_call)
+
+    def idle_s(self, agent: Agent) -> float:
+        """How long after its last call the agent stops being live: its scope's ``device.agent_idle_minutes``."""
+        return self._idle_s(agent.scope)
+
     def is_live(self, key: str) -> bool:
         """Whether the agent of this connection is live."""
         agent = self._agents.get(key)

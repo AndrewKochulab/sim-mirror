@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
+import time
 from pathlib import Path
 
 import pytest
@@ -70,9 +71,13 @@ async def test_a_second_agent_is_refused_a_real_device_for_two_minutes_takes_it_
     assert re.fullmatch(
         r"Test iPhone is held by Claude Code · checkout since \d\d:\d\d:\d\d \(its last call 60 s ago\); "
         r"sim_device list shows the devices nobody uses, and choose takes one -- or pass steal: true to take this one, "
-        r"or call again once it has been left alone for 2 minutes \(device\.exclusive, `sim-mirror config`\)\.",
+        r"or call again once it has been left alone for 2 minutes \(device\.exclusive, `sim-mirror config`\)\. "
+        r"It is free at (\d\d:\d\d:\d\d) if that agent makes no call before then\.",
         said(refused),
     ), said(refused)
+    free_at = re.search(r"free at (\S+) if", said(refused))
+    expected = {time.strftime("%H:%M:%S", time.localtime(time.time() + 60 - late)) for late in (0, 1, 2)}
+    assert free_at is not None and free_at.group(1) in expected, "the hold's two minutes, one of which has passed"
     assert (await runtime.call(OTHER, "sim_app", LAUNCH))["isError"] is True, "launching an app changes it too"
     # Looking is never refused.
     for name, arguments in (("sim_snapshot", {}), ("sim_screenshot", {}), ("sim_device", {"action": "info"})):
@@ -228,11 +233,13 @@ async def test_every_device_is_exclusive_by_default_and_an_agent_is_refused_up_f
     rig.clock.now += HOLD_S + 30
     taps = len(rig.idb.engine.hid_events)
     refused = await runtime.call(A, "sim_act", TAP)
-    assert refused["isError"] is True and said(refused) == (
-        "SimMirror · alpha · tp-1 is in use by Claude Code · ticket-123 (its last call 150 s ago); sim_device list "
-        "shows the devices nobody uses, and choose takes one -- or pass steal: true to take this one "
-        "(device.exclusive, `sim-mirror config`)."
-    )
+    assert refused["isError"] is True and re.fullmatch(
+        r"SimMirror · alpha · tp-1 is in use by Claude Code · ticket-123 \(its last call 150 s ago\); sim_device list "
+        r"shows the devices nobody uses, and choose takes one -- or pass steal: true to take this one "
+        r"\(device\.exclusive, `sim-mirror config`\)\. It is free at \d\d:\d\d:\d\d if that agent makes no call "
+        r"before then\.",
+        said(refused),
+    ), said(refused)
     assert len(rig.idb.engine.hid_events) == taps, "refused before anything was played"
     instance = rig.manager.instance(A.scope)
     assert instance is not None and instance.driver is None
@@ -334,3 +341,12 @@ async def test_a_call_on_a_device_that_is_not_running_yet_is_refused_for_the_age
     runtime.selections.end(A)
     refused = await runtime.call(A, "sim_app", LAUNCH)
     assert said(refused).startswith("this device is in use by Claude Code · ticket-123"), "nothing runs to name"
+
+
+def test_a_hold_says_when_the_device_is_free_or_how_long_after_a_running_call_it_is() -> None:
+    drivers = Drivers(clock=lambda: 0.0, wall=lambda: time.mktime((2026, 12, 4, 14, 0, 0, 0, 0, -1)))
+    assert drivers.free(90, HOLD_S) == "It is free at 14:01:30 if that agent makes no call before then."
+    assert drivers.free(-5, HOLD_S) == "It is free at 14:00:00 if that agent makes no call before then."
+    assert drivers.free(None, HOLD_S) == (
+        "A call of that agent's is running: the device is free 120 s after it ends, if no other comes."
+    )

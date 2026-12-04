@@ -6,6 +6,14 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- A `sim_screenshot` answer says which part of the screen it shows in points and how many pixels each point is --
+  `1 frame · 300x652px · shows 402x874pt, 0.75px per pt: taps and regions are in points` -- so a point read off the
+  picture can be tapped without guessing the scale.
+- A call refused on a device another agent holds or works on ends with when the device is free if that agent makes
+  no call before then, or -- while one of its calls runs -- how long after that call ends.
+
 ## [3.10.0] - 2026-12-03
 
 ### Added
