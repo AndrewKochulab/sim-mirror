@@ -709,3 +709,22 @@ def test_a_host_names_the_variable_its_certificate_is_in_and_never_the_certifica
     argv = relay_command(url_env="HOST_URL", ca_env="HOST_CA")
     assert argv[-2:] == ["--ca-env", "HOST_CA"] and "BEGIN CERTIFICATE" not in " ".join(argv)
     assert "--ca-env" not in relay_command()
+
+
+def test_what_the_host_says_at_a_call_starts_its_answer_as_a_note() -> None:
+    images = {"content": [{"type": "image", "data": "AA==", "mimeType": "image/jpeg"}], "isError": False}
+    opener = Opener(DONE, DONE, images, {"isError": True})
+    notes: list[str | None] = [None, "the daemon was replaced", "the daemon was replaced", "the daemon was replaced"]
+    calls = [{"jsonrpc": "2.0", "id": n, "method": "tools/call", "params": {"name": "sim_act"}} for n in range(1, 5)]
+    stdout = io.StringIO()
+    lines = "".join(json.dumps(message) + "\n" for message in calls)
+    assert (
+        main(FLAGS, env=ENV, stdin=io.StringIO(lines), stdout=stdout, opener=opener, on_call=lambda: notes.pop(0)) == 0
+    )
+    replies = [json.loads(line)["result"] for line in stdout.getvalue().splitlines()]
+    assert replies[0] == DONE, "nothing said, nothing added"
+    assert replies[1]["content"] == [
+        {"type": "text", "text": 'note: the daemon was replaced\nok tap e2 "General" (201,319)'}
+    ]
+    assert replies[2]["content"] == [{"type": "text", "text": "note: the daemon was replaced"}, *images["content"]]
+    assert replies[3] == {"content": [{"type": "text", "text": "note: the daemon was replaced"}], "isError": True}

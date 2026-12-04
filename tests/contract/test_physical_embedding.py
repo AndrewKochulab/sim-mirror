@@ -263,7 +263,7 @@ async def test_a_phone_is_used_only_once_a_person_turns_real_devices_on_and_pick
     assert (embedded.real_devices, embedded.real_devices_agents_choose, embedded.wda_enabled) == (False, False, False)
     host = Host(tmp_path)
     refused, said = await host.call("sim_device", {"action": "choose", "udid": PHONE_UDID})
-    assert refused and said == host.rig.copy.agents_may_not_choose()
+    assert refused and said == f"{host.rig.copy.agents_may_not_choose()}\n{host.rig.copy.still_on(None)}"
     async with host.http() as http:
         assert (await host.pick(http)).status_code == 200
         assert (await host.call("sim_device", {}))[1].startswith("No session is open on the real device here")

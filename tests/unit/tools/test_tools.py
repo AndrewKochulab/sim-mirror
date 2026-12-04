@@ -20,6 +20,7 @@ from sim_mirror.config.model import SimConfig
 from sim_mirror.config.schema import BY_KEY, Whole
 from sim_mirror.connectors.base import Capability, ConnectorError, ConnectorUnavailable
 from sim_mirror.core.actions import AgentActions
+from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.perception.ocr import OcrReaders
 from sim_mirror.protocol import CLOSE_RESTARTING, CLOSE_STOPPED
 from sim_mirror.seams import Caller
@@ -45,6 +46,9 @@ from sim_mirror.tools.snapshot import MAX_ELEMENTS
 CALLER = Caller(scope("tp-1"), key="agent-1", title="Claude · notes")
 REGISTRY = ToolRegistry()
 LIST = ("simctl", "list", "devices", "-j")
+
+#: What a screenshot of the whole fake screen says of its pixels and points.
+SCALE = "shows 402x874pt, 1px per pt: taps and regions are in points"
 
 
 def context(rig: DeviceRig, **changes: Any) -> ToolContext:
@@ -119,7 +123,7 @@ async def test_a_tool_the_connector_cannot_serve_is_refused_with_the_connector_a
     ), "the cause -- why a lesser connector shows it -- and where the fix is"
     assert "sim_act needs input_touch, which the simctl connector" in said(await use(rig, "sim_act", {"steps": []}))
     assert said(await use(rig, "sim_screenshot", {})) == (
-        "1 frame · 402x874px\nnote: the idb connector is switched off in this test"
+        f"1 frame · 402x874px · {SCALE}\nnote: the idb connector is switched off in this test"
     ), "a screen that is not live says why"
 
 
@@ -278,6 +282,40 @@ async def test_restart_shuts_the_device_down_and_brings_it_back_unless_tests_are
     assert rig.manager.instance(CALLER.scope) is again
 
 
+async def test_a_stop_with_no_session_says_the_device_is_still_booted_and_how_to_shut_it_down(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = DeviceRig(tmp_path)
+    first = await rig.up()
+    udid = first.udid
+    # SimMirror started again: the device it ran is still booted, and no session of its knows it.
+    assert await rig.manager.let_go(udid) is not None
+    plain = await use(rig, "sim_device", {"action": "stop"})
+    lead = (
+        f"Nothing was stopped: SimMirror has no session on {first.name} ({udid}) -- this connection is new, or "
+        "SimMirror started again since it was used -- though it is still booted."
+    )
+    assert plain == text(lead)
+    asked = await use(rig, "sim_device", {"action": "stop", "shutdown": True})
+    assert asked == text(
+        f"{lead} It was not shut down: SimMirror shuts down only a device it runs a session on. sim_device choose with "
+        f"udid {udid}, then stop with shutdown: true, shuts it down."
+    )
+    assert ("simctl", "shutdown", udid) not in rig.argv()
+    rig.set_state(udid, "Shutdown")
+    assert await use(rig, "sim_device", {"action": "stop", "shutdown": True}) == text(
+        "Nothing is running here to stop; sim_device boot starts the device."
+    ), "a device that is not booted has nothing to say"
+
+    async def unlisted(scope: object) -> list[object]:
+        raise SimulatorUnavailable("simctl could not list devices", 502)
+
+    monkeypatch.setattr(rig.manager, "devices", unlisted)
+    assert await use(rig, "sim_device", {"action": "stop"}) == text(
+        "Nothing is running here to stop; sim_device boot starts the device."
+    ), "a listing that fails says what it always said"
+
+
 async def test_stop_ends_the_session_and_shuts_the_simulator_down_only_when_asked(tmp_path: Path) -> None:
     rig = DeviceRig(tmp_path)
     assert await use(rig, "sim_device", {"action": "stop"}) == text(
@@ -428,12 +466,12 @@ async def test_snapshot_screenshot_and_act_answer_as_mcp_does(tmp_path: Path) ->
     assert said(full).startswith("iOS 26.5 · Settings · 402x874pt · #") and full["isError"] is False
     assert await use(rig, "sim_snapshot", {"mode": "all"}) == text("mode is diff or full", error=True)
     shots = await use(rig, "sim_screenshot", {"frames": 2, "interval_ms": 100})
-    assert said(shots) == "2 frames · 402x874px" and shots["isError"] is False
+    assert said(shots) == f"2 frames · 402x874px · {SCALE}" and shots["isError"] is False
     image = {"type": "image", "data": base64.b64encode(JPEG).decode(), "mimeType": "image/jpeg"}
     assert shots["content"][1:] == [image, image]
     assert rig.idb.engine.screenshots[-1][0] == 400
     one = await use(rig, "sim_screenshot", {"width": 300})
-    assert said(one) == "1 frame · 402x874px" and rig.idb.engine.screenshots[-1][0] == 300
+    assert said(one) == f"1 frame · 402x874px · {SCALE}" and rig.idb.engine.screenshots[-1][0] == 300
     assert await use(rig, "sim_screenshot", {"width": 5000}) == text(
         "width must be a whole number of pixels from 160 to 1200", error=True
     )

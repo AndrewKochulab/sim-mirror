@@ -8,11 +8,37 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Fixed
 
+- A simulator SimMirror booted and touched can be used by hand again. A booted simulator takes touches only the way
+  the first one reached it and drops the other kind until it shuts down: the native helper sent through dtuhid, and
+  Simulator.app sends SimulatorKit's Indigo messages, so once an agent had tapped, a person's clicks and drags in
+  Simulator.app's window did nothing -- unless they had used the window first. With `connectors.native.hid_transport`
+  `auto`, the helper now sends the way the person's app does: Indigo beside Simulator.app, dtuhid beside Xcode 27's
+  Device Hub, each falling back to the other.
+- A finger left down when a gesture stops early -- the call cancelled or failed mid-drag -- is lifted where it was. A
+  simulator ignores every other touch, a person's too, while one stays down.
+- A refused `sim_device choose` says which device the agent's calls still act on, and the agent's next call starts by
+  saying it acted there rather than on the device it asked for. Before, an agent refused a device another agent held
+  had its next call -- an install, say -- go silently to the device it had before.
+- `sim_device stop` with no session to end says so plainly when the agent's device is still booted -- its connection
+  is new, or SimMirror started again since -- and that it was not shut down, with how to shut it down, rather than
+  only that nothing runs.
+- An MCP server keeps the daemon it talks to at its own version. An older client could start its own older daemon
+  again after a newer MCP server had launched, and the newer server then offered the older daemon's tools under its
+  own version; it now replaces such a daemon at its next tool call, at most every 15 seconds, and the call's answer
+  says so.
 - The viewer's note over the screen -- a recording kept, a device that could not be used, input the device did not
   take -- keeps its words and its close button inside it. The close button was placed over the note's top right
   corner, so on a one-line note it hung out of the note's bottom edge, a longer note's words ran under it, and a path
   or identifier with no break ran out of the note and was cut off. The words now sit in a body beside the button and
   wrap there, at any width, and a note taller than the screen scrolls its body with the button still in reach.
+
+### Changed
+
+- A `sim_screenshot` answer says which part of the screen it shows in points and how many pixels each point is --
+  `1 frame · 300x652px · shows 402x874pt, 0.75px per pt: taps and regions are in points` -- so a point read off the
+  picture can be tapped without guessing the scale.
+- A call refused on a device another agent holds or works on ends with when the device is free if that agent makes
+  no call before then, or -- while one of its calls runs -- how long after that call ends.
 
 ## [3.10.0] - 2026-12-03
 

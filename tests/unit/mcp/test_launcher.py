@@ -26,6 +26,7 @@ from sim_mirror.mcp.launcher import (
     DaemonUnavailable,
     LeaseKeeper,
     LeaseRefused,
+    VersionWatch,
     ensure_daemon,
     older,
     reviver,
@@ -210,6 +211,69 @@ def test_a_newer_or_unnamed_daemon_is_used_as_it_is_and_one_that_will_not_stop_i
     ensure_daemon(stubborn, lambda: pytest.fail("started"))  # without retire, as `sim-mirror open` does
     assert older("sim-mirror/1.2.0", "2.0.0") and not older("sim-mirror/2.0.0", "2.0.0")
     assert not older(None) and older("sim-mirror/2.0.0+local", "2.0.1")
+
+
+def test_a_daemon_an_older_relay_started_again_is_replaced_at_a_later_call_and_the_call_is_told() -> None:
+    daemon = FakeDaemon()
+    client = DaemonClient(URL, ADMIN, opener=daemon)
+    clock = ManualClock()
+    retired: list[str] = []
+
+    def retire() -> None:
+        retired.append(daemon.server)
+        daemon.up = False
+
+    def start() -> None:
+        daemon.up, daemon.server = True, "sim-mirror/3.10.0"
+
+    places: list[str] = []
+
+    def locate() -> str:
+        places.append(URL)
+        return URL
+
+    watch = VersionWatch(
+        client, start, retire, locate=locate, every_s=15, clock=clock, sleep=clock.advance, mine="3.10.0"
+    )
+    assert watch.check() is None and daemon.requests == [], "not asked again so soon after launch"
+    clock.advance(15)
+    daemon.server = "sim-mirror/3.10.0"
+    assert watch.check() is None and retired == [], "this version's daemon is left as it is"
+    daemon.server = "sim-mirror/3.9.0"  # an older relay started its own daemon again meanwhile
+    clock.advance(5)
+    assert watch.check() is None, "asked at most every 15 s"
+    clock.advance(10)
+    assert watch.check() == (
+        "the SimMirror daemon ran 3.9.0, older than this MCP server's 3.10.0 -- an older client started it again -- "
+        "so it was replaced by 3.10.0"
+    )
+    assert retired == ["sim-mirror/3.9.0"] and daemon.server == "sim-mirror/3.10.0" and places
+    assert client.server is None, "the relay's own client is left to its thread"
+    daemon.server = "sim-mirror/99.0.0"
+    clock.advance(15)
+    assert watch.check() is None, "a newer daemon is used as it is"
+    daemon.up = False
+    clock.advance(15)
+    assert watch.check() is None, "a daemon that is not there is the reviver's to bring back"
+
+
+def test_an_older_daemon_that_will_not_be_replaced_is_said() -> None:
+    daemon = FakeDaemon(server="sim-mirror/3.9.0")
+    clock = ManualClock()
+    watch = VersionWatch(
+        DaemonClient(URL, ADMIN, opener=daemon),
+        lambda: None,
+        lambda: None,
+        every_s=0,
+        clock=clock,
+        sleep=clock.advance,
+        mine="3.10.0",
+    )
+    said = watch.check()
+    assert said is not None and said.startswith(
+        "the SimMirror daemon runs 3.9.0, older than this MCP server's 3.10.0, so its tools may not be this version's; "
+        "it could not be replaced: the older SimMirror daemon (sim-mirror/3.9.0) did not stop"
+    )
 
 
 class LeaseClient:

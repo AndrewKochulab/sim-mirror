@@ -416,6 +416,16 @@ class HostCopy:
             f"uses, and choose takes one -- or pass steal: true to take this one (device.exclusive, {self.settings})."
         )
 
+    def free_at(self, until: str) -> str:
+        """Said after `device_held` or `device_bound`: the time of day the device is free if its holder makes no call
+        before then."""
+        return f"It is free at {until} if that agent makes no call before then."
+
+    def free_after_call(self, after_s: int) -> str:
+        """Said after `device_held` or `device_bound` while a call of the holder's runs: it is free `after_s` seconds
+        after that call ends, if no other comes."""
+        return f"A call of that agent's is running: the device is free {after_s} s after it ends, if no other comes."
+
     def also_drove(self, title: str, seconds: int) -> str:
         """Said with a call's answer when another agent also changed the device, `seconds` ago."""
         return f"{title} also drove this device {seconds} s ago"
@@ -423,6 +433,17 @@ class HostCopy:
     def works_on(self, title: str, seconds: int) -> str:
         """Said first in an answer from a device another live agent works on, whose last call was `seconds` ago."""
         return f"{title} works on this device (last call {seconds} s ago); sim_device list shows free ones"
+
+    def still_on(self, device: str | None) -> str:
+        """Said after a refused ``sim_device choose``: the device the agent's calls still act on -- `device`, a name
+        and its UDID -- or, with none, that the next call is given its scope's own."""
+        if device is None:
+            return f"Nothing was chosen: your next call that needs a device is given this {self.scope_noun}'s own."
+        return f"You still work on {device}: your calls act on it until a choose succeeds."
+
+    def acting_after_refusal(self, refused: str, device: str) -> str:
+        """Said first in the answer of the call after a refused ``sim_device choose``: which device it acted on."""
+        return f"this acted on {device}, not {refused}: your choose of that one was refused"
 
     def given_free(self, device: str, title: str) -> str:
         """Said first when an agent that chose no device was given one nobody uses (``device.agent_default``)."""

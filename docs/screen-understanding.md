@@ -103,7 +103,9 @@ so neither is something it finds wholly under one.
 A snapshot is of the app as it is drawn. An app turned to landscape is read in its own points, and the first line says
 so -- `iOS 26.5 · Game · 874x402pt landscape · #4c1e` on an iPhone 17 Pro -- and so is everything an agent gives back:
 the points and directions of `sim_act` (`"up"` is up the app), and a `sim_screenshot` and its `region`, which come back
-upright. `sim_device info` gives the same size. A touch lands where that point is on the device's screen, which does
+upright. A screenshot's first line says which points its pixels show and how many pixels each point is --
+`1 frame · 300x652px · shows 402x874pt, 0.75px per pt` -- so a point read off the picture is divided by that before
+it is tapped. `sim_device info` gives the same size. A touch lands where that point is on the device's screen, which does
 not turn: the viewer shows the screen as the device has it, with the app on its side -- even when Simulator.app's
 window is turned with it.
 
@@ -333,7 +335,8 @@ One call plays a batch of up to 20 steps, because a round trip is what an agent 
   is refused before it runs, on every device by default (`device.exclusive`: `all`, `real_devices` or `off`):
   `iPhone A is held by Codex #3fa2 since 14:03:12 (its last call 40 s ago); sim_device list shows the devices nobody
   uses …`. `steal: true` takes it over; after 2 quiet minutes it passes over by itself, and at once when the agent's
-  MCP server closes. Snapshots, screenshots and `sim_device` `info`, `list` and `health` are never refused. Where a
+  MCP server closes; the refusal ends with when that is, `It is free at 14:05:12 if that agent makes no call before
+  then.` Snapshots, screenshots and `sim_device` `info`, `list` and `health` are never refused. Where a
   call is not refused, its answer starts `note: Codex #3fa2 also drove this device 20 s ago`, or
   `note: Codex #3fa2 works on this device (last call 40 s ago); sim_device list shows free ones`. Each agent works on
   a device of its own (`device.selection`), so this happens only where two of them meet on one.
