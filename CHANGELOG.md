@@ -6,6 +6,13 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A fresh install's daemon answers again. Installed today, FastAPI 0.165 came with opentelemetry-api 1.46, whose
+  `get_logger` no longer takes the arguments FastAPI's built-in telemetry passes, so every request -- the health
+  check included -- was a 500 and each client refused the daemon as "not your SimMirror daemon". SimMirror now
+  requires opentelemetry-api below 1.46.
+
 ## [3.12.0] - 2026-12-05
 
 ### Added

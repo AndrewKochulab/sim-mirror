@@ -37,6 +37,10 @@ dependencies = [
     "tomli>=2; python_version < '3.11'",
     # A screenshot's pixels, decoded: a settle wait compares a coarse grid of their brightness (perception.imagehash).
     "pillow>=11.1,<13",
+    # Below 1.46: FastAPI 0.165's built-in telemetry calls `opentelemetry._logs.get_logger` with the arguments 1.45
+    # took, and 1.46 takes one, so every request the daemon answered was a 500 and no client could reach it. FastAPI
+    # requires the API itself; this caps it until the two agree again.
+    "opentelemetry-api>=1.44,<1.46",
 ]
 
 [project.scripts]
