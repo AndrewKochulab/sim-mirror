@@ -5,8 +5,11 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import fcntl
 import json
+import os
 import plistlib
+import re
 import shutil
 from collections.abc import Sequence
 from datetime import datetime, timezone
@@ -15,6 +18,8 @@ from typing import Any
 
 from sim_mirror.build.derived import MARKER, checkout_folder
 from sim_mirror.build.folders import Folders
+from sim_mirror.build.provider import queue_for
+from sim_mirror.build.queue import holder_path
 from sim_mirror.build.source import Source, read_source
 from sim_mirror.build.stamp import DIRTY_KEY, SHA_KEY, STAMPED
 from sim_mirror.build.xcodebuild import BuildRunner
@@ -909,3 +914,38 @@ async def test_tests_may_go_to_a_device_of_the_scopes_whose_agent_has_gone_quiet
     await rig.call("sim_test", {"build_id": "b1"}, **as_(CALLER))
     await asyncio.sleep(0)
     assert theirs.busy is None
+
+
+async def test_a_test_run_waits_its_turn_at_the_settings_lock_file_and_notes_its_scope_and_lane(tmp_path: Path) -> None:
+    rig = BuildRig(tmp_path, rc=None)
+    lock = tmp_path / "queue" / "test.lock"
+    config = dataclasses.replace(rig.context().config, test_lock_file=str(lock))
+    laned = dataclasses.replace(CALLER, key="agent-1~lane-a", lane="lane-a")
+    assert queue_for(rig.context().config, "test", rig.context()) is None, "unset: no queue, as before"
+    built = queue_for(dataclasses.replace(config, build_lock_file="/tmp/b.lock"), "build", rig.context(caller=laned))
+    assert built is not None and (built.path, built.setting, built.label) == (
+        Path("/tmp/b.lock"),
+        "build.lock_file",
+        "tp-1/lane-a",
+    )
+    lock.parent.mkdir()
+    other = os.open(lock, os.O_RDWR | os.O_CREAT)
+    try:
+        fcntl.flock(other, fcntl.LOCK_EX)
+        waiting = await rig.call("sim_test", {"wait_s": 0}, config=config, caller=laned)
+        assert waiting["isError"] is False and said(waiting).startswith(
+            "test b1 waiting for another test run to finish (holder unknown: it left no note; test.lock_file)"
+        )
+        assert rig.started == [] and waiting["structuredContent"]["queued"] is True
+        fcntl.flock(other, fcntl.LOCK_UN)
+        for _ in range(500):
+            if rig.started:
+                break
+            await asyncio.sleep(0.01)
+    finally:
+        os.close(other)
+    assert json.loads(holder_path(lock).read_text())["label"] == "tp-1/lane-a"
+    rig.processes[0].finish(0)
+    done = await rig.call("sim_test", {"build_id": "b1", "wait_s": 5}, config=config, caller=laned)
+    assert re.search(r"\nwaited \d+s for its turn \(test\.lock_file\)\nlog ", said(done))
+    assert not holder_path(lock).exists() and lock.exists()

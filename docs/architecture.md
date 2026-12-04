@@ -86,7 +86,10 @@ remembers -- moves only when a person picks a device, or an agent does while it 
 that would change it is refused up front while another live agent works on it or drove it in the last two minutes,
 and any other call's answer starts with who does. A token revoked forgets its binding, and a device no live agent
 works on and that is no scope's default is not held for the scope's leases, so it idles out like any other.
-`device.selection = "scope"` binds nobody: every agent of a scope shares its device.
+`device.selection = "scope"` binds nobody: every agent of a scope shares its device. A call that names a `lane` --
+one of several agents sharing one connection -- is made by an agent of its own (`core.lanes`): `Runtime.call` keys it
+by the connection and the lane, so its binding, folder, snapshots, pointer and recordings are its own, and the
+connection ending lets go of every lane of it.
 
 **A setting changing.** The writer edits `config.toml`, the daemon is told to reload, and `Runtime.reconcile` ends what
 is now off and moves devices whose connector changed -- before the command returns.

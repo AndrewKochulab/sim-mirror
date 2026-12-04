@@ -8,7 +8,8 @@ choose``, else the one its first call that needed a device was given, which is t
 ``device.agent_default = "free"``, a simulator nobody uses, when another agent already works on the default. Every
 call the agent makes then acts on its own device, and one agent's choose never moves another agent: two sessions of
 one project keep a device each. ``device.selection = "scope"`` binds nobody, and every agent of a scope shares its one
-device, as before 3.9.
+device, as before 3.9. A lane of a connection (`core.lanes`) -- one of several agents sharing it -- is an agent here of
+its own, keyed apart from the connection, and forgotten with it.
 
 An agent is live while a call of its is under way or it made one within ``device.agent_idle_minutes``; one that has
 gone quiet longer is no longer counted as working on its device, and its connection ending forgets it at once
@@ -26,6 +27,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from sim_mirror.core.lanes import of_connection
 from sim_mirror.scope import Scope
 from sim_mirror.seams import Caller, ConfigSource
 
@@ -198,8 +200,11 @@ class Selections:
         return True
 
     def forget(self, key: str) -> Agent | None:
-        """Forget an agent whose connection ended -- its token revoked -- and what it was told: its device is no longer
-        held for it. Answers what was known of it."""
-        for pair in [pair for pair in self._told if key in pair]:
+        """Forget an agent whose connection ended -- its token revoked -- with every lane of it (`core.lanes`), and
+        what they were told: their devices are no longer held for them. Answers what was known of the connection's own
+        agent."""
+        for pair in [pair for pair in self._told if any(of_connection(known, key) for known in pair)]:
             del self._told[pair]
+        for lane in [known for known in self._agents if known != key and of_connection(known, key)]:
+            del self._agents[lane]
         return self._agents.pop(key, None)

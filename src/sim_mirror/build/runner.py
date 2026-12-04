@@ -14,6 +14,10 @@ longer than its timeout is ended with its process group, and so is one cancelled
 build still going answers with its id, and a later call with that id picks it up -- so no tool call has to outlive an
 MCP client's timeout. The answer and the head of the log name the source built: the folder, and its branch and commit
 (`source.py`).
+
+**One at a time on the Mac, when asked**: a run given a lock file -- ``test.lock_file`` for a test run,
+``build.lock_file`` for a build -- holds it while its build tool runs, and a run that finds it held by another, in this
+process or any other, waits its turn (`queue`): its call answers that it waits, and for whom, until it starts.
 """
 
 from __future__ import annotations
@@ -28,6 +32,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
+from sim_mirror.build.queue import Queue, Turn, describe_holder, duration
 from sim_mirror.build.source import Source, SourceReader, read_source
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.platform.process import signal_group as signal_process_group
@@ -171,6 +176,12 @@ class Build:
     launched: bool = False
     #: The DerivedData folder the run holds while it runs: one run at a time builds in each.
     lane: Path | None = None
+    #: Its place at the lock file it waits its turn at, while it waits or holds it (`queue`); None for none.
+    turn: Turn | None = field(default=None, repr=False)
+    #: When it began waiting its turn, on the runner's clock; None when it started at once.
+    queued_at: float | None = None
+    #: How long it waited its turn before it started; None when it started at once.
+    waited_s: float | None = None
 
     @property
     def label(self) -> str:
@@ -221,8 +232,31 @@ class Toolchain(Protocol):
 
 
 def _closing(build: Build) -> list[str]:
-    """The lines every finished run's answer ends with: the source it built, and where its log is."""
-    return [*([build.source] if build.source else []), f"log {build.log}"]
+    """The lines every finished run's answer ends with: how long it waited its turn, if it did, the source it built,
+    and where its log is."""
+    waited = (
+        [f"waited {duration(build.waited_s)} for its turn ({build.turn.queue.setting})"]
+        if build.waited_s is not None and build.turn is not None
+        else []
+    )
+    return [*waited, *([build.source] if build.source else []), f"log {build.log}"]
+
+
+def _another(build: Build) -> str:
+    return "test run" if build.kind == "test" else "build"
+
+
+def _enter(queue: Queue | None) -> Turn | None:
+    """A run's place at its lock file, locked at once when nobody holds it -- or why the file cannot be used."""
+    if queue is None:
+        return None
+    try:
+        return queue.enter()
+    except OSError as exc:
+        raise BuildRefused(
+            f"{queue.setting} {queue.path} cannot be used as a lock file: {exc.strerror or exc}; set it to a file this "
+            "user may create and lock, or leave it empty"
+        ) from exc
 
 
 def _head_log(build: Build) -> None:
@@ -230,6 +264,12 @@ def _head_log(build: Build) -> None:
     if build.source:
         with contextlib.suppress(OSError), open(build.log, "a", encoding="utf-8") as log:
             log.write(f"{build.source}\n")
+
+
+def _leave(build: Build) -> None:
+    """Let go of a run's place at its lock file, if it has one: the next run in the queue may start."""
+    if build.turn is not None:
+        build.turn.leave()
 
 
 class Runner:
@@ -311,9 +351,13 @@ class Runner:
         java_home: str = "",
         catalyst: bool = False,
         derived: Path | None = None,
+        queue: Queue | None = None,
     ) -> Build:
         """Start a build or a test run for a scope, in the DerivedData folder `derived` -- a checkout's -- or, for None,
         the scope's own. Refuses with a reason; never runs two at once in one folder, or for one device of a scope.
+
+        A run given a `queue` holds its lock file while its build tool runs: one that finds it held is kept, waiting
+        its turn, and started once it is -- a call reading it meanwhile is told it waits, and for whom.
 
         A `configuration` of None is the toolchain's own choice: for xcodebuild, the one the scheme's own action builds
         this kind of run with, else Debug. A test run with an `expected_bundle_id` is refused, before it starts, when
@@ -378,15 +422,28 @@ class Runner:
             built_from = await self.source_of(folder)
             build.source, build.commit, build.dirty = built_from.line, built_from.commit, built_from.dirty
             _head_log(build)
+            turn = _enter(queue)
+            started = False
             try:
-                build.process = await toolchain.launch(build, request)
+                if turn is None or turn.held:
+                    build.process = await toolchain.launch(build, request)
+                started = True
             except OSError as exc:
                 raise BuildRefused(f"{toolchain.name} could not be started: {exc}. {self._copy.doctor_hint}") from exc
+            finally:
+                # A run refused -- or cancelled -- before it is watched never keeps its place at the lock file.
+                if not started and turn is not None:
+                    turn.leave()
+            build.turn = turn
+            if build.process is None:
+                build.queued_at = self._clock()
             self._forget_finished(scope.id)
             build.lane = lane
             self._builds[build_id] = build
             self._running[(scope.id, lane)] = build
-            build.task = asyncio.get_running_loop().create_task(self._watch(build, toolchain, timeout_s, after))
+            build.task = asyncio.get_running_loop().create_task(
+                self._watch(build, toolchain, request, timeout_s, after)
+            )
             return build
 
     def _forget_finished(self, scope_id: str) -> None:
@@ -400,12 +457,17 @@ class Runner:
             for build in finished[: len(finished) - KEEP_FINISHED]:
                 del self._builds[build.id]
 
-    async def _watch(self, build: Build, toolchain: Toolchain, timeout_s: float, after: After | None) -> None:
+    async def _watch(
+        self, build: Build, toolchain: Toolchain, request: Request, timeout_s: float, after: After | None
+    ) -> None:
         try:
+            if build.process is None and not await self._take_turn(build, toolchain, request):
+                return
             try:
                 await asyncio.wait_for(build.process.wait(), timeout=timeout_s)
             except (asyncio.TimeoutError, TimeoutError):
                 await self._end(build)
+                _leave(build)
                 build.state = "timed_out"
                 build.answer = "\n".join(
                     [
@@ -415,6 +477,8 @@ class Runner:
                     ]
                 )
                 return
+            # Its build tool has ended: the next run in the queue starts while this one's answer is read.
+            _leave(build)
             lines = await toolchain.results(build)
             if build.state == "succeeded" and build.kind == "build" and after is not None:
                 try:
@@ -423,13 +487,39 @@ class Runner:
                     lines.append(f"not launched: {exc}")
             build.answer = "\n".join([*lines, *_closing(build)])
         except asyncio.CancelledError:
+            turn = build.turn if build.process is None else None
             await self._end(build)
             build.state = "cancelled"
-            build.answer = "\n".join([f"{build.kind} {build.id} was cancelled", *_closing(build)])
+            said = f" while it waited its turn ({turn.queue.setting})" if turn is not None else ""
+            build.answer = "\n".join([f"{build.kind} {build.id} was cancelled{said}", *_closing(build)])
             raise
         finally:
+            # However it ended -- cancelled while it waited, too -- it never keeps the lock.
+            _leave(build)
             assert build.lane is not None, "a run is watched only once it holds its folder"
             self._running.pop((build.scope.id, build.lane), None)
+
+    async def _take_turn(self, build: Build, toolchain: Toolchain, request: Request) -> bool:
+        """Wait for a run's turn at its lock file, then start it: whether it started. One whose file cannot be locked
+        or whose build tool cannot be started has failed, and says why."""
+        turn, queued_at = build.turn, build.queued_at
+        assert turn is not None and queued_at is not None, "only a run waiting its turn waits for it"
+        try:
+            await turn.wait()
+        except OSError as exc:
+            return self._failed(build, f"{turn.queue.setting} {turn.queue.path} could not be locked: {exc}")
+        build.waited_s = self._clock() - queued_at
+        try:
+            build.process = await toolchain.launch(build, request)
+        except OSError as exc:
+            return self._failed(build, f"{toolchain.name} could not be started: {exc}. {self._copy.doctor_hint}")
+        return True
+
+    @staticmethod
+    def _failed(build: Build, why: str) -> bool:
+        build.state = "failed"
+        build.answer = "\n".join([f"{build.kind} {build.id} did not start: {why}", *_closing(build)])
+        return False
 
     async def source_of(self, folder: Path) -> Source:
         """The source a run in `folder` would build, as git has it now (`source`)."""
@@ -465,6 +555,13 @@ class Runner:
         if build.task is not None and not build.task.done():
             await asyncio.wait({build.task}, timeout=wait_s)
         if build.task is not None and not build.task.done():
+            if build.turn is not None and not build.turn.held and build.queued_at is not None:
+                holder = describe_holder(build.turn.queue.path, self._wall())
+                return (
+                    f"{build.kind} {build.id} waiting for another {_another(build)} to finish ({holder}; "
+                    f"{build.turn.queue.setting}) · waited {duration(self._clock() - build.queued_at)} · "
+                    f"call again with build_id {build.id}"
+                )
             return (
                 f"{build.kind} {build.id} still running ({round(self._clock() - build.started)}s) · "
                 f"call again with build_id {build.id}"
@@ -480,6 +577,7 @@ class Runner:
         return answer, {
             "build_id": build.id,
             "state": "running" if running else build.state,
+            "queued": running and build.turn is not None and not build.turn.held,
             "kind": build.kind,
             "installed": build.installed,
             "launched": build.launched,

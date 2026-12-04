@@ -69,6 +69,10 @@ def test_every_default_is_valid_for_both_profiles_and_keys_and_paths_are_unique(
         ("build_expected_bundle_id", ".example", "must be a bundle identifier, such as com.example.Notes, or empty"),
         ("build_expected_bundle_id", "a" * 256, "must be a bundle identifier"),
         ("build_expected_bundle_id", 7, "must be a bundle identifier"),
+        ("test_lock_file", "queue.lock", "simulator.test_lock_file must be an absolute path"),
+        ("test_lock_file", "/tmp/a\nb.lock", "simulator.test_lock_file must be one line"),
+        ("build_lock_file", "~/build.lock", "simulator.build_lock_file must be an absolute path"),
+        ("build_lock_file", 7, "must be one line"),
         ("server_host", "0.0.0.0", "simulator.server_host must be a loopback address: 127.0.0.1"),
         ("server_host", "::1", "simulator.server_host must be a loopback address: 127.0.0.1"),
         ("server_host", "localhost", "simulator.server_host must be a loopback address: 127.0.0.1"),
@@ -312,6 +316,8 @@ def test_each_path_setting_shows_a_path_of_its_own_kind() -> None:
         "android.sdk_path": "/Users/you/Library/Android/sdk",
         "android.scrcpy.path": "/opt/homebrew/share/scrcpy/scrcpy-server",
         "android.java_home": "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
+        "build.lock_file": "/tmp/xcodebuild-build.lock",
+        "test.lock_file": "/tmp/xcodebuild-test.lock",
     }
 
 
@@ -340,6 +346,8 @@ def test_what_a_page_cannot_change_alone_and_what_only_the_daemon_has_are_decide
         "connectors.idb.companion_path",
         "device.developer_dir",
         "build.tools",
+        "build.lock_file",
+        "test.lock_file",
         "recording.folder",
         "real_devices.enabled",
         "real_devices.agents_choose",

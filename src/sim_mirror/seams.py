@@ -168,6 +168,9 @@ class Caller:
     #: token names -- rather than the one `Policy.build_folder` gives its scope; None for that one. Used only while
     #: the policy gives the scope a build folder at all.
     home: Path | None = None
+    #: The lane a call named -- one of several agents sharing this connection, keyed apart from it (`core.lanes`) --
+    #: or None for the connection's own agent. The runtime sets it from the call; an `Authenticator` leaves it out.
+    lane: str | None = None
 
 
 @dataclass(frozen=True)

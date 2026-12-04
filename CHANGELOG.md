@@ -6,6 +6,30 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Several agents of one session can each have a device of their own: every tool takes an optional `lane` -- a name of
+  the agent's own, such as `lane-a`, 1 to 40 letters, digits, dots, dashes or underscores -- and a call that names one
+  is made by that lane's agent. Each lane has its own device binding (`sim_device choose` moves only that lane), its
+  own folder for builds, snapshots, pointer and recordings, and `device.exclusive` holds lanes off each other's devices
+  as it does two sessions, naming the other lane. An agent is called by its session's name and its lane --
+  `Claude Code #3fa2 · lane-a` -- in viewers, refusals and `sim_device list` and `info`. Each lane goes quiet on its
+  own, and the session ending lets go of every lane of it. A call without `lane` is the session's own agent, as
+  before. Before, sub-agents a session started shared its one connection, and with it one device they tapped over
+  each other on. The plugin's skills tell parallel sub-agents to pass a distinct `lane` on every call.
+- `test.lock_file` and `build.lock_file` queue heavy runs across the Mac. With one set, each `sim_test` run -- or each
+  `sim_build_run` build, not its install and launch -- holds an exclusive `flock(2)` on that file while its build tool
+  runs, and a run that finds it held waits its turn, its call answering with who holds it and how long it has waited,
+  until it starts; a run cancelled while it waits stops waiting, and no run keeps the lock once its build tool has
+  ended. Other tools share the queue by locking the same file with `flock`, and the holder's note beside it,
+  `<lock file>.holder` -- `{"pid", "tool", "label", "since"}` -- says who holds it; a note whose process has ended is
+  said to be stale. Unset, the default, nothing waits.
+
+### Fixed
+
+- A host revoking a token it made forgets which devices that token's agent worked on and the folder it named for its
+  builds, as revoking it with the admin token already did; before, only the devices it drove were let go.
+
 ## [3.12.1] - 2026-12-05
 
 ### Fixed

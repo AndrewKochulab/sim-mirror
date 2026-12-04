@@ -11,5 +11,6 @@
 | Destination | `sim_test destination` selects a compatible available device; respect other scopes' claims. `sim_build_run` installs on the current device. |
 | Android | `scheme` is the module, `configuration` the variant; test ids are `package.Class` or `package.Class/method`. Instrumented tests need a running target; JVM tests use project commands. |
 | Timeouts | Poll `build_id` with bounded waits. Client cancellation/timeout does not guarantee the build stopped. |
+| Queue | `waiting for another test run to finish` means `test.lock_file` (or `build.lock_file`) queues heavy runs on this Mac: poll the same `build_id`; never start another run or change the setting to jump it. |
 | After UI tests | Check health on read failures. A diagnosed simulator accessibility failure may need restart; recheck the app afterward. |
 | Evidence | Verify installed app/state before recording. Preserve user settings/device; clean up only task-created resources. |

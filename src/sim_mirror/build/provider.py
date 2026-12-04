@@ -26,6 +26,10 @@ Every checkout builds in the scope's one DerivedData folder, one run at a time, 
 ``checkout``: then each checkout has a folder of its own, and builds of two worktrees run side by side
 (`build.derived`). A folder per worktree is gigabytes for each, with every Swift package resolved and built again, so
 it is a choice, and the folder of a worktree that is gone is deleted.
+
+A Mac that runs heavy builds from several tools at once can queue them: with ``test.lock_file`` set, each test run
+waits its turn at that file, and with ``build.lock_file`` each build -- with every other tool that locks the same file
+(`build.queue`). A run waiting says so, and who holds the file, until it starts.
 """
 
 from __future__ import annotations
@@ -38,6 +42,7 @@ from typing import Any
 from sim_mirror.build.checkouts import FOLDER_MAX, build_folder_for
 from sim_mirror.build.derived import checkout_folder, checkout_top, mark, prune
 from sim_mirror.build.destination import ANDROID, SIMULATORS, choose_destination, described
+from sim_mirror.build.queue import Queue
 from sim_mirror.build.stamp import discard
 from sim_mirror.build.xcodebuild import Build, BuildRefused, BuildRunner
 from sim_mirror.config.model import SimConfig
@@ -197,6 +202,19 @@ async def _install_and_launch(build: Build, instance: DeviceInstance, ctx: ToolC
     return [f"installed {build.app.name}", *stamped, launched]
 
 
+def queue_for(config: SimConfig, kind: str, ctx: ToolContext) -> Queue | None:
+    """The lock file a run of this kind waits its turn at -- ``test.lock_file`` or ``build.lock_file`` -- or None when
+    the settings name none. Its note names the run by its scope and the calling agent's lane, never by a path."""
+    if kind == "test":
+        setting, path = "test.lock_file", config.test_lock_file
+    else:
+        setting, path = "build.lock_file", config.build_lock_file
+    if not path:
+        return None
+    lane = f"/{ctx.caller.lane}" if ctx.caller.lane else ""
+    return Queue(Path(path), setting, f"{ctx.scope.id}{lane}")
+
+
 def _doing(kind: str) -> str:
     return "running tests" if kind == "test" else "building"
 
@@ -344,6 +362,7 @@ async def _run(args: dict[str, Any], ctx: ToolContext, kind: str) -> Result:
             java_home=config.android_java_home,
             catalyst=flag_arg(args.get("catalyst"), "catalyst"),
             derived=derived,
+            queue=queue_for(config, kind, ctx),
         )
     except BaseException:
         if held:

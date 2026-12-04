@@ -445,12 +445,12 @@ def create_app(daemon: Daemon, on_stopped: Callable[[], object] | None = None) -
 
     @app.delete(HOST + "/tokens/{token_id}")
     async def host_revoke_token(token_id: str, request: Request) -> dict[str, Any]:
-        """Revoke a token this host made, letting go of its leases and of the devices it drove; any other is not its to
-        revoke, and is left as it is."""
+        """Revoke a token this host made, letting go of its leases, of the devices it and its lanes drove and worked on,
+        and of the folders they named; any other is not its to revoke, and is left as it is."""
         revoked = daemon.tokens.revoke(token_id, host=host(request))
         if revoked:
             daemon.leases.release_holder(token_id)
-            daemon.runtime.drivers.let_go(token_id, daemon.runtime.manager.instances())
+            daemon.runtime.let_go(token_id)
         return ok({"revoked": revoked})
 
     return app

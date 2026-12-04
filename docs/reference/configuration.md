@@ -135,6 +135,10 @@ stamp_source = false
 derived_data = "scope"
 timeout_minutes = 20
 test_diagnostics = false
+lock_file = ""
+
+[test]
+lock_file = ""
 
 [recording]
 folder = ""
@@ -1181,6 +1185,32 @@ Whether a test run with a failure also collects the simulator's diagnostics into
 - Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
 - Environment: `SIM_MIRROR_BUILD_TEST_DIAGNOSTICS`
 - Key in a host's flat settings: `build_test_diagnostics`
+
+### `build.lock_file`
+
+A file every `sim_build_run` build holds an exclusive lock on while its build tool runs -- not its install and launch -- so builds on this Mac run one at a time: a build that finds it held waits its turn, and its call says so and who holds it until it starts. Another tool shares the queue by locking the same file with flock(2) (`LOCK_EX`), never lockf or fcntl's record locks; its holder writes `<file>.holder`, JSON with its `pid`, `tool`, `label` and `since`, for whoever waits. The file and its folder are made when missing, and never deleted. Name the same file as `test.lock_file` to queue builds and test runs together. Empty: no queue.
+
+- Default: empty
+- Allowed: an absolute path, or empty
+- Takes effect: at once
+- Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
+- Environment: `SIM_MIRROR_BUILD_LOCK_FILE`
+- Key in a host's flat settings: `build_lock_file`
+- Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
+
+## `[test]`
+
+### `test.lock_file`
+
+A file every `sim_test` run holds an exclusive lock on for as long as its tests run, so heavy test runs on this Mac -- SimMirror's and other tools' -- go one at a time rather than all timing out together: a run that finds it held waits its turn, and its call says so and who holds it until it starts. Another tool shares the queue by locking the same file with flock(2) (`LOCK_EX`), never lockf or fcntl's record locks, and its holder writes `<file>.holder` -- JSON with its `pid`, `tool`, `label` and `since` -- for whoever waits. The file and its folder are made when missing, and never deleted. Empty: no queue.
+
+- Default: empty
+- Allowed: an absolute path, or empty
+- Takes effect: at once
+- Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
+- Environment: `SIM_MIRROR_TEST_LOCK_FILE`
+- Key in a host's flat settings: `test_lock_file`
+- Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
 
 ## `[recording]`
 
