@@ -288,6 +288,59 @@ async def test_an_agent_is_refused_choosing_a_device_another_works_on_or_drives_
     }
 
 
+async def test_a_refused_choose_says_which_device_the_agent_still_works_on_and_its_next_call_says_it_too(
+    tmp_path: Path,
+) -> None:
+    rig = DeviceRig(tmp_path)
+    runtime = runtime_over(rig)
+    await runtime.call(B, "sim_act", TAP)
+    theirs = rig.manager.instance(B.scope)
+    assert theirs is not None
+    other = fixture_udid("iPhone 17e")
+    await runtime.call(A, "sim_device", {"action": "choose", "udid": other})
+    mine = runtime.manager.instance(A.scope, other)
+    assert mine is not None
+    refused = await runtime.call(A, "sim_device", {"action": "choose", "udid": theirs.udid})
+    assert refused["isError"] is True and said(refused).endswith(
+        f"\nYou still work on {mine.name} ({other}): your calls act on it until a choose succeeds."
+    )
+    assert runtime.selections.of(A) == other, "a refused choose leaves the binding as it was"
+    installed = await runtime.call(A, "sim_app", LAUNCH)
+    assert said(installed).startswith(
+        f"note: this acted on {mine.name} ({other}), not {theirs.udid}: your choose of that one was refused\n"
+    )
+    again = await runtime.call(A, "sim_app", LAUNCH)
+    assert "your choose of" not in said(again), "said once"
+    await runtime.call(A, "sim_device", {"action": "choose", "udid": theirs.udid})
+    looked = await runtime.call(A, "sim_device", {"action": "list"})
+    assert "your choose of" not in said(looked), "a listing is not acting on a device"
+    chose = await runtime.call(A, "sim_device", {"action": "choose", "udid": theirs.udid, "steal": True})
+    assert chose["isError"] is False
+    after = await runtime.call(A, "sim_app", LAUNCH)
+    assert "your choose of" not in said(after), "a choose that succeeded clears the refusal"
+
+
+async def test_a_choose_the_tool_refuses_says_so_too_and_an_agent_with_no_device_is_told_what_it_gets(
+    tmp_path: Path,
+) -> None:
+    rig = DeviceRig(tmp_path)
+    runtime = runtime_over(rig)
+    gone = "00000000-0000-0000-0000-000000000001"
+    nowhere = await runtime.call(A, "sim_device", {"action": "choose", "udid": gone})
+    assert nowhere["isError"] is True and said(nowhere) == (
+        "That simulator does not exist on this Mac.\n"
+        "Nothing was chosen: your next call that needs a device is given this project's own."
+    )
+    assert runtime.selections.take_refusal(A) == gone
+    assert runtime.selections.take_refusal(B) is None, "an agent never seen has nothing refused"
+    blank = await runtime.call(A, "sim_device", {"action": "choose", "udid": ""})
+    assert said(blank) == "choose needs the udid of a device sim_device list shows", "no device named, nothing to add"
+    other = fixture_udid("iPhone 17e")
+    runtime.selections.bind(A, other)
+    unstarted = await runtime.call(A, "sim_device", {"action": "choose", "udid": gone})
+    assert said(unstarted).endswith(f"\nYou still work on {other}: your calls act on it until a choose succeeds.")
+
+
 async def test_where_another_agent_is_not_refused_it_is_told_first_who_works_on_the_device_once_in_two_minutes(
     tmp_path: Path,
 ) -> None:

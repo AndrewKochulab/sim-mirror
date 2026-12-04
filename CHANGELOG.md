@@ -16,6 +16,16 @@ All notable changes to SimMirror are documented here. The format follows
   Device Hub, each falling back to the other.
 - A finger left down when a gesture stops early -- the call cancelled or failed mid-drag -- is lifted where it was. A
   simulator ignores every other touch, a person's too, while one stays down.
+- A refused `sim_device choose` says which device the agent's calls still act on, and the agent's next call starts by
+  saying it acted there rather than on the device it asked for. Before, an agent refused a device another agent held
+  had its next call -- an install, say -- go silently to the device it had before.
+- `sim_device stop` with no session to end says so plainly when the agent's device is still booted -- its connection
+  is new, or SimMirror started again since -- and that it was not shut down, with how to shut it down, rather than
+  only that nothing runs.
+- An MCP server keeps the daemon it talks to at its own version. An older client could start its own older daemon
+  again after a newer MCP server had launched, and the newer server then offered the older daemon's tools under its
+  own version; it now replaces such a daemon at its next tool call, at most every 15 seconds, and the call's answer
+  says so.
 
 ### Changed
 

@@ -486,7 +486,10 @@ async def test_an_agent_may_make_the_device_it_chooses_the_scopes_own_and_its_ol
     theirs = runtime.manager.instance(B.scope, BOOTED_UDID)
     assert theirs is not None and theirs.state == "ready" and runtime.selections.of(B) == BOOTED_UDID
     refused = await runtime.call(A, "sim_device", {"action": "choose", "udid": PRO_MAX, "default": "yes"})
-    assert refused["isError"] is True and said(refused) == "default is true or false"
+    assert refused["isError"] is True and said(refused) == (
+        f"default is true or false\nYou still work on iPhone 17e ({other}): your calls act on it until a choose "
+        "succeeds."
+    )
     same = await runtime.call(A, "sim_device", {"action": "choose", "udid": other})
     assert said(same).startswith("already using iPhone 17e")
     nowhere = await runtime.call(A, "sim_device", {"action": "choose", "udid": "00000000-0000-0000-0000-000000000001"})
@@ -495,7 +498,7 @@ async def test_an_agent_may_make_the_device_it_chooses_the_scopes_own_and_its_ol
     assert mine is not None
     mine.busy = "running tests (b1)"
     busy = await runtime.call(A, "sim_device", {"action": "choose", "udid": PRO_MAX})
-    assert said(busy) == "the device is busy: running tests (b1)"
+    assert said(busy).startswith("the device is busy: running tests (b1)\nYou still work on ")
 
 
 async def test_a_free_device_is_given_to_an_agent_that_chose_none_while_another_works_on_the_scopes_own(

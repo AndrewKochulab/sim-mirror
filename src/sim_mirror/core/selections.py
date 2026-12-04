@@ -54,6 +54,9 @@ class Agent:
     since: float = 0.0
     #: Whether it chose that device itself (``sim_device choose``), rather than being given it.
     chosen: bool = False
+    #: The device its last ``sim_device choose`` asked for and was refused, until it is told which device its next
+    #: call acts on instead -- or a choose succeeds.
+    refused: str | None = None
 
 
 class Selections:
@@ -122,10 +125,24 @@ class Selections:
     def bind(self, caller: Caller, udid: str, *, chosen: bool = False) -> None:
         """This agent works on this device from now on. Bound again to the one it has, it keeps its place there."""
         agent = self._agent(caller)
+        if chosen:
+            agent.refused = None
         if agent.udid != udid or agent.scope.id != caller.scope.id:
             agent.scope, agent.udid, agent.since, agent.chosen = caller.scope, udid, self._clock(), chosen
         elif chosen:
             agent.chosen = True
+
+    def refuse(self, caller: Caller, udid: str) -> None:
+        """This agent's choose of a device was refused: its binding stays as it was, and its next call is told so."""
+        self._agent(caller).refused = udid
+
+    def take_refusal(self, caller: Caller) -> str | None:
+        """The device this agent's last choose was refused, once: None after it was said, or when a choose succeeded."""
+        agent = self._agents.get(caller.key)
+        if agent is None:
+            return None
+        refused, agent.refused = agent.refused, None
+        return refused
 
     def follow(self, scope_id: str, old: str, new: str) -> None:
         """A person moved a scope's own device: its agents working on the old one work on the new one now, in the order

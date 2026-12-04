@@ -26,6 +26,10 @@
    each start waits for the run folder's start lock. A daemon started again may listen on another port -- its config
    changed -- so where it listens is read again each time it is looked for (`daemon.json`, else the config), and the
    relay's calls follow it there once what answers proved it is this user's daemon (`follower`).
+6. **The daemon's version** (`VersionWatch`): every `VERSION_CHECK_S`, at a tool call, the daemon is asked which
+   SimMirror it runs. One older than this relay -- an older relay started it again after this one launched -- is
+   stopped and this version's started in its place, as at launch, and the call's answer starts by saying so: otherwise
+   this client would be offered the older daemon's tools under this version's name. A newer daemon is used as it is.
 """
 
 from __future__ import annotations
@@ -50,6 +54,8 @@ from sim_mirror.scope import Scope
 from sim_mirror.storage.private import file_lock
 
 HEALTH_WAIT_S = 10.0
+#: How seldom a relay asks the daemon which SimMirror it runs, at a tool call.
+VERSION_CHECK_S = 15.0
 HEALTH_POLL_S = 0.2
 REQUEST_TIMEOUT_S = 5.0
 AGENT_PATH = "/api/v1/agent"
@@ -128,6 +134,10 @@ class DaemonClient:
         self._proven: str | None = None
         #: What the daemon called itself when it last proved it is this user's: ``sim-mirror/<version>``.
         self.server: str | None = None
+
+    def twin(self) -> DaemonClient:
+        """A client of the same daemon with the same credential, for another thread."""
+        return DaemonClient(self.url, self._token, token_id=self._token_id, opener=self._open)
 
     def move(self, url: str) -> None:
         """Look for the daemon at `url` from now on -- one started again may listen on another port. What answers there
@@ -354,6 +364,68 @@ def follower(client: DaemonClient, locate: Callable[[], str]) -> relay.Locate:
     return where
 
 
+class VersionWatch:
+    """Keeps the daemon a relay talks to at least the relay's own version: one an older relay started again since is
+    replaced at the next tool call, at most every `every_s` -- and the call is told."""
+
+    def __init__(
+        self,
+        client: DaemonClient,
+        start: Callable[[], object],
+        retire: Callable[[], object],
+        run_dir: Path | None = None,
+        locate: Callable[[], str] | None = None,
+        *,
+        every_s: float = VERSION_CHECK_S,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+        mine: str = __version__,
+    ) -> None:
+        # A client of its own: the lease keeper's thread uses the relay's.
+        self._client = client.twin()
+        self._start = start
+        self._retire = retire
+        self._run_dir = run_dir
+        self._locate = locate
+        self._every_s = every_s
+        self._clock = clock
+        self._sleep = sleep
+        self._mine = mine
+        self._asked = clock()
+
+    def check(self) -> str | None:
+        """What a call should start with: that an older daemon was replaced by this version, or could not be -- else
+        None, and nothing is asked more often than every `every_s`."""
+        now = self._clock()
+        if now - self._asked < self._every_s:
+            return None
+        self._asked = now
+        if self._locate is not None:
+            self._client.move(self._locate())
+        if self._client.probe() != OURS or not older(self._client.server, self._mine):
+            return None
+        theirs = (self._client.server or "").removeprefix("sim-mirror/")
+        try:
+            with starting(self._run_dir):
+                ensure_daemon(
+                    self._client,
+                    self._start,
+                    retire=self._retire,
+                    locate=self._locate,
+                    clock=self._clock,
+                    sleep=self._sleep,
+                )
+        except DaemonUnavailable as exc:
+            return (
+                f"the SimMirror daemon runs {theirs}, older than this MCP server's {self._mine}, so its tools may not "
+                f"be this version's; it could not be replaced: {exc}"
+            )
+        return (
+            f"the SimMirror daemon ran {theirs}, older than this MCP server's {self._mine} -- an older client started "
+            f"it again -- so it was replaced by {self._mine}"
+        )
+
+
 class LeaseKeeper:
     """The scope's lease, held while the client is at work: taken at its first tool call, renewed every `every_s` while
     calls come within the scope's ``device.agent_idle_minutes`` of the last, and left to lapse after. `run` is the
@@ -489,6 +561,16 @@ def run(
     try:
         revive = reviver(client, start_daemon, run_dir, locate_daemon)
         locate = follower(client, locate_daemon) if locate_daemon is not None else None
+        watch = (
+            VersionWatch(client, start_daemon, retire_daemon, run_dir, locate_daemon)
+            if retire_daemon is not None
+            else None
+        )
+
+        def on_call() -> str | None:
+            lease.called()
+            return watch.check() if watch is not None else None
+
         return relay.main(
             relay_argv(labelled=bool(named)),
             env=relay_env,
@@ -497,7 +579,7 @@ def run(
             opener=opener,
             revive=revive,
             locate=locate,
-            on_call=lease.called,
+            on_call=on_call,
         )
     finally:
         lease.stop()

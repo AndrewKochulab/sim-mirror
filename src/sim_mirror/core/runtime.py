@@ -435,15 +435,21 @@ class Runtime:
         notes: list[str] = []
         if per_agent and (name, action) not in UNSETTLED and self.selections.of(caller) is None:
             notes += await self._settle(caller)
+        choosing = per_agent and name == "sim_device" and action == "choose"
+        wanted = arguments.get("udid") if choosing and isinstance(arguments, dict) else None
         try:
-            if per_agent and name == "sim_device" and action == "choose":
-                assert isinstance(arguments, dict)
-                notes += self._choosing(caller, arguments.get("udid"), steal=steal is True)
+            if choosing:
+                notes += self._choosing(caller, wanted, steal=steal is True)
             else:
                 quiet = (name, action) == ("sim_device", "list")
                 notes += self._acting(caller, changing=changing, steal=steal is True, per_agent=per_agent, quiet=quiet)
         except Held as exc:
-            return text(str(exc), error=True)
+            answer = text(str(exc), error=True)
+            return self._refused_choice(caller, wanted, answer) if choosing else answer
+        if per_agent and not choosing and (name, action) != ("sim_device", "list"):
+            refused = self.selections.take_refusal(caller)
+            if refused is not None and refused != self._acting_udid(caller):
+                notes.append(self.copy.acting_after_refusal(refused, self._still_working_on(caller) or "no device"))
         try:
             async with self.actions.working(caller, activity.of_call(name, arguments), udid=self._device_of(caller)):
                 result = await self.tools.call(name, arguments, self.tool_context(caller))
@@ -452,9 +458,33 @@ class Runtime:
                 instance = self.manager.instance(caller.scope, self.selections.of(caller) if per_agent else None)
                 if instance is not None:
                     self.drivers.done(caller, instance)
+        if choosing and result.get("isError") and isinstance(wanted, str) and wanted:
+            result = self._refused_choice(caller, wanted, result)
         if notes:
             said = result["content"][0]
             said["text"] = "".join(f"note: {note}\n" for note in notes) + said["text"]
+        return result
+
+    def _acting_udid(self, caller: Caller) -> str | None:
+        """The UDID of the device this agent's calls act on now -- its own, else the scope's -- or None for none."""
+        mine = self.selections.of(caller)
+        instance = self.manager.instance(caller.scope, mine)
+        return instance.udid if instance is not None else mine or self.manager.default_udid(caller.scope)
+
+    def _still_working_on(self, caller: Caller) -> str | None:
+        """The device this agent's calls act on now, as a name and its UDID -- or None while it has none."""
+        instance = self.manager.instance(caller.scope, self.selections.of(caller))
+        if instance is not None:
+            return f"{instance.name} ({instance.udid})"
+        return self._acting_udid(caller)
+
+    def _refused_choice(self, caller: Caller, wanted: object, result: Result) -> Result:
+        """A refused ``sim_device choose``, saying which device the agent's calls still act on -- so the next one is not
+        taken for the device it asked for -- and remembered, so that call says it too."""
+        if isinstance(wanted, str) and wanted:
+            self.selections.refuse(caller, wanted)
+        said = result["content"][0]
+        said["text"] = f"{said['text']}\n{self.copy.still_on(self._still_working_on(caller))}"
         return result
 
     def _device_of(self, caller: Caller) -> Callable[[], str | None]:

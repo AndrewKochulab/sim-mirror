@@ -104,6 +104,8 @@ Opener = Callable[[urllib.request.Request, float], Any]
 Revive = Callable[[], "str | None"]
 #: Where the server listens now -- the loopback URL calls go to -- or None when that is not known.
 Locate = Callable[[], "str | None"]
+#: Told as each tool call is handed on: what the call's answer should start with, or None.
+OnCall = Callable[[], "str | None"]
 
 
 def direct_opener(trusted: str | None = None) -> Opener:
@@ -146,6 +148,16 @@ class Unreachable(Exception):
     def __init__(self, message: str, *, refused: bool) -> None:
         super().__init__(message)
         self.refused = refused
+
+
+def noted(answer: dict[str, Any], note: str) -> dict[str, Any]:
+    """A call's answer that starts with a note, as the server starts one with what an agent should know first."""
+    content = answer.get("content")
+    if isinstance(content, list) and content and isinstance(content[0], dict) and content[0].get("type") == "text":
+        content[0] = {**content[0], "text": f"note: {note}\n{content[0].get('text', '')}"}
+    else:
+        answer["content"] = [{"type": "text", "text": f"note: {note}"}, *(content if isinstance(content, list) else [])]
+    return answer
 
 
 def is_loopback(url: str) -> bool:
@@ -310,7 +322,8 @@ class Upstream:
         #: Where the server listens now, asked when nothing listens where calls go; None when this relay cannot know.
         self.locate = locate
         #: Told as each tool call is handed on -- ``sim-mirror mcp`` holds its lease while calls come; None for nobody.
-        self.on_call: Callable[[], None] | None = None
+        #: What it answers, when anything, starts the call's answer as a note.
+        self.on_call: OnCall | None = None
         #: What the client called itself, once it has said.
         self.client_name: str | None = None
         #: The folders the client works in, once it has said.
@@ -448,8 +461,11 @@ class Relay:
     def call(self, params: Mapping[str, Any]) -> dict[str, Any]:
         if self.upstream.problem:
             return failure(self.upstream.problem)
-        if self.upstream.on_call is not None:
-            self.upstream.on_call()
+        note = self.upstream.on_call() if self.upstream.on_call is not None else None
+        answer = self._call(params)
+        return noted(answer, note) if note else answer
+
+    def _call(self, params: Mapping[str, Any]) -> dict[str, Any]:
         payload = {"name": params.get("name"), "arguments": params.get("arguments") or {}}
         answer = self._attempt(payload)
         if answer is None and self.upstream.relocate():
@@ -735,7 +751,7 @@ def main(
     opener: Opener | None = None,
     revive: Revive | None = None,
     locate: Locate | None = None,
-    on_call: Callable[[], None] | None = None,
+    on_call: OnCall | None = None,
 ) -> int:
     args = parser().parse_args(argv)
     environment = os.environ if env is None else env

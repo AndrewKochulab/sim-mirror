@@ -434,6 +434,17 @@ class HostCopy:
         """Said first in an answer from a device another live agent works on, whose last call was `seconds` ago."""
         return f"{title} works on this device (last call {seconds} s ago); sim_device list shows free ones"
 
+    def still_on(self, device: str | None) -> str:
+        """Said after a refused ``sim_device choose``: the device the agent's calls still act on -- `device`, a name
+        and its UDID -- or, with none, that the next call is given its scope's own."""
+        if device is None:
+            return f"Nothing was chosen: your next call that needs a device is given this {self.scope_noun}'s own."
+        return f"You still work on {device}: your calls act on it until a choose succeeds."
+
+    def acting_after_refusal(self, refused: str, device: str) -> str:
+        """Said first in the answer of the call after a refused ``sim_device choose``: which device it acted on."""
+        return f"this acted on {device}, not {refused}: your choose of that one was refused"
+
     def given_free(self, device: str, title: str) -> str:
         """Said first when an agent that chose no device was given one nobody uses (``device.agent_default``)."""
         return (
