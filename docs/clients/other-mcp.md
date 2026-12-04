@@ -33,7 +33,9 @@ The client can stay connected. A tool call that finds nothing listening starts t
 does, and is sent once more with the same token; after `sim-mirror stop --daemon` the first such call only says so
 ([troubleshooting](../troubleshooting.md#simmirror-was-stopped-by-sim-mirror-stop---daemon)). A daemon started again
 on another port -- `server.port` changed meanwhile -- is found there, from `daemon.json` in the run folder or else the
-config, and the calls go there once it has proved it is your daemon. Two clients bringing it back at once start one.
+config, and the calls go there once it has proved it is your daemon. Two clients bringing it back at once start one. A
+daemon of an older SimMirror -- one an older client started again meanwhile -- is replaced by this version's at a
+later tool call, whose answer says so, as it is when the client first connects; a newer daemon is used as it is.
 
 ## Tools
 
