@@ -233,11 +233,25 @@ class HelperClient:
         return [each if isinstance(each, dict) else None for each in [*listed, *[None] * len(points)][: len(points)]]
 
     async def hid(self, events: AsyncIterable[HidEvent]) -> None:
+        """Send events as they come. A finger still down when they stop early -- the call cancelled or failed mid-drag
+        -- is lifted where it was: a simulator ignores every other touch, a person's in Simulator.app too, while one
+        stays down."""
+        down: tuple[float, float] | None = None
         with _failures("sending input"):
-            async for event in events:
-                async with self._input_lock:
-                    self._input = connection = await self._connection(self._input)
-                    await connection.ask("hid", INPUT_TIMEOUT_S, events=[_event(event)])
+            try:
+                async for event in events:
+                    await self._send_input(event)
+                    if event.kind == "touch":
+                        down = (event.x, event.y) if event.phase == "down" else None
+            finally:
+                if down is not None:
+                    with contextlib.suppress(Exception):
+                        await asyncio.shield(self._send_input(HidEvent.touch("up", *down)))
+
+    async def _send_input(self, event: HidEvent) -> None:
+        async with self._input_lock:
+            self._input = connection = await self._connection(self._input)
+            await connection.ask("hid", INPUT_TIMEOUT_S, events=[_event(event)])
 
     async def h264(self, *, fps: int, scale: float, key_frame_s: float, bitrate: int) -> AsyncIterator[bytes]:
         with _failures("the video stream"):

@@ -74,7 +74,30 @@ public protocol HIDTransport: AnyObject, Sendable {
     func send(_ step: HIDStep) throws
 }
 
-/// The transports a device is tried with, in order, for a preference and the CoreSimulator in use.
+/// The app a person sees and touches a simulator in, with the Xcode in use: it decides which input path leaves theirs
+/// working.
+///
+/// A booted simulator takes touches from the first of its two input paths that sends one, and from then until it shuts
+/// down silently drops touches sent the other way. Simulator.app sends through SimulatorKit's legacy HID client
+/// (Indigo); Xcode 27's Device Hub through `dtuhidd`. Measured on CoreSimulator 1171.7 with Xcode 26.6: once dtuhid
+/// had sent a touch, an Indigo client made afterwards -- as Simulator.app's is -- sent taps that did nothing, also after
+/// the dtuhid connection closed; with Indigo first, both kept working.
+public enum SimulatorViewer: String, Sendable, Equatable {
+    case simulatorApp, deviceHub, unknown
+
+    /// The viewer the Xcode at `developerDir` ships: Simulator.app inside its Developer folder, Device Hub beside it.
+    public static func of(developerDir: String, exists: (String) -> Bool) -> SimulatorViewer {
+        let developer = URL(fileURLWithPath: developerDir)
+        if exists(developer.appendingPathComponent("Applications/Simulator.app").path) { return .simulatorApp }
+        if exists(developer.deletingLastPathComponent().appendingPathComponent("Applications/DeviceHub.app").path) {
+            return .deviceHub
+        }
+        return .unknown
+    }
+}
+
+/// The transports a device is tried with, in order, for a preference, the CoreSimulator in use and the app a person
+/// sees the simulator in.
 public enum TransportPolicy {
     public enum Preference: String, Sendable, CaseIterable {
         case auto, dtuhid, indigo
@@ -83,7 +106,11 @@ public enum TransportPolicy {
     /// The first CoreSimulator whose guests take HID from `dtuhidd`; before it there is no such service.
     public static let firstDTUHIDCoreSimulator = "1155.4"
 
-    public static func order(_ preference: Preference, coreSimulator: String?) -> [String] {
+    /// `auto` sends the way the person's own app does, so a person can always use the simulator by hand: dtuhid first
+    /// only beside Device Hub, Indigo first otherwise, and the other as the fallback when the first cannot be opened.
+    public static func order(_ preference: Preference, coreSimulator: String?, viewer: SimulatorViewer = .unknown)
+        -> [String]
+    {
         switch preference {
         case .dtuhid: return ["dtuhid"]
         case .indigo: return ["indigo"]
@@ -91,7 +118,7 @@ public enum TransportPolicy {
             guard let coreSimulator,
                 coreSimulator.compare(firstDTUHIDCoreSimulator, options: .numeric) != .orderedAscending
             else { return ["indigo"] }
-            return ["dtuhid", "indigo"]
+            return viewer == .deviceHub ? ["dtuhid", "indigo"] : ["indigo", "dtuhid"]
         }
     }
 }
