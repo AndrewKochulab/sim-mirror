@@ -886,6 +886,30 @@ class AgentActions:
         max_elements: int = 120,
     ) -> list[Shot]:
         """A JPEG of the screen or a region of it -- or several, `interval_ms` apart, to see an animation."""
+        shots, _ = await self.pictures(
+            instance,
+            caller,
+            width=width,
+            region=region,
+            frames=frames,
+            interval_ms=interval_ms,
+            max_elements=max_elements,
+        )
+        return shots
+
+    async def pictures(
+        self,
+        instance: DeviceInstance,
+        caller: Caller,
+        *,
+        width: Any,
+        region: Any = None,
+        frames: Any = 1,
+        interval_ms: Any = None,
+        max_elements: int = 120,
+    ) -> tuple[list[Shot], Crop]:
+        """`screenshots`, and the part of the screen they show, in the interface's points -- the whole screen, or the
+        region -- so pixels can be told from the points taps are given in."""
         self._ready(instance)
         assert instance.session is not None
         width = _whole(width, 0, SCREENSHOT_WIDTH, "width", "pixels")
@@ -912,7 +936,8 @@ class AgentActions:
             raise ActionError(str(exc)) from exc
         finally:
             self._done(instance, event_id, len(shots) == frames)
-        return shots
+        screen = interface.screen
+        return shots, region_crop or Crop(0.0, 0.0, float(screen.width_pt), float(screen.height_pt))
 
     async def _crop(self, instance: DeviceInstance, caller: Caller, region: Any, max_elements: int) -> Crop | None:
         if region is None:

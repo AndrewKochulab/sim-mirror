@@ -27,7 +27,7 @@ from PIL import Image
 
 from sim_mirror.build.checkouts import GIT, Checkout, checkout_of, home_checkout
 from sim_mirror.build.provider import kept_folder
-from sim_mirror.connectors.base import Capability, Shot
+from sim_mirror.connectors.base import Capability, Crop, Shot
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.recordings import default_folder
 from sim_mirror.storage.private import write_atomic
@@ -49,7 +49,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     if save_to is None and not return_image:
         raise ToolRefused("return_image: false answers only where the picture was saved: give save_to too")
     instance = await ready_device(ctx)
-    shots = await ctx.actions.screenshots(
+    shots, shown = await ctx.actions.pictures(
         instance,
         ctx.caller,
         width=args.get("width", ctx.config.screenshot_width),
@@ -59,6 +59,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         max_elements=ctx.config.snapshot_max_elements,
     )
     lines = [f"{len(shots)} frame{'s' if len(shots) != 1 else ''} · {shots[0].width}x{shots[0].height}px"]
+    lines[0] += f" · {scale(shots[0], shown)}"
     if save_to is not None:
         try:
             lines += await asyncio.to_thread(save, shots, save_to)
@@ -68,6 +69,21 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     if note:
         lines.append(f"note: {note}")
     return images("\n".join(lines), [shot.jpeg for shot in shots] if return_image else [])
+
+
+def scale(shot: Shot, shown: Crop) -> str:
+    """How the picture's pixels stand to the points a tap or a region is given in: the points it shows, and how many
+    pixels each point is -- a picture is rarely as wide in pixels as the screen is in points."""
+    region = "" if (shown.x, shown.y) == (0.0, 0.0) else f" at ({_number(shown.x)},{_number(shown.y)})"
+    per_point = shot.width / shown.width if shown.width > 0 else 1.0
+    return (
+        f"shows {_number(shown.width)}x{_number(shown.height)}pt{region}, {_number(per_point)}px per pt: taps and "
+        "regions are in points"
+    )
+
+
+def _number(value: float) -> str:
+    return f"{round(value, 2):g}"
 
 
 def screen_note(instance: DeviceInstance) -> str | None:
