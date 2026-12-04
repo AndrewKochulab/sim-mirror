@@ -20,6 +20,7 @@ from sim_mirror.config.model import SimConfig
 from sim_mirror.config.schema import BY_KEY, Whole
 from sim_mirror.connectors.base import Capability, ConnectorError, ConnectorUnavailable
 from sim_mirror.core.actions import AgentActions
+from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.perception.ocr import OcrReaders
 from sim_mirror.protocol import CLOSE_RESTARTING, CLOSE_STOPPED
 from sim_mirror.seams import Caller
@@ -276,6 +277,40 @@ async def test_restart_shuts_the_device_down_and_brings_it_back_unless_tests_are
         "the device is busy: running tests (b1)", error=True
     )
     assert rig.manager.instance(CALLER.scope) is again
+
+
+async def test_a_stop_with_no_session_says_the_device_is_still_booted_and_how_to_shut_it_down(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rig = DeviceRig(tmp_path)
+    first = await rig.up()
+    udid = first.udid
+    # SimMirror started again: the device it ran is still booted, and no session of its knows it.
+    assert await rig.manager.let_go(udid) is not None
+    plain = await use(rig, "sim_device", {"action": "stop"})
+    lead = (
+        f"Nothing was stopped: SimMirror has no session on {first.name} ({udid}) -- this connection is new, or "
+        "SimMirror started again since it was used -- though it is still booted."
+    )
+    assert plain == text(lead)
+    asked = await use(rig, "sim_device", {"action": "stop", "shutdown": True})
+    assert asked == text(
+        f"{lead} It was not shut down: SimMirror shuts down only a device it runs a session on. sim_device choose with "
+        f"udid {udid}, then stop with shutdown: true, shuts it down."
+    )
+    assert ("simctl", "shutdown", udid) not in rig.argv()
+    rig.set_state(udid, "Shutdown")
+    assert await use(rig, "sim_device", {"action": "stop", "shutdown": True}) == text(
+        "Nothing is running here to stop; sim_device boot starts the device."
+    ), "a device that is not booted has nothing to say"
+
+    async def unlisted(scope: object) -> list[object]:
+        raise SimulatorUnavailable("simctl could not list devices", 502)
+
+    monkeypatch.setattr(rig.manager, "devices", unlisted)
+    assert await use(rig, "sim_device", {"action": "stop"}) == text(
+        "Nothing is running here to stop; sim_device boot starts the device."
+    ), "a listing that fails says what it always said"
 
 
 async def test_stop_ends_the_session_and_shuts_the_simulator_down_only_when_asked(tmp_path: Path) -> None:
