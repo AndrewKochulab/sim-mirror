@@ -6,6 +6,8 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.12.1] - 2026-12-05
+
 ### Fixed
 
 - A fresh install's daemon answers again. Installed today, FastAPI 0.165 came with opentelemetry-api 1.46, whose
