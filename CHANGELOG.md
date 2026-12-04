@@ -6,6 +6,8 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.11.0] - 2026-12-04
+
 ### Fixed
 
 - A simulator SimMirror booted and touched can be used by hand again. A booted simulator takes touches only the way
