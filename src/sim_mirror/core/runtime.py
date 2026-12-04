@@ -51,7 +51,7 @@ from sim_mirror.core.reaper import Reaper
 from sim_mirror.core.recordings import Recordings
 from sim_mirror.core.render import HelperRenderer
 from sim_mirror.core.screen_relay import ScreenRelay, ScreenSocket
-from sim_mirror.core.selections import Selections
+from sim_mirror.core.selections import Agent, Selections
 from sim_mirror.core.signing import SigningTeams
 from sim_mirror.core.touch import ScrcpyTouchSetup, TouchSetups
 from sim_mirror.host_copy import HostCopy
@@ -526,13 +526,19 @@ class Runtime:
         if occupant is not None and holder is None:
             if changing and self._exclusive(caller, udid) and not steal:
                 device = instance.name if instance is not None else "this device"
-                raise Held(self.copy.device_bound(device, occupant.title, self.selections.quiet_s(occupant)))
+                raise self._bound(device, occupant)
             if not quiet and self.selections.tell(caller, occupant):
                 notes.append(self.copy.works_on(occupant.title, self.selections.quiet_s(occupant)))
         if changing and instance is not None:
             note = self.drivers.take(caller, instance, exclusive=self._exclusive(caller, instance.udid), steal=steal)
             notes += [note] if note else []
         return notes
+
+    def _bound(self, device: str, occupant: Agent) -> Held:
+        """The refusal of a device another live agent works on: who, and when it is free if that agent stays quiet."""
+        said = self.copy.device_bound(device, occupant.title, self.selections.quiet_s(occupant))
+        free = self.drivers.free(self.selections.free_in_s(occupant), self.selections.idle_s(occupant))
+        return Held(f"{said} {free}")
 
     def _choosing(self, caller: Caller, chosen: object, *, steal: bool) -> list[str]:
         """Whether an agent may choose this device for itself: refused with `Held` when another live agent works on it
@@ -549,7 +555,7 @@ class Runtime:
             if holder is not None and running is not None:
                 raise self.drivers.held(holder, running)
             name = running.name if running is not None else "this device"
-            raise Held(self.copy.device_bound(name, working[0].title, self.selections.quiet_s(working[0])))
+            raise self._bound(name, working[0])
         if holder is not None and running is not None:
             return [self.drivers.take(caller, running, exclusive=False, steal=True)]
         return [self.copy.works_on(working[0].title, self.selections.quiet_s(working[0]))]

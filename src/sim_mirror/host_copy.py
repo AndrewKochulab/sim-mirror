@@ -416,6 +416,16 @@ class HostCopy:
             f"uses, and choose takes one -- or pass steal: true to take this one (device.exclusive, {self.settings})."
         )
 
+    def free_at(self, until: str) -> str:
+        """Said after `device_held` or `device_bound`: the time of day the device is free if its holder makes no call
+        before then."""
+        return f"It is free at {until} if that agent makes no call before then."
+
+    def free_after_call(self, after_s: int) -> str:
+        """Said after `device_held` or `device_bound` while a call of the holder's runs: it is free `after_s` seconds
+        after that call ends, if no other comes."""
+        return f"A call of that agent's is running: the device is free {after_s} s after it ends, if no other comes."
+
     def also_drove(self, title: str, seconds: int) -> str:
         """Said with a call's answer when another agent also changed the device, `seconds` ago."""
         return f"{title} also drove this device {seconds} s ago"
