@@ -10,8 +10,17 @@ from typing import Any
 import pytest
 
 from sim_mirror.perception.motion.analysis import Change, Gesture, Motion, Region, _box_pt
-from sim_mirror.perception.motion.checks import CHECKS_MAX, Check, CheckRefused, judge, parse, passed
+from sim_mirror.perception.motion.checks import (
+    CHECKS_MAX,
+    NO_TIMINGS,
+    Check,
+    CheckRefused,
+    judge,
+    parse,
+    passed,
+)
 from sim_mirror.perception.motion.frames import Rect
+from sim_mirror.perception.motion.timings import FrameTimings
 from sim_mirror.perception.motion.tracking import LOST
 
 STEP = 1 / 60
@@ -276,3 +285,107 @@ def test_a_verdict_is_said_as_json() -> None:
 
 def test_a_jump_with_no_box_says_none() -> None:
     assert _box_pt(run([0.0]), None) is None
+
+
+# -- the app's own frames ------------------------------------------------------------------------------------------
+
+
+def timed(*timings: FrameTimings, gestures: Sequence[Gesture] = (), **paths: Sequence[tuple[float, float]]) -> Motion:
+    motion = run(MOVING, dict(paths), gestures=gestures)
+    motion.timings = list(timings)
+    return motion
+
+
+@pytest.mark.parametrize(
+    ("expect", "message"),
+    [
+        ([{"jank_pct": 101}], "a percentage of janky frames"),
+        ([{"jank_pct": True}], "a percentage of janky frames"),
+        ([{"max_frame_ms": 0}], "a number of milliseconds from 1"),
+        ([{"max_frame_ms": "x"}], "a number of milliseconds from 1"),
+        ([{"no_layout_shift": True, "grace_ms": -1}], "grace_ms is a number of milliseconds"),
+        ([{"no_layout_shift": True, "grace_ms": True}], "grace_ms is a number of milliseconds"),
+        ([{"no_layout_shift": True, "max_score": 11}], "max_score is a layout-shift score"),
+        ([{"no_layout_shift": True, "max_score": False}], "max_score is a layout-shift score"),
+        ([{"no_layout_shift": "nope"}], "the name of a tracked region"),
+    ],
+)
+def test_frame_checks_refuse_what_is_malformed(expect: list[dict[str, Any]], message: str) -> None:
+    with pytest.raises(CheckRefused, match=message.replace("(", r"\(").replace(")", r"\)")):
+        parse(expect, NAMES)
+
+
+def test_frame_checks_take_their_options() -> None:
+    (check,) = parse([{"no_layout_shift": True, "grace_ms": 100, "max_score": 0.1}], NAMES)
+    assert check.value is True
+    assert check.options == {"grace_ms": 100, "max_score": 0.1}
+
+
+def test_jank_pct_passes_and_fails_on_the_worst_source_and_is_not_judged_with_none() -> None:
+    smooth = FrameTimings("host", frames=100, janky=2)
+    janky = FrameTimings("android-gfxinfo", frames=40, janky=8)
+    assert verdict(timed(smooth), {"jank_pct": 5}) == (True, "host: 2 of 100 frames janky (2.0%)", None)
+    found = verdict(timed(smooth, janky), {"jank_pct": 5})
+    assert found[0] is False and "8 of 40 frames janky (20.0%)" in found[1]
+    assert verdict(timed(), {"jank_pct": 5})[0] is None
+    assert verdict(timed(), {"jank_pct": 5})[1] == NO_TIMINGS
+    drew = verdict(timed(FrameTimings("host", frames=0, janky=0)), {"jank_pct": 5})
+    assert drew == (None, "the app drew no frames while measured", None)
+
+
+def test_max_frame_ms_reads_each_frame_or_the_99th_percentile() -> None:
+    listed = FrameTimings("host", frame_ms=(16.0, 17.0, 80.0))
+    found = verdict(timed(listed), {"max_frame_ms": 50})
+    assert found[0] is False and "longest frame 80.0ms (90th percentile 80.0ms)" in found[1]
+    only_p99 = FrameTimings("android-gfxinfo", percentiles={"p99": 20.0})
+    assert verdict(timed(only_p99), {"max_frame_ms": 50}) == (True, "android-gfxinfo: longest frame 20.0ms", None)
+    assert verdict(timed(FrameTimings("host")), {"max_frame_ms": 50})[1] == NO_TIMINGS
+
+
+def test_max_long_task_ms_reads_a_host_and_says_when() -> None:
+    host = FrameTimings("web", long_tasks=((0.05, 40.0), (0.1, 120.0)))
+    found = verdict(timed(host), {"max_long_task_ms": 100})
+    assert found == (False, "web: a task ran 120ms", 6)
+    assert verdict(timed(host), {"max_long_task_ms": 200}) == (True, "longest task 120ms", None)
+    assert verdict(timed(FrameTimings("web")), {"max_long_task_ms": 200}) == (True, "no long task", None)
+    android = FrameTimings("android-gfxinfo", long_tasks=((0.0, 500.0),))
+    unmeasured = FrameTimings("web", measured=False)
+    found = verdict(timed(android, unmeasured), {"max_long_task_ms": 100})
+    assert found[0] is None and "no long tasks were measured" in found[1]
+
+
+def test_no_layout_shift_true_scores_a_hosts_shifts() -> None:
+    host = FrameTimings("web", layout_shifts=((0.1, 0.05), (0.15, 0.2)))
+    assert verdict(timed(host), {"no_layout_shift": True}) == (False, "web: layout shifts scored 0.050", 6)
+    found = verdict(timed(host), {"no_layout_shift": True, "max_score": 0.1})
+    assert found == (False, "web: layout shifts scored 0.250", 9)
+    assert verdict(timed(host), {"no_layout_shift": True, "max_score": 1}) == (
+        True,
+        "layout shifts scored 0.250",
+        None,
+    )
+    assert verdict(timed(FrameTimings("web")), {"no_layout_shift": True}) == (True, "no layout shift", None)
+    found = verdict(timed(), {"no_layout_shift": True})
+    assert found[0] is None and "no layout shifts were measured" in found[1]
+
+
+def test_no_layout_shift_on_a_region_forgives_a_gesture_and_its_grace() -> None:
+    path = [(0.0, 0.0)] * 4 + [(0.0, 10.0)] * 12
+    with_gesture = timed(gestures=[Gesture("tap", 0.0, 0.02)], header=path)
+    assert verdict(with_gesture, {"no_layout_shift": "header"}) == (
+        True,
+        "header moved only with a gesture (or within 500ms of one)",
+        None,
+    )
+    found = verdict(with_gesture, {"no_layout_shift": "header", "grace_ms": 10})
+    assert found[0] is False
+    assert found[1] == "header moved 10.0pt by itself, from 47ms after the last gesture ended"
+    assert found[2] == 4
+    alone = verdict(timed(header=path), {"no_layout_shift": "header", "tolerance_pt": 5})
+    assert alone == (False, "header moved 10.0pt by itself with no gesture", 4)
+    assert verdict(timed(header=path), {"no_layout_shift": "header", "tolerance_pt": 20})[0] is True
+
+
+def test_no_layout_shift_on_a_region_not_followed_is_not_judged() -> None:
+    motion = run(MOVING, unfollowed=["bar"])
+    assert verdict(motion, {"no_layout_shift": "bar"})[0] is None

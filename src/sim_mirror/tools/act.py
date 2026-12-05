@@ -18,10 +18,13 @@ the agent's last snapshot has them, without reading the screen again when it may
 
 from __future__ import annotations
 
+import base64
 import time
+from collections.abc import Sequence
 from typing import Any
 
 from sim_mirror.connectors.base import Capability
+from sim_mirror.core.pressed import Pressed
 from sim_mirror.core.refusals import ObserveGuard
 from sim_mirror.core.timeline import Asked, asked, timeline
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device
@@ -63,17 +66,34 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         answer += "\n" + "\n".join(lines)
     if acted.failed and await ctx.manager.gone(ctx.scope, ctx.udid):
         answer += "\n" + SHUT_DOWN
-    return text(
-        answer,
-        error=acted.failed or acted.unmet,
-        data={
-            "completed_steps": acted.completed_steps,
-            "failed_step": acted.failed_step,
-            # A connector can fail after delivering part of a gesture; never promise replay is safe.
-            "failed_step_may_have_run": acted.failed,
-            "wait_met": None if args.get("wait") is None or acted.failed else not acted.unmet,
-        },
-    )
+    data: dict[str, Any] = {
+        "completed_steps": acted.completed_steps,
+        "failed_step": acted.failed_step,
+        # A connector can fail after delivering part of a gesture; never promise replay is safe.
+        "failed_step_may_have_run": acted.failed,
+        "wait_met": None if args.get("wait") is None or acted.failed else not acted.unmet,
+    }
+    if acted.pressed:
+        data["pressed"] = [held.to_json() for held in acted.pressed]
+    result = text(answer, error=acted.failed or acted.unmet, data=data)
+    result["content"].extend(pressed_blocks(acted.pressed))
+    return result
+
+
+def pressed_blocks(shown: Sequence[Pressed]) -> list[dict[str, Any]]:
+    """Each pressed-state step's pictures, as image blocks: each pressed picture, then the element at rest beside it
+    pressed. A step that captured nothing adds none."""
+    blocks: list[dict[str, Any]] = []
+    for held in shown:
+        for picture in held.pictures:
+            blocks.append(_image(picture.jpeg, "image/jpeg"))
+        if held.comparison is not None:
+            blocks.append(_image(held.comparison, "image/png"))
+    return blocks
+
+
+def _image(data: bytes, mime: str) -> dict[str, Any]:
+    return {"type": "image", "data": base64.b64encode(data).decode("ascii"), "mimeType": mime}
 
 
 def timeline_arg(value: object) -> Asked | None:

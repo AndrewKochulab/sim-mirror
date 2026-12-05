@@ -49,6 +49,30 @@ All notable changes to SimMirror are documented here. The format follows
   text and fields, as refs -- before its pixels, while the new setting `perception.web` is on (the default).
 - `examples/web-view-app`: a WKWebView app with a clamped paragraph and small, covered and overflowing controls, and
   [Web content and layout audits](docs/web-content.md).
+- Pressed states can be captured. A `press` step with a target and `hold_ms` (0 to 5000) holds a finger down that
+  long; with `capture` -- `true`, or `{"frames", "interval_ms", "width"}` for up to 6 pictures -- it takes pictures
+  while the finger is still down, and answers with them, when each was taken after the finger went down, how much of
+  the element and of the screen changed from a picture taken just before, and a PNG of the element at rest beside it
+  pressed. `sim_act`'s structured answer lists them under `pressed`; the step works in `sim_motion`'s steps too, and
+  `sim_screenshot` takes `press` and `hold_ms` for the same hold with its pictures cut to `region`. An iOS simulator
+  (native helper, idb) and Android (adb `input motionevent`, Android 11 and later, or scrcpy) hold the finger; a real
+  iPhone or iPad and a macOS app refuse it with why. A `press` step without `hold_ms` or `capture` is a key, as before.
+- `sim_motion` follows an element by its bounds: `track` takes `{"ref": "e4"}`, and the screen's elements are read
+  again while the pictures are taken, the element found in each read as snapshot refs are kept, and placed between
+  reads in a straight line. The answer says how many reads were taken and how far apart, and a read that fails ends
+  the reads with why (`bounds_error`) and keeps the pictures.
+- `sim_motion` reports the app's own frame timings under `timings` and a `frames:` line. On Android, `dumpsys gfxinfo`
+  is cleared before the steps and read after them for the app named in `app` (else the one in front): frames, janky
+  frames and their share, the 50th to 99th percentile frame times, missed vsyncs, and each recent frame's time. A host
+  gives its own through the new optional seam `sim_mirror.api.FrameTimingSource`, passed as
+  `Runtime.build(frame_timings=...)`: a web view's `requestAnimationFrame` intervals, long tasks and layout shifts, or
+  an app's own frame log. An iOS simulator has none of its own: Instruments' frame templates do not record there.
+- New `sim_motion` checks: `jank_pct` and `max_frame_ms` from frame timings, `max_long_task_ms` from a host's long
+  tasks, and `no_layout_shift` -- a region that moved by more than `tolerance_pt` outside each gesture and its
+  `grace_ms`, or, with `true`, a host's layout shifts scoring more than `max_score`.
+- `sim_mirror.api.analyse_motion` takes `views` (regions placed by bounds a host read itself) and `timings`.
+- [`examples/motion-lab`](examples/motion-lab): an iOS app with a pressed tint, a smooth and a janky animation and a
+  late layout shift, built with `swiftc` alone.
 
 ## [3.13.1] - 2026-12-05
 

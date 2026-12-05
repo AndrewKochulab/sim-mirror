@@ -202,3 +202,12 @@ async def test_the_reader_reads_the_dump_and_the_windows_together(server: FakeAd
     assert read["backend"] == "uiautomator" and read["elements"]
     with pytest.raises(ConnectorError, match="could not be read through uiautomator"):
         await UiAutomatorReader(server.adb(), "emulator-9", PIXEL).accessibility()
+
+
+async def test_a_finger_is_put_down_and_lifted_one_command_each_so_it_stays_down_between(
+    server: FakeAdbServer,
+) -> None:
+    sink = AdbInput(server.adb(), SERIAL, PIXEL, fixed())
+    await sink.touch(HidEvent.touch("down", 100, 200))
+    await sink.touch(HidEvent.touch("up", 100, 200))
+    assert server.commands() == ["input motionevent DOWN 262 525", "input motionevent UP 262 525"]

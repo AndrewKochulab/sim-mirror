@@ -16,7 +16,8 @@ check the build's source and `sim_app info`; report when no stamp is available.
    folder (a worktree of the project's repository is allowed too). Omit `region` for the full screen, pass
    `{"view": "e4"}` for the visible bounds of a current snapshot ref, or `{x, y, w, h}` for an area in points.
    `return_image: false` saves without image context when inspection is unnecessary. Inspect the image
-   before claiming visual correctness. `frames` samples motion; it is not a timed video.
+   before claiming visual correctness. `frames` samples motion; it is not a timed video. A pressed state needs
+   `press` (a held finger), since a tap's screenshot never sees it.
    To verify how something moved without a person watching, follow [motion checks](references/motion.md).
 3. Recheck recording status before starting video. Start with a clear `label`,
    suitable `max_seconds`, and `preset: "pr"` for a small review MP4; use `format: "gif"` or `"both"` when requested.

@@ -41,3 +41,25 @@ def test_a_host_s_own_pictures_are_read_and_checked_as_sim_motion_reads_them() -
 def test_a_malformed_check_is_a_value_error() -> None:
     with pytest.raises(ValueError, match="check 1"):
         analyse_motion([(0.0, screen(0))], expect=[{"wobble": 1}])
+
+
+def test_a_host_names_elements_by_their_bounds_and_gives_the_app_s_own_timings() -> None:
+    said = analyse_motion(
+        [(n / 60, screen(y)) for n, y in enumerate(YS)],
+        views={"button": [(0.0, (10, 10, 40, 20)), (0.1, (10, 40, 40, 20)), (0.2, None)]},
+        expect=[{"stays": "button"}, {"max_frame_ms": 20}],
+        timings=[{"source": "web", "frame_ms": [16.0, 33.0]}],
+    )
+    assert said["regions"]["button"]["followed"] == "bounds" and said["regions"]["button"]["reads"] == 3
+    assert said["timings"][0]["frame_ms"]["max"] == 33.0
+    assert [check["passed"] for check in said["checks"]] == [None, False]  # gone at 0.2s: lost, so not judged
+
+
+def test_an_element_never_read_is_named_but_not_followed() -> None:
+    said = analyse_motion([(0.0, screen(0))], views={"button": [(0.0, None)]})
+    assert said["regions"]["button"]["unfollowed"] == "it was not read on screen as the capture began"
+
+
+def test_malformed_timings_are_a_value_error() -> None:
+    with pytest.raises(ValueError, match="frame timings do not take"):
+        analyse_motion([(0.0, screen(0))], timings=[{"fps": 60}])

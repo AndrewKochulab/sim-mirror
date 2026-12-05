@@ -14,7 +14,10 @@ changed is a **changed** one; the rest show the screen holding still. From that:
   screen: something changed in a single picture rather than animating.
 * **settling** -- the last changed picture, and how long after the last gesture it came.
 * **regions** -- each named region's content followed (`tracking`), as a path in points from where it began; and its
-  own pixels at the place it began, changed or not, picture by picture.
+  own pixels at the place it began, changed or not, picture by picture. A region that is an element followed by its
+  bounds (`views`) is placed from reads of the screen's element tree instead: in each picture, between the reads
+  either side of it, in a straight line -- the reads are fewer than the pictures, and the report says how many.
+* **timings** -- what the app itself said of its frames (`timings`), carried into the report for the checks to read.
 
 Times are seconds from the first picture; the report says them as whole milliseconds and points to a tenth.
 """
@@ -31,7 +34,11 @@ from typing import Any
 from PIL import Image
 
 from sim_mirror.perception.motion.frames import Change, Rect, change, decode, masked
+from sim_mirror.perception.motion.timings import FrameTimings
 from sim_mirror.perception.motion.tracking import LOST, Place, Tracker
+
+#: Reads of an element's bounds: each read's time, in seconds, and where the element was, in points (None: gone).
+Reads = Sequence[tuple[float, Rect | None]]
 
 #: The share of a picture's pixels that must change for it to count as changed: a few pixels' noise does not.
 NOISE = 0.0005
@@ -113,6 +120,9 @@ class Region:
     shares: list[float] = field(default_factory=list)
     #: Why it was not followed: outside the screen, or too small.
     unfollowed: str = ""
+    #: For an element followed by its bounds: the reads it was placed from, and its size in each picture, in points.
+    reads: Reads | None = None
+    sizes: list[tuple[float, float]] = field(default_factory=list)
 
     @property
     def lost_at(self) -> int | None:
@@ -146,6 +156,8 @@ class Motion:
     runs: list[MotionRun] = field(default_factory=list)
     holds: list[Hold] = field(default_factory=list)
     jumps: list[Jump] = field(default_factory=list)
+    #: What the app itself said of its frames, from each source that said anything.
+    timings: list[FrameTimings] = field(default_factory=list)
 
     @property
     def frames(self) -> int:
@@ -209,10 +221,14 @@ def analyse(
     ignore: Sequence[Rect] = (),
     gestures: Sequence[Gesture] = (),
     settled: bool = True,
+    views: Mapping[str, Reads] | None = None,
+    timings: Sequence[FrameTimings] = (),
 ) -> Motion:
     """Read a run of pictures. `scale` is the pictures' pixels per point; `track` names regions, and `ignore` lists
-    parts left out, each in points. Raises `frames.PictureUnreadable` for a picture that cannot be decoded, and
-    ValueError for no pictures."""
+    parts left out, each in points. A region named in `views` is an element placed from reads of its bounds rather
+    than followed by its pixels. `timings` are carried into the report. Raises `frames.PictureUnreadable` for a
+    picture that cannot be decoded, and ValueError for no pictures."""
+    views = views or {}
     if scale <= 0:
         raise ValueError("scale is the pictures' pixels per point, above 0")
     left_out = [rect.scaled(scale) for rect in ignore]
@@ -230,6 +246,10 @@ def analyse(
             size = image.size
             changes.append(Change(0.0, None))
             for name, region in regions.items():
+                if name in views:
+                    region.reads = views[name]
+                    region.shares.append(0.0)
+                    continue
                 try:
                     trackers[name] = Tracker(image, region.rect.scaled(scale))
                 except ValueError:
@@ -248,14 +268,67 @@ def analyse(
                 x0, y0 = starts[name]
                 region.path.append(((place.x - x0) / scale, (place.y - y0) / scale))
                 region.fits.append(place.error)
-                region.shares.append(change(previous, flat, region.rect.scaled(scale)).share)
+            for region in regions.values():
+                if not region.unfollowed and len(region.shares) == len(times):
+                    region.shares.append(change(previous, flat, region.rect.scaled(scale)).share)
         times.append(frame.t)
         previous = flat
     if not times:
         raise ValueError("no pictures were taken")
-    motion = Motion(times, size, scale, changes, list(gestures), regions, settled)
+    for region in regions.values():
+        if region.reads is not None:
+            _place(region, times)
+    motion = Motion(times, size, scale, changes, list(gestures), regions, settled, timings=list(timings))
     _read_runs(motion)
     return motion
+
+
+def _between(reads: Reads, t: float) -> Rect | None:
+    """Where the element was at `t`: on a straight line between the reads either side, the nearest read before the
+    first or after the last; None once a read before `t` found it gone."""
+    before = [read for read in reads if read[0] <= t]
+    after = next((read for read in reads if read[0] > t), None)
+    if before and before[-1][1] is None:
+        return None
+    if not before:
+        return reads[0][1]
+    at, rect = before[-1]
+    assert rect is not None
+    if after is None:
+        return rect
+    later_at, later = after
+    if later is None:
+        return rect
+    share = (t - at) / (later_at - at) if later_at > at else 0.0
+    return Rect(
+        rect.x + (later.x - rect.x) * share,
+        rect.y + (later.y - rect.y) * share,
+        rect.w + (later.w - rect.w) * share,
+        rect.h + (later.h - rect.h) * share,
+    )
+
+
+def _place(region: Region, times: Sequence[float]) -> None:
+    """Place an element followed by its bounds in each picture, from its reads: its path from where the first read
+    found it, a fit of 0 while it is found and past `LOST` once it is gone, and its size."""
+    reads = region.reads or ()
+    first = next((rect for _, rect in reads), None) if reads else None
+    if first is None:
+        region.unfollowed = "it was not read on screen as the capture began" if reads else "its bounds were never read"
+        return
+    region.rect = first
+    last = first
+    for t in times:
+        now = _between(reads, t)
+        if now is None:
+            region.path.append(region.path[-1] if region.path else (0.0, 0.0))
+            region.fits.append(LOST + 1)
+            region.sizes.append((last.w, last.h))
+            continue
+        last = now
+        region.path.append((now.x - first.x, now.y - first.y))
+        region.fits.append(0.0)
+        region.sizes.append((now.w, now.h))
 
 
 def _read_runs(motion: Motion) -> None:
@@ -417,6 +490,7 @@ def report(motion: Motion) -> dict[str, Any]:
         "timeline": [
             [ms(t - t0), round(found.share * 100, 2)] for t, found in zip(motion.times, motion.changes, strict=True)
         ],
+        "timings": [timings.to_json() for timings in motion.timings],
     }
 
 
@@ -432,11 +506,31 @@ def _box_pt(motion: Motion, box: tuple[int, int, int, int] | None) -> list[float
     ]
 
 
+def _view_report(motion: Motion, region: Region) -> dict[str, Any]:
+    """How an element followed by its bounds was read: how many reads, how far apart, and how much it changed size."""
+    reads = region.reads or ()
+    gaps = [b[0] - a[0] for a, b in pairwise(reads)]
+    width0, height0 = region.sizes[0] if region.sizes else (region.rect.w, region.rect.h)
+    resized = max((max(abs(w - width0), abs(h - height0)) for w, h in region.sizes), default=0.0)
+    return {
+        "followed": "bounds",
+        "reads": len(reads),
+        "read_every_ms": ms(statistics.median(gaps)) if gaps else None,
+        # Placed between reads when there were fewer reads than pictures.
+        "interpolated": len(reads) < motion.frames,
+        "resized_pt": _tenth(resized),
+    }
+
+
 def _region_report(motion: Motion, region: Region) -> dict[str, Any]:
     rect = region.rect
     said: dict[str, Any] = {"rect": [_tenth(rect.x), _tenth(rect.y), _tenth(rect.w), _tenth(rect.h)]}
+    if region.reads is not None:
+        said["followed"] = "bounds"
     if region.unfollowed:
         return {**said, "unfollowed": region.unfollowed}
+    if region.reads is not None:
+        said.update(_view_report(motion, region))
     t0 = motion.times[0]
     axis = region.axis()
     first = first_change(motion, t0, region)

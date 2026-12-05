@@ -86,6 +86,13 @@ class AdbInput:
             elif event.phase == "down":
                 await self._key(event.code, held)
 
+    async def touch(self, event: HidEvent) -> None:
+        """Put a finger down, or lift it, with ``input motionevent`` -- one command each, so it stays down between
+        them, for a pressed state to be captured (`core.pressed`). An Android older than 11 has no ``motionevent``,
+        and says so."""
+        (x, y) = on_display(self._screen, await self._rotation.quarters(), event.x, event.y)
+        await self._input(["input", "motionevent", "DOWN" if event.phase == "down" else "UP", str(x), str(y)])
+
     async def _press(self, button: str) -> None:
         code = BUTTON_KEYCODES.get(button)
         if code is None:

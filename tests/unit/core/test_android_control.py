@@ -404,6 +404,26 @@ async def test_do_not_disturb_is_turned_on_for_a_recording_and_its_own_mode_give
     assert await control.quiet(UDID) == "off", "never set is off"
 
 
+async def test_an_app_s_frame_statistics_are_cleared_and_read_and_the_app_in_front_named(rig: Rig) -> None:
+    rig.server.on(
+        "dumpsys activity activities",
+        out="    topResumedActivity=ActivityRecord{3c4d u0 com.example.lab/.Main t12}\n",
+    )
+    assert await rig.control.foreground_app(UDID) == "com.example.lab"
+    await rig.control.reset_frame_stats(UDID, "com.example.lab")
+    assert rig.commands()[-1] == "dumpsys gfxinfo com.example.lab reset"
+    rig.server.on("dumpsys gfxinfo", out="Total frames rendered: 20\nJanky frames: 2 (10.00%)\n99th percentile: 40ms\n")
+    found = await rig.control.frame_stats(UDID, "com.example.lab")
+    assert rig.commands()[-1] == "dumpsys gfxinfo com.example.lab framestats"
+    assert (found.app, found.frames, found.janky, found.jank_pct, found.max_frame_ms) == (
+        "com.example.lab",
+        20,
+        2,
+        10.0,
+        40.0,
+    )
+
+
 async def test_probe_says_the_app_in_front_a_system_dialog_the_turn_and_runtime_permissions(rig: Rig) -> None:
     rig.server.on(
         "dumpsys activity activities",

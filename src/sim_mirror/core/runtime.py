@@ -70,7 +70,16 @@ from sim_mirror.platform.xcode import xcode_installed
 from sim_mirror.platform.xcrun import XcrunRunner, run_xcrun, start_xcrun
 from sim_mirror.protocol import DeviceKind
 from sim_mirror.scope import Scope
-from sim_mirror.seams import Caller, ConfigSource, DeviceMemory, InputPause, Policy, StateStore, UsageProbe
+from sim_mirror.seams import (
+    Caller,
+    ConfigSource,
+    DeviceMemory,
+    FrameTimingSource,
+    InputPause,
+    Policy,
+    StateStore,
+    UsageProbe,
+)
 from sim_mirror.storage.app_support import helpers_dir
 from sim_mirror.storage.claims import Claims
 from sim_mirror.tools.context import ToolContext
@@ -134,6 +143,8 @@ class Runtime:
     selections: Selections = field(default_factory=Selections)
     #: The folder each agent named for its builds.
     folders: Folders = field(default_factory=Folders)
+    #: Frame timings the host measures inside the app, reported by `sim_motion`.
+    frame_timings: FrameTimingSource | None = None
     #: Each device's saved baseline, and which agents were told how their device differs from it.
     baselines: Baselines = field(default_factory=Baselines)
 
@@ -166,6 +177,7 @@ class Runtime:
         android: AndroidServices | None = None,
         mac: MacOS | None = None,
         has_xcode: Callable[[], bool] = xcode_installed,
+        frame_timings: FrameTimingSource | None = None,
     ) -> Runtime:
         """SimMirror over these seams.
 
@@ -202,6 +214,11 @@ class Runtime:
 
         `pause` says when a person has paused agents' gestures on a device -- for a host that knows its person has a
         real phone in hand, whose touches no viewer sees. By default agents give way to a viewer's input only.
+
+        `frame_timings` is what the host measures inside the app -- a page's frame intervals, long tasks and layout
+        shifts -- for `sim_motion` to report beside its pictures and judge its frame checks by (`seams.
+        FrameTimingSource`); optional, and as stable as `pause`. Without it, only an Android app's own statistics are
+        read.
         """
         copy = copy or HostCopy()
 
@@ -272,6 +289,7 @@ class Runtime:
             config=config,
             state=state,
             policy=policy,
+            frame_timings=frame_timings,
             copy=copy,
             registry=registry,
             manager=manager,
@@ -402,6 +420,7 @@ class Runtime:
             selections=self.selections,
             per_agent=config.device_selection == "agent",
             folders=self.folders,
+            frame_timings=self.frame_timings,
             baselines=self.baselines,
         )
 

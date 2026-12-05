@@ -164,3 +164,68 @@ def test_the_first_change_after_a_time_of_the_screen_or_a_region() -> None:
     assert first_change(moved, 0.0) == 3 and first_change(moved, 0.06) is None
     assert first_change(moved, 0.0, moved.regions["block"]) == 3
     assert first_change(motion([0] * 3), 0.0) is None
+
+
+# -- elements followed by their bounds -----------------------------------------------------------------------------
+
+
+def viewed(reads: list[tuple[float, Rect | None]], count: int = 6) -> Motion:
+    frames = [Frame(n * 0.1, screen(0, n * 2)) for n in range(count)]
+    return analyse(frames, track={"button": Rect(0, 0, 10, 10)}, views={"button": reads})
+
+
+def test_an_element_is_placed_between_its_reads_and_says_how_it_was_read() -> None:
+    found = viewed([(0.0, Rect(10, 20, 40, 10)), (0.2, Rect(30, 20, 40, 14)), (0.4, Rect(30, 60, 40, 14))])
+    button = found.regions["button"]
+    assert button.rect == Rect(10, 20, 40, 10)
+    assert button.path == [(0.0, 0.0), (10.0, 0.0), (20.0, 0.0), (20.0, 20.0), (20.0, 40.0), (20.0, 40.0)]
+    assert button.fits == [0.0] * 6
+    assert button.sizes[1] == (40.0, 12.0)
+    said = report(found)["regions"]["button"]
+    assert said["followed"] == "bounds" and said["reads"] == 3
+    assert said["read_every_ms"] == 200 and said["interpolated"] is True and said["resized_pt"] == 4.0
+
+
+def test_an_element_before_its_first_read_is_where_that_read_found_it() -> None:
+    found = viewed([(0.15, Rect(10, 20, 40, 10)), (0.15, Rect(50, 20, 40, 10))], count=3)
+    # Two reads at one time: the later is taken from there on, with nothing to draw a line between.
+    assert found.regions["button"].path == [(0.0, 0.0), (0.0, 0.0), (40.0, 0.0)]
+
+
+def test_an_element_gone_is_lost_from_the_read_that_found_it_gone() -> None:
+    found = viewed([(0.0, Rect(10, 20, 40, 10)), (0.15, Rect(20, 20, 40, 10)), (0.25, None)], count=5)
+    button = found.regions["button"]
+    assert button.lost_at == 3
+    assert button.path[3] == button.path[2] and button.sizes[4] == (40.0, 10.0)
+    # Between a read that found it and one that found it gone, it stays where it was last seen.
+    assert button.path[2] == (10.0, 0.0)
+
+
+def test_an_element_never_read_or_gone_as_the_capture_began_is_not_followed() -> None:
+    gone = viewed([(0.0, None), (0.1, Rect(0, 0, 4, 4))])
+    assert gone.regions["button"].unfollowed == "it was not read on screen as the capture began"
+    never = viewed([])
+    said = report(never)["regions"]["button"]
+    assert said == {"rect": [0.0, 0.0, 10.0, 10.0], "followed": "bounds", "unfollowed": "its bounds were never read"}
+
+
+def test_one_read_has_no_pace_and_an_element_read_each_picture_is_not_placed_between() -> None:
+    one = report(viewed([(0.0, Rect(10, 20, 40, 10))], count=1))["regions"]["button"]
+    assert one["read_every_ms"] is None and one["interpolated"] is False and one["resized_pt"] == 0.0
+
+
+def test_a_view_report_with_no_sizes_measures_from_the_rect() -> None:
+    from sim_mirror.perception.motion.analysis import _view_report
+
+    found = viewed([(0.0, Rect(10, 20, 40, 10))], count=2)
+    button = found.regions["button"]
+    button.sizes = []
+    assert _view_report(found, button)["resized_pt"] == 0.0
+
+
+def test_timings_are_carried_into_the_report() -> None:
+    from sim_mirror.perception.motion.timings import FrameTimings
+
+    frames = [Frame(0.0, screen()), Frame(STEP, screen())]
+    found = analyse(frames, timings=[FrameTimings("host", frames=10, janky=1)])
+    assert report(found)["timings"][0]["jank_pct"] == 10.0
