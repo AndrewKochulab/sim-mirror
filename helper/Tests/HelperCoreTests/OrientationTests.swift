@@ -119,8 +119,23 @@ import Testing
         #expect(InterfaceOrientation.find(AXNode(frame: landscape), screen: wideScreen) { _, _ in nil } == .portrait)
     }
 
+    @Test func aGuessSaysSoAndWhatTellsDoesNot() {
+        // A web view's or a home screen's tree read from its pixels: an app as big as the screen, and nothing in it.
+        let landscape = Rect(x: 0, y: 0, width: 874, height: 402)
+        let guessed = InterfaceOrientation.found(AXNode(frame: landscape), screen: iPhone17) { _, _ in landscape }
+        #expect(guessed.orientation == .landscapeRight && !guessed.told)
+        let wide = [0.0, 437.0].flatMap { x in [0.0, 201.0].map { Rect(x: x, y: $0, width: 437, height: 201) } }
+        let quarters = AXNode(frame: landscape, children: wide.map { AXNode(frame: $0) })
+        let told = InterfaceOrientation.found(quarters, screen: iPhone17, hit: screen(turned: .landscapeLeft, showing: wide))
+        #expect(told.orientation == .landscapeLeft && told.told)
+        let probed = InterfaceOrientation.found(AXNode(frame: landscape), screen: iPhone17,
+                                                hit: screen(turned: .landscapeLeft, showing: wide))
+        #expect(probed.orientation == .landscapeLeft && probed.told)
+    }
+
     @Test func aTreeIsUprightUnlessItSays() {
         #expect(AXTree(root: AXNode()).orientation == .portrait)
+        #expect(!AXTree(root: AXNode()).orientationGuessed)
         #expect(Rect(x: 0, y: 0, width: 10, height: 10).contains(point: (10.4, -0.4)))
         #expect(!Rect(x: 0, y: 0, width: 10, height: 10).contains(point: (10.6, 5)))
         #expect(!Rect(x: 0, y: 0, width: 10, height: 10).contains(point: (5, 10.6)))

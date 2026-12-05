@@ -167,6 +167,9 @@ class DeviceInstance:
     #: What SimMirror set on the device that its tool cannot read back -- a simulated location -- by what it is, in
     #: words: `core.device_state` says it, as nothing else can.
     overrides: dict[str, str] = field(default_factory=dict)
+    #: The way SimMirror last turned the device (`AgentActions.rotate`); None until it has. It settles which side an
+    #: interface lies on when accessibility cannot tell (`perception.readers.settled`).
+    turned: Orientation | None = None
     #: What reads a web view's console on the device, for a timeline (`core.timeline.WebConsole`): set by a reader of
     #: the web view's inspector while it is attached; None where nothing reads one.
     web_console: Any = None

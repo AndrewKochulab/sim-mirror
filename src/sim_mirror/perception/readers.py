@@ -30,14 +30,14 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
-from collections.abc import Awaitable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from typing import Any, Literal, Protocol, cast, runtime_checkable
 
 from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import ConnectorError, Screen, ScreenReader
 from sim_mirror.perception.model import DESTRUCTIVE, NAMED, ElementNode, Frame, Modal, ScreenTree
-from sim_mirror.perception.orientation import Orientation, orientation_of
+from sim_mirror.perception.orientation import SIDEWAYS, Orientation, orientation_of
 from sim_mirror.perception.snapshot import CONTAINERS, says_anything
 from sim_mirror.perception.system_alert import as_drawn
 
@@ -198,20 +198,52 @@ def tree_from_document(document: Mapping[str, Any], *, source: str = IDB) -> Scr
         bool(document.get("truncated")),
         notes=tuple(str(note) for note in notes if note) if isinstance(notes, list) else (),
         orientation=orientation_of(document.get("orientation")),
+        orientation_guessed=document.get("orientation_guessed") is True,
     )
+
+
+#: Said of a snapshot whose interface lies on its side when nothing told which side.
+SIDE_GUESSED = (
+    "accessibility could not tell which side the app lies on, so it is read as {orientation}: if the screen reads "
+    "mirrored, sim_device rotate turns the device to the side it is on, and SimMirror then reads it that way"
+)
+
+
+def settled(tree: ScreenTree, turned: Orientation | None) -> ScreenTree:
+    """A tree whose orientation was a guess, read the way SimMirror last turned the device when that is one of the two
+    ways the guess was between -- the native helper cannot tell left from right on a screen whose accessibility holds
+    nothing smaller than the screen, such as a web view's or a home screen's read from its pixels, and takes landscape
+    right -- or said to be a guess when the interface lies on its side."""
+    if not tree.orientation_guessed:
+        return tree
+    if turned is not None and (turned in SIDEWAYS) == (tree.orientation in SIDEWAYS):
+        return replace(tree, orientation=turned, orientation_guessed=False)
+    if tree.orientation in SIDEWAYS:
+        return replace(tree, notes=(*tree.notes, SIDE_GUESSED.format(orientation=tree.orientation)))
+    return tree
 
 
 class DocumentReader:
     """The screen as a connector's `ScreenReader` reads it, each element marked with the reader's `name`. Given the
     device's `screen`, a system alert over a turned app is read as it is drawn (`system_alert`)."""
 
-    def __init__(self, source: ScreenReader, name: str = IDB, *, screen: Screen | None = None) -> None:
+    def __init__(
+        self,
+        source: ScreenReader,
+        name: str = IDB,
+        *,
+        screen: Screen | None = None,
+        turned: Callable[[], Orientation | None] | None = None,
+    ) -> None:
         self._source = source
         self.name = name
         self._screen = screen
+        #: The way SimMirror last turned the device, which settles a guessed orientation (`settled`).
+        self._turned = turned
 
     async def read(self) -> ScreenTree:
         tree = tree_from_document(await self._source.accessibility(), source=self.name)
+        tree = settled(tree, self._turned() if self._turned is not None else None)
         return tree if self._screen is None else as_drawn(tree, self._screen)
 
 

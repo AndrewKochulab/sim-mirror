@@ -93,6 +93,14 @@ All notable changes to SimMirror are documented here. The format follows
   `--diff` and `--json`.
 - `sim_mirror.api.compare_images` compares two encoded pictures for a host and answers the report and the evidence.
 
+### Fixed
+
+- A screen whose accessibility holds nothing smaller than the screen -- a web view's, or a home screen read from its
+  pixels -- turned `landscape_left` with `sim_device rotate` is read `landscape_left`, not `landscape_right` with its
+  text and taps mirrored. The native helper could not tell left from right there and took right; it now says when it
+  guessed (`orientation_guessed`), the side SimMirror last turned the device to settles it, and a guess nothing settles
+  is said in the snapshot.
+
 ## [3.13.1] - 2026-12-05
 
 ### Fixed

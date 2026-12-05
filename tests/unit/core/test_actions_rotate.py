@@ -153,3 +153,37 @@ async def test_what_is_in_front_of_a_ref_is_asked_where_it_lies_after_a_turn(tmp
         ("down", 27, 810),
         ("up", 27, 810),
     ]
+
+
+def side_guessed() -> dict[str, Any]:
+    """A screen whose accessibility holds nothing smaller than the screen -- a web view's, a home screen's -- turned on
+    its side: the native helper cannot tell which side, takes landscape right, and says it guessed."""
+    frame = {"x": 0, "y": 0, "width": 874, "height": 402}
+    app = {"type": "Application", "label": "", "frame": frame, "children": []}
+    return {
+        "elements": [app],
+        "modal": None,
+        "truncated": False,
+        "orientation": "landscape_right",
+        "orientation_guessed": True,
+    }
+
+
+async def test_a_side_nothing_told_is_read_the_way_simmirror_turned_the_device(tmp_path: Path) -> None:
+    r = await rigged(tmp_path)
+    await r.actions.snapshot(r.instance, CALLER, mode="full", max_elements=50)
+    r.engine.turned = {"landscape_left": side_guessed(), "landscape_right": side_guessed()}
+    turned = await r.actions.rotate(r.instance, CALLER, "landscape_left")
+    # Read landscape right by the helper, it lies left: the way it was turned, with no wait for a side never read.
+    assert turned.orientation == "landscape_left" == r.instance.orientation == r.instance.turned
+    assert r.slept == [] or sum(r.slept) < TURN_WAIT_S
+    right = await r.actions.rotate(r.instance, CALLER, "landscape_right")
+    assert right.orientation == "landscape_right" == r.instance.orientation
+
+
+async def test_a_failed_turn_is_not_remembered_as_the_way_the_device_lies(tmp_path: Path) -> None:
+    r = await rigged(tmp_path)
+    r.engine.rotate_errors.append(ConnectorError("the simulator did not answer"))
+    with pytest.raises(ActionError):
+        await r.actions.rotate(r.instance, CALLER, "landscape_left")
+    assert r.instance.turned is None

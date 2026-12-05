@@ -39,7 +39,7 @@ import Testing
             return
         }
         #expect(fields["backend"] == .string("native") && fields["modal"] == .null && fields["truncated"] == .bool(false))
-        #expect(fields["orientation"] == .string("portrait"))
+        #expect(fields["orientation"] == .string("portrait") && fields["orientation_guessed"] == nil)
         #expect(fields["screen"] == .object(["coordinate_space": .string("screen"), "width": .int(402), "height": .int(874)]))
         guard elements.count == 1, case .object(let root) = elements[0], case .array(let children) = root["children"] else {
             Issue.record("no application")
@@ -48,6 +48,15 @@ import Testing
         #expect(root["type"] == .string("Application") && root["label"] == .string("Settings"))
         #expect(children.count == 2)
         #expect(AXDocument.kept(AXNode(role: "AXGroup")) == [])
+    }
+
+    @Test func aDocumentSaysWhenWhichWayItIsTurnedWasAGuess() {
+        let tree = AXTree(root: AXNode(role: "AXApplication"), orientation: .landscapeRight, orientationGuessed: true)
+        guard case .object(let fields) = AXDocument.make(tree, screen: iPhone17) else {
+            Issue.record("not a document")
+            return
+        }
+        #expect(fields["orientation"] == .string("landscape_right") && fields["orientation_guessed"] == .bool(true))
     }
 
     @Test func anElementSaysEverythingIdbSaysOfIt() {

@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable
 from dataclasses import replace
+from typing import Any
 
 import pytest
 
@@ -16,6 +17,7 @@ from sim_mirror.perception.model import DESTRUCTIVE, NAMED, PIXELS, ElementNode,
 from sim_mirror.perception.orientation import Orientation
 from sim_mirror.perception.readers import (
     ACCESSIBILITY_SAID_NOTHING,
+    SIDE_GUESSED,
     CombinedExtraReaders,
     DocumentReader,
     FallbackReader,
@@ -26,6 +28,7 @@ from sim_mirror.perception.readers import (
     TreeReader,
     compose,
     name_unlabeled,
+    settled,
     tree_from_document,
 )
 from sim_mirror.perception.snapshot import build
@@ -582,3 +585,40 @@ async def test_a_page_stands_in_only_where_the_pixels_would_and_never_for_access
         structured=[Fixed(ConnectorError("no tree"))], pixels=pixels, mode="fallback", screen=SCREEN, web=web
     )
     assert fell is not None and [node.label for node in (await fell.read()).walk()] == ["Play"]
+
+
+# -- which side, when nothing told --------------------------------------------------------------------------------
+
+
+def test_a_guessed_side_is_settled_by_the_way_the_device_was_turned_or_said_to_be_a_guess() -> None:
+    guess = ScreenTree(orientation="landscape_right", orientation_guessed=True)
+    assert settled(guess, "landscape_left") == ScreenTree(orientation="landscape_left")
+    # A turn to the other pair -- upright, upside down -- does not decide between two landscapes.
+    noted = settled(guess, "portrait")
+    assert noted.orientation == "landscape_right" and noted.notes == (
+        SIDE_GUESSED.format(orientation="landscape_right"),
+    )
+    assert settled(guess, None).notes == noted.notes
+    # An upright guess is the usual screen read from pixels: nothing is said of it.
+    upright = ScreenTree(orientation="portrait", orientation_guessed=True)
+    assert settled(upright, None) == upright
+    assert settled(upright, "portrait_upside_down").orientation == "portrait_upside_down"
+    told = ScreenTree(orientation="landscape_right")
+    assert settled(told, "landscape_left") is told
+
+
+async def test_a_document_reader_reads_a_guessed_side_the_way_the_device_was_turned() -> None:
+    document = {"elements": [], "orientation": "landscape_right", "orientation_guessed": True}
+
+    class Source:
+        async def accessibility(self) -> dict[str, Any]:
+            return document
+
+    assert tree_from_document(document).orientation_guessed
+    assert not tree_from_document({"orientation": "landscape_right", "orientation_guessed": "yes"}).orientation_guessed
+    turned: list[Any] = ["landscape_left"]
+    read = await DocumentReader(Source(), "native", turned=lambda: turned[0]).read()  # type: ignore[arg-type]
+    assert read.orientation == "landscape_left" and not read.orientation_guessed
+    turned[0] = None
+    assert (await DocumentReader(Source(), "native", turned=lambda: turned[0]).read()).notes  # type: ignore[arg-type]
+    assert (await DocumentReader(Source(), "native").read()).orientation == "landscape_right"  # type: ignore[arg-type]

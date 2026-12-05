@@ -650,7 +650,11 @@ class AgentActions:
         session = instance.session
         structured: list[TreeReader] = []
         if session.reader is not None:
-            structured.append(DocumentReader(session.reader, instance.connector, screen=instance.screen))
+            structured.append(
+                DocumentReader(
+                    session.reader, instance.connector, screen=instance.screen, turned=lambda: instance.turned
+                )
+            )
             # What the extra readers merge in -- an app's shared hierarchy, Xcode's -- is read from a simulator's own
             # folders and tools, which a real device has none of.
             if instance.kind == "simulator":
@@ -1808,6 +1812,7 @@ class AgentActions:
                 await self.announced(
                     instance, caller, "device", f"turned to {orientation}", rotator.rotate(orientation)
                 )
+                instance.turned = orientation
             except (ConnectorError, DeviceControlError) as exc:
                 raise ActionError(str(exc)) from exc
             # Every agent's last look is in the points of the interface as it lay: each reads again before a ref.
