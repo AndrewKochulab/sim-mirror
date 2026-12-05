@@ -261,3 +261,12 @@ def test_a_runtime_id_reads_as_a_person_says_it_and_a_udid_is_recognised() -> No
     assert runtime_label("com.apple.CoreSimulator.SimRuntime.xrOS-2-0") == "xrOS 2.0"
     assert runtime_label("custom") == "custom"
     assert is_udid(UDID) and not is_udid("nope") and not is_udid(3)
+
+
+async def test_a_devices_environment_variable_is_read_and_one_it_lacks_is_none() -> None:
+    simctl, _ = make(FakeXcrun().on("simctl", "getenv", UDID, "RWI_LISTEN_SOCKET", out="/private/tmp/sock\n"))
+    assert await simctl.getenv(UDID, "RWI_LISTEN_SOCKET") == "/private/tmp/sock"
+    simctl, _ = make(FakeXcrun().on("simctl", "getenv", UDID, "NOPE", out="'NOPE' not found\n"))
+    assert await simctl.getenv(UDID, "NOPE") is None
+    with pytest.raises(SimctlError, match="not an environment variable's name"):
+        await simctl.getenv(UDID, "a; rm")

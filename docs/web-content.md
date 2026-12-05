@@ -1,0 +1,135 @@
+# Web content and layout audits
+
+A hybrid app draws much of its screen in a web view: a WKWebView on iOS, a WebView on Android. Accessibility often
+reads such a screen as one empty element, and pixels read its words but not its markup, so an agent cannot tell why a
+paragraph stops after two lines or a button does not answer. Two tools read the page itself:
+
+- [`sim_web`](reference/tools.md#sim_web) reads a page through its engine's inspector -- the DOM, computed style, the
+  lines of a paragraph and its last glyph, scroll and client sizes, the console -- and, when a person turns it on, runs
+  JavaScript of the agent's own.
+- [`sim_audit`](reference/tools.md#sim_audit) measures what is on the screen now for the glitches an agent otherwise
+  looks for by eye: small or overlapping controls, controls off the screen or under a bar, unlabeled controls, cut
+  text, and, in a page, text clamped with content hidden and content wider than the viewport.
+
+## Where it works
+
+| Device | Web content |
+|---|---|
+| iOS simulator | Yes: the simulator's Web Inspector socket (`simctl getenv <udid> RWI_LISTEN_SOCKET`), the protocol Safari's Develop menu speaks |
+| Android emulator or phone | Yes: each debuggable WebView's DevTools socket (`webview_devtools_remote_<pid>`, and Chrome's), through adb |
+| Real iPhone or iPad | Not yet: its inspector is reached through usbmux or the device's RemoteXPC tunnel, which SimMirror does not speak. `sim_web` says so; use Safari's Develop menu |
+| macOS app | Not yet: a Mac app's inspector is reached over XPC. `sim_web` says so; use Safari's Develop menu |
+
+`sim_audit`'s native checks work on every device, from the element tree it reads for `sim_snapshot`.
+
+A page must be inspectable. A WKWebView is when its app sets `webView.isInspectable = true` -- iOS 16.4 and later, in
+a debug build -- and an Android WebView when its app calls `WebView.setWebContentsDebuggingEnabled(true)`. Without
+either, `sim_web` answers that no page can be inspected and names the setting; it never changes the app.
+
+## Pages
+
+`sim_web` `pages` lists every page that can be read: its id, app, process, title and address, and which is the app in
+front's. Every other action reads the app in front's page unless `page` names another -- by its id, its app's name or
+bundle id, or its process id.
+
+```
+page PID:4812/1: Shop pid 4812 (in front) "Cart" https://shop.example/cart
+```
+
+## Reading a page
+
+Every element is given twice: in the page's CSS pixels, and in the screen's points with a tap point `sim_act` takes
+as `[x, y]`.
+
+```
+sim_web {"action": "text", "selector": "#tip"}
+
+page PID:4812/1: ... · 1 css px = 1pt, viewport at (0,62)
+p#tip (#tip): display -webkit-box, overflow hidden, ... line-clamp 2, line-height 22px
+...
+scroll 240x110, client 240x44: 66px of content below the box hidden
+103 glyphs, 56 outside the visible part (text cut short)
+...
+  last glyph "." css 136,156 5.59x22 · pt 136,218 5.59x22 · tap (139,229) -- hidden
+```
+
+| Action | Gives |
+|---|---|
+| `pages` | The pages that can be read |
+| `dom` | Elements under `selector` (default `body`) to `depth` levels, at most `max_nodes`; `hidden: true` also lists what is not shown. Each line names a control, a fixed or sticky element, and a box whose content is clipped |
+| `style` | The computed style of `selector`: the layout properties by default, or `properties`; `all: true` for every match |
+| `text` | An element's lines, which are hidden, its last glyph's rect, its scroll and client sizes and how much of its text is hidden by a clamp or an ellipsis |
+| `box` | Scroll, client and offset sizes, how far it is scrolled, its position, overflow, margin, padding and border |
+| `console` | What the page logged in the last `since_s` seconds. Its console is watched from the first call |
+| `eval` | The value of the agent's own `expression`, as JSON, at most 8000 characters -- only while `agent.web_evaluate` is on |
+
+`structuredContent` carries the page and where it is on the screen (`layout`: `x`, `y`, `scale`, `flipped`).
+
+### Where a page is on the screen
+
+An inspector says where an element is in its page, never where the page is on the screen. The first read that needs
+points has the inspector outline a square on the page for a moment -- the highlight Safari's Develop menu draws --
+and finds it in two screenshots, one before and one after, which gives the page's place and scale on the screen in
+whatever way the app is turned. The answer is kept for a minute, and found again when the device turns or the
+viewport changes size. A page that could not be found -- a screen still moving, a page under a sheet -- is given in
+CSS pixels only, with why.
+
+### In a snapshot
+
+When `perception.web` is on (the default) and accessibility reads nothing in the app in front, `sim_snapshot` reads
+the page in front -- its controls, headings, text and fields, as refs a tap reaches -- before it reads pixels.
+Elements read this way are marked by their source (`web`), and a note says how many lines came from the page. A page
+is never read in place of accessibility that read something, nor when accessibility fails, and not while
+`perception.ocr` is `merge`.
+
+### Running JavaScript
+
+`eval` is off until a person turns `agent.web_evaluate` on, and that setting is sensitive: a page cannot change it
+alone ([Settings from a page](settings.md)). In observe mode an `eval` call must also say `confirm: true`. The
+expression runs in the page with the page's own permissions; the other actions run only SimMirror's own scripts,
+which read and change nothing but the outline the square draws.
+
+## Audits
+
+```
+sim_audit {}
+
+5 findings: 2 errors, 3 warnings, 0 info (min_target 44)
+#1 error clamped_text web #tip "p#tip" at (136,152) 240x44pt: text is cut off: 66px of it is hidden below a 2-line clamp [...]
+#2 error obscured web #hidden "button#hidden" at (...): a tap at its middle lands on div.cover [...]
+#3 warning small_target web #more "button#more" at (37,215) 42.83x24pt: 42.83x24px, under 44px
+#4 warning horizontal_overflow web #wide "div#wide" at (...): reaches 134px past the right edge of the viewport [...]
+#5 warning page_overflow web document: the page is 134px wider than its viewport: it scrolls sideways [...]
+web: page PID:4812/1 ...
+native: 9 elements of the snapshot checked
+```
+
+| Check | Where | Finds |
+|---|---|---|
+| `small_target` | native, web | A control smaller than `min_target` (44 points by default, 48 on Android) on either side |
+| `overlap` | native | Two controls sharing a quarter or more of the smaller one |
+| `off_screen` | native | A control reaching past the screen's edge, or wholly off it |
+| `covered` | native | A control under a tab bar, toolbar or the keyboard |
+| `unlabeled` | native, web | A control that says nothing to accessibility |
+| `truncated_text` | native | Text read as cut short with an ellipsis |
+| `clamped_text` | web | Text clamped or ellipsized with content hidden (`scrollHeight` greater than `clientHeight`) |
+| `horizontal_overflow`, `page_overflow` | web | An element, or the page, wider than its box or the viewport |
+| `obscured` | web | A control another element covers at its middle, so a tap there lands on that element |
+| `fixed_off_viewport` | web | A fixed element outside the viewport |
+| `off_viewport_control` | web | A control whose middle is outside the viewport (`info`) |
+
+`checks` is `all` (the default), `native` or `web`. Each finding has its ref -- a snapshot ref, or the element's CSS
+path -- its kind, severity (`error`, `warning`, `info`), what was measured, and where it is on the screen;
+`return_image: true` also shows a screenshot with each finding outlined in its severity's colour and numbered. A
+control a page check found is not found again by the native checks. Without a page, the web checks say why and the
+native checks still run.
+
+These checks are measured from what SimMirror reads, so they find what is there rather than everything a person
+would notice. Apple's own accessibility audit (`performAccessibilityAudit`) runs only inside UI tests: run it with
+[`sim_test`](reference/tools.md#sim_test).
+
+## Trying it
+
+[`examples/web-view-app`](../examples/web-view-app/) is a small app whose one screen is a WKWebView, built for a
+simulator with `./build.sh`. It holds a paragraph cut to two lines, a button smaller than a finger, a button another
+element covers and a row wider than the screen, so `sim_web text` and `sim_audit` have something to find.

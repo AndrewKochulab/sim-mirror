@@ -23,7 +23,7 @@ from sim_mirror.build.xcodebuild import BuildRefused
 from sim_mirror.config.model import SimConfig
 from sim_mirror.core.actions import ActionError
 from sim_mirror.platform.errors import DeviceControlError
-from sim_mirror.tools import act, app, device, motion, record, screenshot, snapshot
+from sim_mirror.tools import act, app, audit, device, motion, record, screenshot, snapshot, web
 from sim_mirror.tools.context import Tool, ToolContext
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
 from sim_mirror.tools.schemas import LOOK_AND_ACT
@@ -55,6 +55,8 @@ class DeviceToolProvider:
         app.TOOL,
         record.TOOL,
         motion.TOOL,
+        web.TOOL,
+        audit.TOOL,
     )
 
     def offered(self, config: SimConfig) -> bool:

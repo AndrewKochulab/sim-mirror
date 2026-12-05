@@ -536,3 +536,49 @@ async def test_a_devices_readers_are_composed_as_its_scope_reads_pixels() -> Non
     merge = compose(structured=[Fixed(SAID)], pixels=pixels, mode="merge", screen=SCREEN)
     assert isinstance(merge, MergedReader)
     assert [node.label for node in (await merge.read()).roots] == ["Save", "Play"]
+
+
+WEB_READ = ScreenTree(roots=(button("More", 200, source="web"),), notes=("from the page",))
+
+
+async def test_a_page_is_read_before_the_pixels_when_accessibility_says_nothing() -> None:
+    from sim_mirror.perception.readers import ACCESSIBILITY_SAID_NOTHING_WEB, ThenReader
+
+    web, pixels = Turning(WEB_READ), Turning(READ)
+    composed = compose(structured=[Fixed(SILENT)], pixels=pixels, mode="fallback", screen=SCREEN, web=web)
+    assert isinstance(composed, FallbackReader)
+    tree = await composed.read()
+    assert [node.label for node in tree.walk()] == ["More", "Play"]
+    assert ACCESSIBILITY_SAID_NOTHING_WEB in tree.notes and "from the page" in tree.notes
+    # Told the way the first reader found, as the pixels are.
+    assert web.told == ["portrait"] and pixels.told == ["portrait"]
+    # Read alone, both are read in the order given, each as it lies; a page that fails leaves the pixels.
+    alone = ThenReader(Fixed(WEB_READ), Fixed(READ))
+    assert [node.label for node in (await alone.read()).walk()] == ["More", "Play"]
+    failing = ThenReader(Fixed(WEB_READ), Fixed(ConnectorError("no pixels")))
+    assert (await failing.read()).notes[-1].endswith("no pixels")
+    turned = ThenReader(Turning(WEB_READ), Turning(READ))
+    assert (await turned.read_in(_ready("landscape_left"))).orientation == "landscape_left"
+
+
+async def _ready(orientation: Orientation) -> Orientation:
+    return orientation
+
+
+async def test_a_page_stands_in_only_where_the_pixels_would_and_never_for_accessibility_that_fails() -> None:
+    web, pixels = Fixed(WEB_READ), Fixed(READ)
+    assert compose(structured=[], pixels=None, mode="fallback", screen=SCREEN, web=web) is web
+    off = compose(structured=[Fixed(SILENT)], pixels=pixels, mode="off", screen=SCREEN, web=web)
+    assert [node.label for node in (await off.read()).walk()] == ["More"]
+    merge = compose(structured=[Fixed(SILENT)], pixels=pixels, mode="merge", screen=SCREEN, web=web)
+    assert isinstance(merge, MergedReader)
+    failed = compose(
+        structured=[Fixed(ConnectorError("no tree"))], pixels=None, mode="fallback", screen=SCREEN, web=web
+    )
+    assert failed is not None
+    with pytest.raises(ConnectorError, match="no tree"):
+        await failed.read()
+    fell = compose(
+        structured=[Fixed(ConnectorError("no tree"))], pixels=pixels, mode="fallback", screen=SCREEN, web=web
+    )
+    assert fell is not None and [node.label for node in (await fell.read()).walk()] == ["Play"]

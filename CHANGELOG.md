@@ -6,6 +6,28 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `sim_web` reads a hybrid app's web content through its engine's inspector: a WKWebView on an iOS simulator (the
+  simulator's Web Inspector socket) and a WebView on Android (its DevTools socket, through adb). `pages` lists what can
+  be read; `dom`, `style`, `text`, `box` and `console` read the app in front's page or the one `page` names, each
+  element in CSS pixels and in screen points with a tap point. `text` says why a paragraph stops short -- its line
+  clamp, scroll and client sizes, how many glyphs are hidden and where the last one is. `eval` runs the agent's own
+  JavaScript only while the new sensitive setting `agent.web_evaluate` is on (off by default), and in observe mode only
+  with `confirm: true`. A page that is not inspectable is refused with the app setting that would make it so; a real
+  iPhone and a Mac app are refused saying why. To place a page on the screen, the inspector outlines a square on it for
+  a moment, read in two screenshots, in whatever way the app is turned.
+- `sim_audit` measures the screen for layout and accessibility glitches: from the element tree, controls under
+  `min_target` (44 points, 48 on Android), overlapping, off the screen, under a bar or the keyboard, or unlabeled, and
+  text cut short; from an inspectable page, text clamped or ellipsized with content hidden, content wider than its box
+  or the viewport, controls another element covers, small, unlabeled or off the viewport, and fixed elements outside
+  it. Each finding has its ref, kind, severity, measured values and place on the screen, and `return_image` outlines
+  each on a screenshot.
+- A snapshot of an app whose accessibility says nothing reads its inspectable web view's page -- controls, headings,
+  text and fields, as refs -- before its pixels, while the new setting `perception.web` is on (the default).
+- `examples/web-view-app`: a WKWebView app with a clamped paragraph and small, covered and overflowing controls, and
+  [Web content and layout audits](docs/web-content.md).
+
 ## [3.13.1] - 2026-12-05
 
 ### Fixed

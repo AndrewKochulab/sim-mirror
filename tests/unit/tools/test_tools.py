@@ -92,6 +92,8 @@ def test_every_tool_is_described_once_with_a_closed_schema_and_listed_whatever_t
         "sim_app",
         "sim_record",
         "sim_motion",
+        "sim_web",
+        "sim_audit",
         "sim_build_run",
         "sim_test",
     ]
@@ -102,7 +104,7 @@ def test_every_tool_is_described_once_with_a_closed_schema_and_listed_whatever_t
     assert next(t for t in listed["tools"] if t["name"] == "sim_act")["inputSchema"]["required"] == ["steps"]
     assert "sim_snapshot" in listed["instructions"] and "sim_build_run" in listed["instructions"]
     without = REGISTRY.manifest(dataclasses.replace(on, build_tools=False))
-    assert [tool["name"] for tool in without["tools"]] == names[:7]
+    assert [tool["name"] for tool in without["tools"]] == names[:9]
     assert "xcodebuild" in without["instructions"] and "sim_build_run" not in without["instructions"]
 
 
@@ -236,6 +238,19 @@ async def test_rotate_turns_a_simulator_and_says_how_the_app_on_it_then_lies(tmp
     engine.accessibility_errors = [ConnectorError("no frontmost application")] * 20
     unread = said(await use(rig, "sim_device", {"action": "rotate", "to": "portrait"}, actions=actions))
     assert unread.startswith("turned the device to portrait\nthe screen after turning could not be read")
+
+
+async def test_turning_a_device_finds_its_web_content_again(tmp_path: Path) -> None:
+    from sim_mirror.testing.web import CannedWeb
+
+    engine = FakeEngine(document=upright())
+    engine.turned = {"landscape_right": fixture_json("ax-probe-rotated-left-ios26.json")}
+    native = FakeConnector("native", engine=engine, capabilities=FULL_CONTROL | {Capability.ROTATE})
+    rig = DeviceRig(tmp_path, native=native)
+    actions = turning(rig)
+    actions.web = web = CannedWeb([])
+    await use(rig, "sim_device", {"action": "rotate", "to": "landscape_right"}, actions=actions)
+    assert len(web.turned) == 1
 
 
 async def test_rotate_is_refused_where_nothing_can_turn_the_device(tmp_path: Path) -> None:

@@ -37,6 +37,7 @@ Read only the relevant reference:
 - [Physical iOS devices](references/iphone.md): before driving a phone/iPad; health, cable, unlock and ownership.
 - [Android](references/android.md): Android input, emulators, phones and capability differences.
 - [macOS apps](references/macos.md): process confinement, windows, native and web input, permissions and limits.
+- [Web views and audits](references/web.md): `sim_web` page reads, cut text, and `sim_audit` layout checks.
 
 After two failed reads, use `sim_device health` once and follow its cause. Connection repairs, builds and artifacts
 use the installed `sim-mirror-setup`, `sim-mirror-build-test` and `sim-mirror-capture` skills respectively. These

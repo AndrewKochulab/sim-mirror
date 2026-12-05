@@ -13,6 +13,8 @@ An MCP client lists these through `sim-mirror mcp`, or through a host applicatio
 | [`sim_app`](#sim_app) | always | `app_launch` |
 | [`sim_record`](#sim_record) | always | `record` |
 | [`sim_motion`](#sim_motion) | always | `screenshot` |
+| [`sim_web`](#sim_web) | always | `screenshot` |
+| [`sim_audit`](#sim_audit) | always | `element_tree` -- or `screenshot`, reading the screen's pixels while `perception.ocr` is on |
 | [`sim_build_run`](#sim_build_run) | with build tools | `app_install`, `app_launch`, `lifecycle` |
 | [`sim_test`](#sim_test) | with build tools | `app_install`, `app_launch`, `lifecycle` |
 
@@ -163,6 +165,42 @@ Offered always. Needs a connector that can do `screenshot`.
 | `confirm` | boolean | this call's steps may touch what observe mode keeps agents off (agent.observe) | no |
 | `allow_stale` | boolean | touch refs as your last snapshot has them, without reading the screen again | no |
 | `steal` | boolean | take the device over from another agent that has driven it in the last 2 minutes; only when the person asked for it | no |
+| `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |
+
+## `sim_web`
+
+Read the web content of an app's web view (WKWebView on a simulator, WebView on Android) through its engine's inspector -- for a hybrid app whose screen accessibility cannot read. The web view must be inspectable: isInspectable = true in a debug build on iOS 16.4+, WebView.setWebContentsDebuggingEnabled(true) on Android. pages lists what can be read; dom gives elements under selector (default body) with their bounds in the page's CSS pixels and in screen points, and a tap point sim_act takes as [x, y]; style gives computed style of selector; text gives an element's lines, its last glyph's rect, its scroll and client sizes and how much of its text is hidden (a clamp, an ellipsis); box gives scroll, client and offset sizes; console gives what the page logged since since_s, watched from the first call; eval runs your own JavaScript, only when agent.web_evaluate is on. The first read that needs screen points draws a square on the page for a moment to find it on the screen.
+
+Offered always. Needs a connector that can do `screenshot`.
+
+| Argument | Type | Allowed | Required |
+|---|---|---|---|
+| `action` | string | `pages`, `dom`, `style`, `text`, `box`, `console`, `eval` | yes |
+| `page` | string | a page's id from pages, or its app's name, bundle id or pid (default: the first page of the app in front) | no |
+| `selector` | string | a CSS selector: dom's root (default body); required by style, text and box | no |
+| `depth` | integer | 0 to 12; dom: how many levels below the root (default 3) | no |
+| `max_nodes` | integer | 1 to 300; dom: the most elements listed (default 60) | no |
+| `hidden` | boolean | dom: list elements that are not shown too | no |
+| `properties` | array of string | 0 to 40 items; style: the CSS properties to read (default: those that decide whether text and boxes show) | no |
+| `all` | boolean | style: every element selector matches, up to 10 | no |
+| `since_s` | integer | 1 to 3600; console: only messages from the last this many seconds | no |
+| `expression` | string | eval: JavaScript whose value is answered as JSON | no |
+| `confirm` | boolean | eval: run it under observe mode (agent.observe); only when the person asked | no |
+| `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |
+
+## `sim_audit`
+
+Find layout glitches and accessibility problems on the screen now, measured rather than looked for. Native, from the element tree (any device): controls smaller than min_target points, controls overlapping each other, off the screen or covered by a bar or the keyboard, controls with no label, text read as cut short. Web (an inspectable web view, as sim_web reads it): text clamped or ellipsized with content hidden (scrollHeight > clientHeight), content wider than the viewport, controls another element covers at their middle, controls under min_target CSS pixels, fixed elements outside the viewport, unlabeled controls. Each finding has its ref (a snapshot ref, or the element's CSS path and a tap point), kind, severity and what was measured; return_image also shows a screenshot with each finding outlined and numbered.
+
+Offered always. Needs a connector that can do `element_tree` -- or `screenshot`, reading the screen's pixels while `perception.ocr` is on.
+
+| Argument | Type | Allowed | Required |
+|---|---|---|---|
+| `checks` | string | `all`, `native`, `web`; native, web, or all (default) | no |
+| `min_target` | integer | 8 to 96; the smallest a control may be, in points or CSS pixels (default 44; 48 on Android) | no |
+| `page` | string | the page whose web content is checked, as sim_web takes it (default: the app in front's) | no |
+| `max_findings` | integer | 1 to 200; the most findings listed (default 50) | no |
+| `return_image` | boolean | also show a screenshot with each finding outlined and numbered | no |
 | `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |
 
 ## `sim_build_run`

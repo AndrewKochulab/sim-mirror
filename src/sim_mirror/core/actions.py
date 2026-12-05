@@ -108,6 +108,8 @@ from sim_mirror.protocol import (
 )
 from sim_mirror.seams import Caller, ConfigSource, HeldDevice, InputPause
 from sim_mirror.validation import Invalid, is_number, whole
+from sim_mirror.web.content import WEB_KINDS, Device, WebContent
+from sim_mirror.web.reader import WebContentReader
 
 T = TypeVar("T")
 
@@ -569,8 +571,12 @@ class AgentActions:
         tick: Callable[[float], Awaitable[None]] = asyncio.sleep,
         pause: InputPause | None = None,
         copy: HostCopy | None = None,
+        web: WebContent | None = None,
     ) -> None:
         self._manager = manager
+        #: The web content of devices' apps, read through their inspectors (`sim_web`), and by snapshots of a screen
+        #: whose accessibility says nothing; None where nothing reads it.
+        self.web = web
         self._copy = copy or HostCopy()
         #: Whether a person has paused agents on a device: a host's, asked before every gesture.
         self._pause: InputPause = pause or NoPause()
@@ -636,8 +642,13 @@ class AgentActions:
         shown = instance.pictured or instance.screen
         pixels = self._pixels.reader(instance.udid, session.screen, shown, config, on_read)
         silent = MAC_ACCESSIBILITY_SAID_NOTHING if instance.kind == "mac" else ACCESSIBILITY_SAID_NOTHING
+        web = None
+        if self.web is not None and config.web_content and instance.kind in WEB_KINDS:
+            web = WebContentReader(
+                self.web, Device(instance.udid, instance.kind, instance.developer_dir), session.screen, instance.screen
+            )
         reader = compose(
-            structured=structured, pixels=pixels, mode=config.ocr_mode, screen=instance.screen, silent=silent
+            structured=structured, pixels=pixels, mode=config.ocr_mode, screen=instance.screen, silent=silent, web=web
         )
         assert reader is not None, "a readable screen has a reader"
         return reader
@@ -665,11 +676,15 @@ class AgentActions:
         self._gestures.pop(instance.udid, None)
         self._extra.forget(instance.udid)
         self._pixels.forget(instance.udid)
+        if self.web is not None:
+            self.web.forget(instance.udid)
 
     async def close(self) -> None:
         """Let go of the readers kept for snapshots."""
         await self._extra.close()
         await self._pixels.close()
+        if self.web is not None:
+            await self.web.close()
 
     def _remembered(self, instance: DeviceInstance, caller: Caller) -> _Memory:
         return self._memory.setdefault((instance.udid, caller.key), _Memory())
@@ -1646,6 +1661,8 @@ class AgentActions:
         stopped moving, read it again: how it lies, and what changed since this agent last looked."""
         self._ready(instance)
         assert instance.session is not None
+        if self.web is not None:
+            self.web.moved(instance.udid)
         rotator = instance.session.rotator
         if rotator is None:
             raise ActionError(
