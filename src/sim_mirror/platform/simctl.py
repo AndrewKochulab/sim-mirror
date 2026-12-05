@@ -297,6 +297,16 @@ class Simctl:
         """Put text on the device's pasteboard -- how any Unicode reaches a field, whatever the keyboard layout."""
         await self._run("pbcopy", _udid(udid), input_data=text.encode("utf-8"))
 
+    async def getenv(self, udid: str, name: str) -> str | None:
+        """An environment variable of a booted device's launchd -- ``RWI_LISTEN_SOCKET``, its web inspector's socket --
+        or None when it has none."""
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name):
+            raise SimctlError(f"not an environment variable's name: {name!r}")
+        result = await self._run("getenv", _udid(udid), name, tolerate=("while not booting or booted",))
+        value = result.out.strip()
+        # simctl says "'NAME' not found", and succeeds, for a variable the device does not have.
+        return value if result.ok and value and not value.endswith("not found") else None
+
     async def appearance(self, udid: str, mode: str) -> None:
         if mode not in APPEARANCES:
             raise SimctlError(f"not an appearance: {mode!r}")

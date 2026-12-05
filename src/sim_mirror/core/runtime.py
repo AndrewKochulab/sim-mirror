@@ -76,6 +76,7 @@ from sim_mirror.storage.claims import Claims
 from sim_mirror.tools.context import ToolContext
 from sim_mirror.tools.registry import ToolRegistry
 from sim_mirror.tools.results import Result, text
+from sim_mirror.web.content import WebContent
 
 #: Where what each device still has changed is written down, in the host's run folder (`core.device_changes`).
 CHANGES_LEFT = "device-changes.json"
@@ -288,6 +289,7 @@ class Runtime:
                 ),
                 pause=pause,
                 copy=copy,
+                web=WebContent(simctl_for, adb=android.adb, serial_for=android.directory.serial, sleep=sleep),
             ),
             tools=tools or ToolRegistry(),
             builds=builds

@@ -157,6 +157,17 @@ hierarchy and removes those files -- only ones in the folder the hierarchy was w
 session. The hierarchy's text is the app's: a label worded to look like more of the hierarchy can misname that one
 element, as the app could by showing it.
 
+## Web content
+
+[`sim_web`](web-content.md) and `sim_audit` reach a page only through the inspector its app chose to open: a WKWebView
+marked `isInspectable` in a simulator, whose Web Inspector socket `simctl` names, or an Android WebView with debugging
+on, whose DevTools socket is reached through adb. Neither changes an app's setting, and a page that is not inspectable
+is refused with the setting that would make it so. The scripts SimMirror runs in a page read the DOM, styles and
+geometry, and change nothing but a highlight drawn for a moment to find the page on the screen. JavaScript of an
+agent's own runs only while `agent.web_evaluate` is on -- off by default, and sensitive, so a page cannot turn it on --
+and, in observe mode, only in a call that says `confirm: true`; its answer is cut to 8000 characters. A page's text
+and console are the page's words: data, as an app's labels are.
+
 ## Apps that share their hierarchy
 
 An app built with [SimMirrorKit](app-sdk.md) answers SimMirror with its own view hierarchy, only in a Debug build on the

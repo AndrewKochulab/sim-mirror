@@ -32,7 +32,7 @@ import logging
 import re
 from collections.abc import Awaitable, Mapping, Sequence
 from dataclasses import replace
-from typing import Any, Literal, Protocol, runtime_checkable
+from typing import Any, Literal, Protocol, cast, runtime_checkable
 
 from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import ConnectorError, Screen, ScreenReader
@@ -425,11 +425,72 @@ MAC_ACCESSIBILITY_SAID_NOTHING = (
 )
 
 
+#: Said instead when a page's web content could be read too (`sim_mirror.web`).
+ACCESSIBILITY_SAID_NOTHING_WEB = (
+    "accessibility said nothing on this screen, so the web content of the app in front was read through its inspector "
+    "where it could be, and the screen's pixels for the rest -- if the app has native controls, its accessibility may "
+    "have stopped answering, as it can after UI tests: sim_device restart brings it back"
+)
+
+
+class _Given:
+    """A reader that answers what was already read, or raises why it could not be."""
+
+    def __init__(self, found: ScreenTree | BaseException) -> None:
+        self._found = found
+
+    async def read(self) -> ScreenTree:
+        if isinstance(self._found, BaseException):
+            raise self._found
+        return self._found
+
+
+class ThenReader:
+    """One reader's tree, then another's read after it and merged in (`MergedReader`): for readers that must not
+    read the screen at once -- a page's, which draws on the screen to find itself, before its pixels."""
+
+    def __init__(
+        self,
+        first: TreeReader,
+        then: TreeReader,
+        *,
+        failures: tuple[type[BaseException], ...] = (ConnectorError,),
+    ) -> None:
+        self._first = first
+        self._then = then
+        self._failures = failures
+
+    async def read(self) -> ScreenTree:
+        return await self._read(None)
+
+    async def read_in(self, orientation: Awaitable[Orientation]) -> ScreenTree:
+        return await self._read(await orientation)
+
+    @staticmethod
+    async def _one(reader: TreeReader, orientation: Orientation | None) -> ScreenTree:
+        if orientation is not None and isinstance(reader, InterfaceReader):
+            return await reader.read_in(_known(orientation))
+        return await reader.read()
+
+    async def _read(self, orientation: Orientation | None) -> ScreenTree:
+        first = await self._one(self._first, orientation)
+        then: ScreenTree | BaseException
+        try:
+            then = await self._one(self._then, orientation if orientation is not None else first.orientation)
+        except self._failures as exc:
+            then = exc
+        return await MergedReader(_Given(first), (_Given(then),), failures=self._failures).read()
+
+
+#: `FallbackReader`'s ``on_failure`` when it is its fallback.
+_SAME = object()
+
+
 class FallbackReader:
     """The first reader's tree when it says anything; otherwise the fallback's, with what the first one said.
 
-    A first reader that fails falls back too, and why is said. A fallback that fails leaves the first reader's tree
-    with why; both failing says both."""
+    A first reader that fails falls back too -- to `on_failure` where one is given, and not at all where that is None --
+    and why is said. A fallback that fails leaves the first reader's tree with why; both failing says both."""
 
     def __init__(
         self,
@@ -439,9 +500,11 @@ class FallbackReader:
         screen: Screen,
         failures: tuple[type[BaseException], ...] = (ConnectorError,),
         silent: str = ACCESSIBILITY_SAID_NOTHING,
+        on_failure: TreeReader | object | None = _SAME,
     ) -> None:
         self._primary = primary
         self._fallback = fallback
+        self._on_failure: TreeReader | None = fallback if on_failure is _SAME else cast("TreeReader | None", on_failure)
         self._screen = screen
         self._failures = failures
         self._silent = silent
@@ -450,8 +513,10 @@ class FallbackReader:
         try:
             tree = await self._primary.read()
         except self._failures as exc:
+            if self._on_failure is None:
+                raise
             try:
-                found = await self._fallback.read()
+                found = await self._on_failure.read()
             except self._failures as failed:
                 raise ConnectorError(f"{exc}; the screen's pixels could not be read either: {failed}") from exc
             return replace(found, notes=(f"accessibility could not be read: {exc}", *found.notes))
@@ -475,10 +540,26 @@ def compose(
     mode: Literal["off", "fallback", "merge"],
     screen: Screen,
     silent: str = ACCESSIBILITY_SAID_NOTHING,
+    web: TreeReader | None = None,
 ) -> TreeReader | None:
     """How a device's screen is read: its trees -- the connector's first, then any merged in -- and its pixels, as a
-    scope's ``perception.ocr`` asks, saying `silent` when its trees read nothing. None when nothing can read it."""
+    scope's ``perception.ocr`` asks, saying `silent` when its trees read nothing. None when nothing can read it.
+
+    `web` reads the page of the app in front, when its trees read nothing: first, and the pixels after it, adding
+    what it did not say. It is not read under ``merge``, whose pixels are read on every snapshot."""
     trees = MergedReader(structured[0], structured[1:]) if structured else None
+    if web is not None and mode != "merge":
+        fallback: TreeReader = web if pixels is None or mode == "off" else ThenReader(web, pixels)
+        if trees is None:
+            return fallback
+        # Accessibility that fails is not a page's to stand in for: the screen's pixels are, as without one.
+        return FallbackReader(
+            trees,
+            fallback,
+            screen=screen,
+            silent=ACCESSIBILITY_SAID_NOTHING_WEB,
+            on_failure=None if pixels is None or mode == "off" else pixels,
+        )
     if pixels is None or mode == "off":
         return trees
     if trees is None:
