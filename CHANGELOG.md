@@ -94,7 +94,9 @@ All notable changes to SimMirror are documented here. The format follows
 - `sim_mirror.api.compare_images` compares two encoded pictures for a host and answers the report and the evidence.
 - A step timeline reads the web console: `timeline` on `sim_act` and `sim_motion` starts watching the console of the
   inspectable web view's page in front before the steps play, or keeps the watch `sim_web console` started, and
-  places each of its lines under the step it came during (docs/step-timeline.md).
+  places each of its lines under the step it came during (docs/step-timeline.md). A console watch whose page is no
+  longer listed -- its app relaunched -- is started again on the page the app has now, rather than kept on a
+  connection that hears nothing.
 - `web_timings: true` on `sim_motion` measures the inspectable web view's page in front (or `app`'s) as a frame timing
   source, `web`: its `requestAnimationFrame` intervals and janky frames, and its long tasks and layout shifts where its
   engine reports them. WebKit reports neither, so a WKWebView's timings say so (`unmeasured`) and

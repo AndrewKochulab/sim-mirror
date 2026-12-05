@@ -44,15 +44,13 @@ def watched(content: WebContent, instance: DeviceInstance) -> None:
 
 
 async def watch_console(content: WebContent | None, instance: DeviceInstance) -> str | None:
-    """Watch the console of the page in front of a device, for a timeline, unless one is watched already; answers why
-    none is, or None when one is."""
+    """Watch the console of the page in front of a device, for a timeline -- keeping a watch whose page is still
+    there; answers why none is watched, or None when one is."""
     if content is None or instance.kind not in WEB_KINDS:
         return "no web content is read on this device"
-    watch = content.watches.get(instance.udid)
-    if watch is None or not watch.page.alive:
-        try:
-            await content.console(Device(instance.udid, instance.kind, instance.developer_dir), None)
-        except WebInspectorError as exc:
-            return str(exc)
+    try:
+        await content.console(Device(instance.udid, instance.kind, instance.developer_dir), None)
+    except WebInspectorError as exc:
+        return str(exc)
     watched(content, instance)
     return None
