@@ -7,8 +7,8 @@ next step's, the last until the call is answered. Each source is read once, afte
 
 * **the log**, through the device's own tool (`core.control.LogReader`): the app's lines -- the app named, else the one
   launched last here -- or the errors and faults when no app is known. Each line is placed by the time it starts with
-  (`when`); a line that says the app crashed -- a Swift fatal error, an uncaught exception, an Android app's fatal
-  exception -- is marked a crash.
+  (`when`); a line of the app's that says it crashed -- a Swift fatal error, an uncaught exception, an Android app's
+  fatal exception -- is marked a crash. With no app known, nothing is: every process's errors are there.
 * **crash reports** a simulator's apps leave on this Mac (`platform.crash_reports`), placed by when they were written.
   The crash reporter writes one a few seconds after the app ends, so a timeline whose log shows a crash waits up to
   `REPORT_WAIT_S` for its report.
@@ -160,7 +160,9 @@ async def collect(
         at = when(line, now=now)
         if at is None or at < started - SLACK_S:
             continue
-        crashed = crashes.search(line) is not None
+        # Only an app's own lines say it crashed: with none named, the log is every process's errors, and a system
+        # daemon's "Fatal error" is one of them, not the app's crash.
+        crashed = app is not None and crashes.search(line) is not None
         logged_crash = logged_crash or crashed
         events.append(Event(at, "crash" if crashed else "log", line))
     if instance.kind == "simulator":

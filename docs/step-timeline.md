@@ -27,7 +27,8 @@ step until the answer. `+ms` is from the step's start.
 
 - **The log**, through the device's own tool (`simctl log show`, `adb logcat`): the lines of `bundle_id`, else of
   the app launched last through SimMirror, else the device's errors and faults. A line that says the app crashed --
-  a Swift fatal error, an uncaught exception, an Android `FATAL EXCEPTION` -- is marked `crash`.
+  a Swift fatal error, an uncaught exception, an Android `FATAL EXCEPTION` -- is marked `crash`. With no app known,
+  no line is: the log is then every process's errors, and a system daemon's fatal line is not the app's crash.
 - **Crash reports** a simulator's app leaves on the Mac (`~/Library/Logs/DiagnosticReports`): when the log shows a
   crash, the timeline waits a few seconds for the report, which the crash reporter writes after the app has ended,
   and names its file. Only the report's header is read, never its stack.

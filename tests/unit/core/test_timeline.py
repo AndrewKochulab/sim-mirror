@@ -155,8 +155,9 @@ async def test_a_crash_whose_report_is_late_is_waited_for_and_said_when_it_never
         slept.append(seconds)
 
     events, trouble = await collect(
-        device(), log, Asked(), START, wall=lambda: START + 1, crash_folder=lambda: tmp_path, sleep=sleep
-    )
+        device(), log, Asked("com.example.Notes"), START, wall=lambda: START + 1, crash_folder=lambda: tmp_path,
+        sleep=sleep,
+    )  # fmt: skip
     assert [event.source for event in events] == ["crash"]
     assert sum(slept) == pytest.approx(REPORT_WAIT_S)
     assert trouble == [f"the log shows a crash whose report was not written within 6s: see {tmp_path}"]
@@ -177,8 +178,10 @@ async def test_what_cannot_be_read_is_said_after_the_steps(monkeypatch: pytest.M
 
 async def test_an_android_apps_fatal_exception_is_a_crash_and_long_lines_are_cut() -> None:
     log = Log([f"{stamp(0.2)} 123 456 E AndroidRuntime: FATAL EXCEPTION: main " + "x" * 400])
-    events, trouble = await collect(device("android"), log, Asked(), START, wall=lambda: START + 1)
+    events, trouble = await collect(device("android"), log, Asked("com.example.notes"), START, wall=lambda: START + 1)
     assert [event.source for event in events] == ["crash"] and trouble == []
+    system, _ = await collect(device("android"), log, Asked(), START, wall=lambda: START + 1)
+    assert [event.source for event in system] == ["log"], "with no app named, another process's fatal line is a log"
     shown = render(events, [START], Asked(), app="com.example.notes")
     assert len(shown[2]) == len("  +200ms crash: ") + LINE_MAX and shown[2].endswith("…")
     assert isinstance(Console(), WebConsole)
