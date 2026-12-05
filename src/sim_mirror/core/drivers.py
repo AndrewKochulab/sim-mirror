@@ -34,6 +34,8 @@ CHANGING: dict[str, frozenset[str] | None] = {
     "sim_act": None,
     # Its steps change the device; measuring alone does not, but it is held as one call either way.
     "sim_motion": None,
+    # Every cell changes the device's settings, and its steps the screen.
+    "sim_matrix": None,
     "sim_app": frozenset({"launch", "terminate", "install", "open_url"}),
     "sim_build_run": None,
     "sim_test": None,

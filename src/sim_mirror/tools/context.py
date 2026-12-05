@@ -154,14 +154,15 @@ def flag_arg(value: object, name: str) -> bool:
     return value
 
 
-async def ready_device(ctx: ToolContext) -> DeviceInstance:
+async def ready_device(ctx: ToolContext, udid: str | None = None) -> DeviceInstance:
     """The calling agent's device, brought up if it is not, waited for, and able to do what the tool needs. An agent
-    that works on no device yet works on this one from now on (`core.selections`)."""
+    that works on no device yet works on this one from now on (`core.selections`). With `udid`, that device instead --
+    one a tool works on for this call only, beside the agent's own -- which the agent is not moved to."""
     try:
-        instance = await ctx.manager.ensure(ctx.scope, ctx.udid)
+        instance = await ctx.manager.ensure(ctx.scope, udid if udid is not None else ctx.udid)
     except SimulatorUnavailable as exc:
         raise ToolRefused(str(exc)) from exc
-    if ctx.selections is not None and ctx.per_agent:
+    if udid is None and ctx.selections is not None and ctx.per_agent:
         ctx.selections.bind(ctx.caller, instance.udid)
     waited, limit = 0.0, READY_WAIT_S
     what = "simulator" if instance.kind == "simulator" else "device"

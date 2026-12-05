@@ -22,6 +22,8 @@ from sim_mirror.core.recordings import MAX_SECONDS as RECORDING_MAX_SECONDS
 from sim_mirror.core.recordings import PRESETS as RECORDING_PRESETS
 from sim_mirror.core.recordings import QUALITIES as RECORDING_QUALITIES
 from sim_mirror.core.recordings import WIDTHS as RECORDING_WIDTHS
+from sim_mirror.perception.compare import THRESHOLD_BOUNDS as COMPARE_THRESHOLD
+from sim_mirror.perception.compare import TOLERANCE_BOUNDS as COMPARE_TOLERANCE
 from sim_mirror.perception.motion.checks import CHECKS_MAX as MOTION_CHECKS_MAX
 from sim_mirror.platform.simctl import CONTENT_SIZES
 from sim_mirror.validation import XCODE_NAME_MAX
@@ -73,7 +75,21 @@ MOTION_TRACK_MAX = 4
 MOTION_IGNORE_MAX = 8
 #: The ways `sim_device rotate` turns a simulator, named as the app's interface then lies.
 ROTATIONS = ("portrait", "landscape_left", "landscape_right", "upside_down")
+#: `sim_matrix`'s bounds: cells in all, values on one axis, devices, seconds in all, and each picture's width.
+MATRIX_CELLS_MAX = 32
+MATRIX_AXIS_MAX = 6
+MATRIX_DEVICES_MAX = 4
+MATRIX_MAX_S = (30, 600)
+MATRIX_WIDTH = (160, 1200)
+#: `sim_compare`'s bounds: masks, the screenshot's width, and a saved image's pixels per point.
+COMPARE_MASKS_MAX = 8
+COMPARE_WIDTH = (160, 1200)
+COMPARE_SCALE = (0.25, 4.0)
 
+
+#: A part of the screen, as `sim_screenshot`'s region names it.
+_REGION: dict[str, Any] = {"oneOf": [{"type": "string"}, {"type": "object"}]}
+_SWITCH_VALUES: dict[str, Any] = {"type": "array", "minItems": 1, "maxItems": 2, "items": {"type": "boolean"}}
 
 #: What `lane` says in every tool (`core.lanes`).
 _LANE: dict[str, Any] = {
@@ -499,6 +515,174 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                 },
                 "steal": _STEAL,
             }
+        ),
+    ),
+    "sim_matrix": (
+        "Sweep a screen across the settings that change how it is drawn: the same steps (as sim_act takes them) and "
+        "a picture in every combination -- a cell -- of orientation, text_size, appearance, contrast and "
+        "reduce_motion values you list, optionally on several devices (UDIDs from sim_device list that no other "
+        "agent uses). In each cell the settings are made, relaunch (a bundle id) starts the app fresh, the steps "
+        'play, the wait is waited (default {"settle_ms": 500}), the screen is read and a picture taken, of region '
+        "if given. Answers per cell: steps ok or failed, the snapshot digest, the saved picture's path, and how "
+        "much of the picture differs from the base cell's (cell 1 unless base says; another shape is not compared). "
+        f"At most {MATRIX_CELLS_MAX} cells and max_s seconds (default 300); a cell not started in time is skipped. "
+        "Every setting is put back as the device had it, however the sweep ends; a setting the device refuses (a "
+        "simulator's reduce_motion) ends it. A contact sheet of every cell and the report are kept in the "
+        "recording folder's matrix folder; return_image shows the sheet.",
+        schema(
+            {
+                "orientation": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": len(ROTATIONS),
+                    "items": {"type": "string", "enum": list(ROTATIONS)},
+                },
+                "text_size": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MATRIX_AXIS_MAX,
+                    "items": {"type": "string", "enum": list(CONTENT_SIZES)},
+                },
+                "appearance": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 2,
+                    "items": {"type": "string", "enum": ["light", "dark"]},
+                },
+                "contrast": {**_SWITCH_VALUES, "description": "increased contrast off, on or both: [false, true]"},
+                "reduce_motion": {**_SWITCH_VALUES, "description": "a real device's or an Android device's"},
+                "devices": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MATRIX_DEVICES_MAX,
+                    "items": {"type": "string", "maxLength": 64},
+                    "description": "run every combination on each of these devices, by UDID; default your own",
+                },
+                "steps": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": MAX_STEPS,
+                    "items": {"type": "object"},
+                    "description": "steps to play in every cell, as sim_act takes them, after the settings are made",
+                },
+                "relaunch": {"type": "string", "description": "the bundle id of an app to start fresh in every cell"},
+                "wait": {
+                    "type": "object",
+                    "description": "a wait as sim_act takes it, in every cell before the picture",
+                },
+                "region": {
+                    **_REGION,
+                    "description": 'the part of the screen to take: a ref, {"view": ref} or {x, y, w, h}',
+                },
+                "width": {
+                    "type": "integer",
+                    "minimum": MATRIX_WIDTH[0],
+                    "maximum": MATRIX_WIDTH[1],
+                    "description": "each picture's width in pixels (default 300)",
+                },
+                "base": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": MATRIX_CELLS_MAX,
+                    "description": "the cell every other cell's picture is compared with (default 1)",
+                },
+                "max_s": {
+                    "type": "integer",
+                    "minimum": MATRIX_MAX_S[0],
+                    "maximum": MATRIX_MAX_S[1],
+                    "description": "the longest the sweep runs, in seconds (default 300)",
+                },
+                "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": RECORDING_LABEL_LENGTH,
+                    "description": "joined into the evidence folder's name, as letters, digits and dashes",
+                },
+                "return_image": {"type": "boolean", "description": "also show the contact sheet"},
+                "confirm": {
+                    "type": "boolean",
+                    "description": "this call's steps may touch what observe mode keeps agents off (agent.observe)",
+                },
+                "allow_stale": {
+                    "type": "boolean",
+                    "description": "touch refs as your last snapshot has them, without reading the screen again",
+                },
+                "steal": _STEAL,
+            }
+        ),
+    ),
+    "sim_compare": (
+        "Compare the screen -- or a region of it, or a saved image -- with a reference picture: a baseline you "
+        "saved, or a design exported as a PNG or a JPEG. Both are brought to the points the compared picture shows, "
+        "masks leave parts out (a clock, a caret: refs or {x, y, w, h}), and a pixel differs where the colour "
+        "difference (ΔE) is over tolerance (default 6). Answers pass or fail -- the share of pixels that differ "
+        "against threshold_pct (default 0.01) -- the largest difference, and boxes in points around each area that "
+        "differs; a reference of another shape fails, not compared. A failed comparison is an error. A picture of "
+        "the reference, the screen and a heat map of the differences, side by side, is kept in the recording "
+        "folder's compare folder; return_image shows it. save_baseline: true saves the screen (or region) as the "
+        "reference instead -- refused when one is there, unless overwrite: true. Files are read and saved only "
+        "where sim_screenshot may save.",
+        schema(
+            {
+                "reference": {
+                    "type": "string",
+                    "maxLength": SAVE_TO_MAX,
+                    "description": "the picture to compare with: a .png or .jpg path in your folder, another "
+                    "checkout of its repository, or the recording folder (.png when it has no ending)",
+                },
+                "save_baseline": {"type": "boolean", "description": "save the screen as the reference, not compare"},
+                "overwrite": {
+                    "type": "boolean",
+                    "description": "with save_baseline: replace a reference already there",
+                },
+                "image": {
+                    "type": "string",
+                    "maxLength": SAVE_TO_MAX,
+                    "description": "compare this saved picture rather than the screen",
+                },
+                "scale": {
+                    "type": "number",
+                    "minimum": COMPARE_SCALE[0],
+                    "maximum": COMPARE_SCALE[1],
+                    "description": "a saved image's pixels per point, for its masks and boxes (default 1)",
+                },
+                "region": {
+                    **_REGION,
+                    "description": "compare only this part of the screen, as sim_screenshot takes it",
+                },
+                "mask": {
+                    "type": "array",
+                    "maxItems": COMPARE_MASKS_MAX,
+                    "items": _REGION,
+                    "description": 'parts left out, in the screen\'s points: refs, {"view": ref} or {x, y, w, h}',
+                },
+                "tolerance": {
+                    "type": "number",
+                    "minimum": COMPARE_TOLERANCE[0],
+                    "maximum": COMPARE_TOLERANCE[1],
+                    "description": "the colour difference (ΔE76) above which a pixel differs (default 6)",
+                },
+                "threshold_pct": {
+                    "type": "number",
+                    "minimum": COMPARE_THRESHOLD[0],
+                    "maximum": COMPARE_THRESHOLD[1],
+                    "description": "the share of pixels, in percent, that may differ and still pass (default 0.01)",
+                },
+                "width": {
+                    "type": "integer",
+                    "minimum": COMPARE_WIDTH[0],
+                    "maximum": COMPARE_WIDTH[1],
+                    "description": "the screenshot's width in pixels before it is brought to points (default 800)",
+                },
+                "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": RECORDING_LABEL_LENGTH,
+                    "description": "joined into the evidence's file names, as letters, digits and dashes",
+                },
+                "return_image": {"type": "boolean", "description": "also show the side-by-side picture"},
+            },
+            required=("reference",),
         ),
     ),
     "sim_build_run": (

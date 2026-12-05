@@ -6,6 +6,28 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `sim_matrix` sweeps one screen across settings: it plays the same `sim_act` steps (at most 20), waits, reads the
+  screen and takes one picture in every combination of `orientation`, `text_size`, `appearance`, `contrast` and
+  `reduce_motion` -- each 1 to 6 values -- and optionally on up to 4 `devices` no other agent uses, with `relaunch`
+  starting an app fresh in every cell. Every setting it changed is put back to what the device had, however the sweep
+  ends, and the answer says what was. Per cell it answers whether the steps passed, the snapshot digest, the saved
+  picture and how much it differs from the `base` cell (a cell of another shape: from the first cell of its shape).
+  A contact sheet, every cell's picture and the report are kept in the recording folder's `matrix` folder, and
+  `return_image` shows the sheet. A sweep runs at most 32 cells and `max_s` seconds (default 300); cells past the time
+  are skipped, and a setting the device refuses ends it there with why. On Android, orientation, font scale and night
+  mode go through adb.
+- `sim_compare` compares the screen, a `region` of it or a saved `image` with a `reference` picture -- a baseline or a
+  design export, at any size -- brought to the same points, with up to 8 `mask`s left out: a perceptual difference
+  (ΔE over `tolerance`, default 6) against `threshold_pct` (default 0.01) answers pass or fail, the share that differs,
+  and boxes in points around what differs. A picture of the reference, the screen and a heat map side by side is kept
+  with the report in the recording folder's `compare` folder. `save_baseline: true` records the reference instead.
+- `sim-mirror compare REFERENCE IMAGE` compares two picture files with no daemon or device, for CI: it exits 0 on a
+  pass, 1 on a difference and 2 when it could not compare, with `--mask`, `--scale`, `--tolerance`, `--threshold`,
+  `--diff` and `--json`.
+- `sim_mirror.api.compare_images` compares two encoded pictures for a host and answers the report and the evidence.
+
 ## [3.13.1] - 2026-12-05
 
 ### Fixed

@@ -27,6 +27,8 @@ host token for its namespaces, answering `AgentAccess` for its agents and raisin
 `DaemonUnavailable`.
 
 `analyse_motion` reads a run of pictures a host took itself as `sim_motion` reads its own: the same report and checks.
+`compare_images` compares two pictures as `sim_compare` compares the screen with a reference: the same report, and the
+side-by-side picture of where they differ.
 """
 
 from __future__ import annotations
@@ -40,6 +42,7 @@ from sim_mirror.host_copy import HostCopy
 from sim_mirror.hosting import AgentAccess, DaemonHost, DaemonRefused
 from sim_mirror.mcp.launcher import DaemonUnavailable
 from sim_mirror.mcp.relay import relay_command
+from sim_mirror.perception.compare import compare_images
 from sim_mirror.perception.motion.whole import analyse_motion
 from sim_mirror.scope import InvalidScope, Scope
 from sim_mirror.seams import (
@@ -99,6 +102,7 @@ __all__ = [
     "UsageProbe",
     "analyse_motion",
     "claims_dir",
+    "compare_images",
     "create_agent_router",
     "create_http_router",
     "create_settings_router",

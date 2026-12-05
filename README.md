@@ -159,6 +159,12 @@ with what moved: hitches, jumps, when it settled, and how named regions moved --
 moves as one with the list" or "the bar stays still through the bounce" passed or failed, and a contact sheet. An
 agent verifies motion and scrolling without a person watching a recording. See [Motion checks](docs/motion-checks.md).
 
+**Visual checks.** `sim_matrix` plays the same steps and takes a picture in every combination of orientation, text
+size, appearance, contrast and reduce motion -- on several devices if asked -- puts every setting back, and answers per
+cell with a contact sheet. `sim_compare` compares the screen with a saved baseline or a design export and answers pass
+or fail with boxes around what differs; `sim-mirror compare` does the same to two files in CI. See
+[Visual checks](docs/visual-checks.md).
+
 **Connectors.** SimMirror's own native helper gives full control with nothing to install; idb_companion still can,
 and the simctl connector mirrors the screen view-only when neither is there, and says why. `auto` uses the fastest that
 works and falls back when one fails. More connectors plug in through an entry point. See

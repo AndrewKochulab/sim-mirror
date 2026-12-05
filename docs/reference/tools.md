@@ -13,6 +13,8 @@ An MCP client lists these through `sim-mirror mcp`, or through a host applicatio
 | [`sim_app`](#sim_app) | always | `app_launch` |
 | [`sim_record`](#sim_record) | always | `record` |
 | [`sim_motion`](#sim_motion) | always | `screenshot` |
+| [`sim_matrix`](#sim_matrix) | always | `screenshot` |
+| [`sim_compare`](#sim_compare) | always | nothing |
 | [`sim_build_run`](#sim_build_run) | with build tools | `app_install`, `app_launch`, `lifecycle` |
 | [`sim_test`](#sim_test) | with build tools | `app_install`, `app_launch`, `lifecycle` |
 
@@ -163,6 +165,56 @@ Offered always. Needs a connector that can do `screenshot`.
 | `confirm` | boolean | this call's steps may touch what observe mode keeps agents off (agent.observe) | no |
 | `allow_stale` | boolean | touch refs as your last snapshot has them, without reading the screen again | no |
 | `steal` | boolean | take the device over from another agent that has driven it in the last 2 minutes; only when the person asked for it | no |
+| `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |
+
+## `sim_matrix`
+
+Sweep a screen across the settings that change how it is drawn: the same steps (as sim_act takes them) and a picture in every combination -- a cell -- of orientation, text_size, appearance, contrast and reduce_motion values you list, optionally on several devices (UDIDs from sim_device list that no other agent uses). In each cell the settings are made, relaunch (a bundle id) starts the app fresh, the steps play, the wait is waited (default {"settle_ms": 500}), the screen is read and a picture taken, of region if given. Answers per cell: steps ok or failed, the snapshot digest, the saved picture's path, and how much of the picture differs from the base cell's (cell 1 unless base says; another shape is not compared). At most 32 cells and max_s seconds (default 300); a cell not started in time is skipped. Every setting is put back as the device had it, however the sweep ends; a setting the device refuses (a simulator's reduce_motion) ends it. A contact sheet of every cell and the report are kept in the recording folder's matrix folder; return_image shows the sheet.
+
+Offered always. Needs a connector that can do `screenshot`.
+
+| Argument | Type | Allowed | Required |
+|---|---|---|---|
+| `orientation` | array of string | 1 to 4 items | no |
+| `text_size` | array of string | 1 to 6 items | no |
+| `appearance` | array of string | 1 to 2 items | no |
+| `contrast` | array of boolean | 1 to 2 items; increased contrast off, on or both: [false, true] | no |
+| `reduce_motion` | array of boolean | 1 to 2 items; a real device's or an Android device's | no |
+| `devices` | array of string | 1 to 4 items; run every combination on each of these devices, by UDID; default your own | no |
+| `steps` | array of object | 1 to 20 items; steps to play in every cell, as sim_act takes them, after the settings are made | no |
+| `relaunch` | string | the bundle id of an app to start fresh in every cell | no |
+| `wait` | object | a wait as sim_act takes it, in every cell before the picture | no |
+| `region` | string or object | the part of the screen to take: a ref, {"view": ref} or {x, y, w, h} | no |
+| `width` | integer | 160 to 1200; each picture's width in pixels (default 300) | no |
+| `base` | integer | 1 to 32; the cell every other cell's picture is compared with (default 1) | no |
+| `max_s` | integer | 30 to 600; the longest the sweep runs, in seconds (default 300) | no |
+| `label` | string | joined into the evidence folder's name, as letters, digits and dashes | no |
+| `return_image` | boolean | also show the contact sheet | no |
+| `confirm` | boolean | this call's steps may touch what observe mode keeps agents off (agent.observe) | no |
+| `allow_stale` | boolean | touch refs as your last snapshot has them, without reading the screen again | no |
+| `steal` | boolean | take the device over from another agent that has driven it in the last 2 minutes; only when the person asked for it | no |
+| `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |
+
+## `sim_compare`
+
+Compare the screen -- or a region of it, or a saved image -- with a reference picture: a baseline you saved, or a design exported as a PNG or a JPEG. Both are brought to the points the compared picture shows, masks leave parts out (a clock, a caret: refs or {x, y, w, h}), and a pixel differs where the colour difference (ΔE) is over tolerance (default 6). Answers pass or fail -- the share of pixels that differ against threshold_pct (default 0.01) -- the largest difference, and boxes in points around each area that differs; a reference of another shape fails, not compared. A failed comparison is an error. A picture of the reference, the screen and a heat map of the differences, side by side, is kept in the recording folder's compare folder; return_image shows it. save_baseline: true saves the screen (or region) as the reference instead -- refused when one is there, unless overwrite: true. Files are read and saved only where sim_screenshot may save.
+
+Offered always. Needs a connector that can do nothing.
+
+| Argument | Type | Allowed | Required |
+|---|---|---|---|
+| `reference` | string | the picture to compare with: a .png or .jpg path in your folder, another checkout of its repository, or the recording folder (.png when it has no ending) | yes |
+| `save_baseline` | boolean | save the screen as the reference, not compare | no |
+| `overwrite` | boolean | with save_baseline: replace a reference already there | no |
+| `image` | string | compare this saved picture rather than the screen | no |
+| `scale` | number | 0.25 to 4.0; a saved image's pixels per point, for its masks and boxes (default 1) | no |
+| `region` | string or object | compare only this part of the screen, as sim_screenshot takes it | no |
+| `mask` | array of any | 0 to 8 items; parts left out, in the screen's points: refs, {"view": ref} or {x, y, w, h} | no |
+| `tolerance` | number | 0.5 to 100.0; the colour difference (ΔE76) above which a pixel differs (default 6) | no |
+| `threshold_pct` | number | 0.0 to 100.0; the share of pixels, in percent, that may differ and still pass (default 0.01) | no |
+| `width` | integer | 160 to 1200; the screenshot's width in pixels before it is brought to points (default 800) | no |
+| `label` | string | joined into the evidence's file names, as letters, digits and dashes | no |
+| `return_image` | boolean | also show the side-by-side picture | no |
 | `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |
 
 ## `sim_build_run`
