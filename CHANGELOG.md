@@ -6,6 +6,8 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+## [3.14.0] - 2026-12-05
+
 ### Added
 
 - `sim_device state` says how the device was left: how the app lies, appearance, text size, contrast, reduce motion,
