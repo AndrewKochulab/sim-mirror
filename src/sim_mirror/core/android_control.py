@@ -37,7 +37,9 @@ from pathlib import Path
 from typing import Any
 
 from sim_mirror.build.stamp import DIRTY_KEY, SHA_KEY, Stamp, apk_stamp
+from sim_mirror.connectors.android import gfxinfo
 from sim_mirror.core.control import TEXT_SIZES, DisplayState, InstalledApp
+from sim_mirror.perception.motion.timings import FrameTimings
 from sim_mirror.platform.adb import Adb, AdbDropped, AdbError
 from sim_mirror.platform.emulator import EmulatorConsole, port_of
 from sim_mirror.platform.identifiers import EMULATOR_PREFIX
@@ -249,6 +251,20 @@ class AndroidControl:
         running = await self._pid(udid, bundle_id) is not None
         await self._run(udid, ["am", "force-stop", bundle_id])
         return running
+
+    # -- frames --------------------------------------------------------------------------------------------------------
+
+    async def foreground_app(self, udid: str) -> str | None:
+        """The package of the app in front, or None when Android names none."""
+        return gfxinfo.foreground(await self._run(udid, ["dumpsys", "activity", "activities"]))
+
+    async def reset_frame_stats(self, udid: str, package: str) -> None:
+        """Clear the app's frame statistics, so the next read counts only what is drawn from now."""
+        await self._run(udid, gfxinfo.reset_command(package))
+
+    async def frame_stats(self, udid: str, package: str) -> FrameTimings:
+        """The app's frame statistics since they were last cleared (`connectors.android.gfxinfo`)."""
+        return gfxinfo.parse(await self._run(udid, gfxinfo.framestats_command(package)), package)
 
     async def openurl(self, udid: str, url: str) -> None:
         said = await self._run(udid, ["am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", url])

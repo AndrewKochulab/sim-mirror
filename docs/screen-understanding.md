@@ -408,9 +408,46 @@ For what text cannot tell: colour, layout, an image, an animation.
   with `frames` the files are numbered: `login-1.jpg`, `login-2.jpg`. The answer names each file, its bytes and its
   size in pixels.
 - `return_image: false` -- with `save_to`, send no image back, only where it was saved.
+- `press` -- a ref or a point to hold a finger on while the picture is taken, `hold_ms` (default 300) long: the
+  control's pressed state, cut to `region` when one is given. See [Pressed states](#pressed-states). It touches the
+  device, so it is held like `sim_act` (`confirm`, `steal`).
 
 When the device's screen is not live -- a real device's cable picture is down or macOS has not allowed the Camera, a
 simulator shown by simctl's screenshots -- the answer ends with a `note:` saying why.
+
+## Pressed states
+
+A button's pressed tint, a cell's highlight, a card that sinks under a finger: each lasts only while the finger is
+down, so a tap's screenshot never sees it. A `press` step that holds a target does:
+
+```json
+{"steps": [{"press": "e4", "hold_ms": 400, "capture": true}]}
+```
+
+The finger goes down on the target, stays `hold_ms` (0 to 5000, default 300), the picture is taken while it is still
+down, and it comes up. `capture` is `true` for one picture, or `{"frames": 3, "interval_ms": 100, "width": 400}` for
+up to 6 pictures through the hold (`interval_ms` 50 to 2000, `width` 160 to 1200). The answer says when each picture
+was taken after the finger went down, and how much changed from a picture taken just before, over the element and over
+the whole screen:
+
+```
+ok press e4 "Press me" (201,199) held 400ms and captured +827ms; pressed picture at +403ms after the finger went down, 94.7% of the element changed from rest (3.8% of the screen)
+```
+
+then each pressed picture, and a PNG of the element at rest beside it pressed. `sim_act`'s structured answer lists
+each under `pressed`: `step`, `target`, `hold_ms`, `pictures`, `at_ms`, `element_changed_pct` and
+`screen_changed_pct`. A target that is a ref compares its own bounds; a point, a 60-point square around it. A press
+with `hold_ms` alone holds without a picture: a long press that says how long. It works in `sim_motion`'s steps too,
+and `sim_screenshot`'s `press` is the same hold with its pictures cut to `region`.
+
+| Device | How the finger is held |
+|---|---|
+| iOS simulator (native helper, idb) | a touch down, the hold, the pictures, a touch up, streamed to the device |
+| Android | `input motionevent DOWN` and `UP` through adb (Android 11 and later), or scrcpy's touches; a picture takes about 0.2 s through adb, so it may come later than `hold_ms` -- the answer says when |
+| A real iPhone or iPad | refused: WebDriverAgent plays a whole gesture at once and cannot hold a finger down while SimMirror takes a picture |
+| A macOS app | refused: a click has no pressed picture to take between down and up |
+
+A `press` step with `hold_ms` or `capture` takes a target and no `modifiers`; one without them is a key, as before.
 
 ## What it costs
 

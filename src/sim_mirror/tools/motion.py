@@ -8,6 +8,11 @@ out (``ignore``) are named the way `sim_screenshot` names a region. Checks (``ex
 plays when they are malformed, so a typo never costs a gesture. A step that fails, a check that fails, or one the run
 cannot judge makes the answer an error; the report is in it all the same.
 
+A region tracked as ``{"ref": "e4"}`` is the element itself: its bounds are read from the screen's element tree over
+and over while the pictures are taken (`core.motion`), rather than its pixels followed. The app's own frame timings
+-- an Android app's statistics, a host's `seams.FrameTimingSource` -- are measured around the capture
+(`core.frame_timings`) and reported beside what the pictures show, for the checks that read them.
+
 The evidence -- a contact sheet of the pictures that matter, with each tracked region outlined, and the report as JSON
 -- is kept in a ``motion`` folder in the recording folder, for its owner alone; the newest ``recording.keep`` captures
 are kept there.
@@ -25,7 +30,8 @@ from pathlib import Path
 from typing import Any
 
 from sim_mirror.connectors.base import Capability, Crop
-from sim_mirror.core.actions import Acted
+from sim_mirror.core.actions import Acted, ActionError
+from sim_mirror.core.frame_timings import Timing
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.motion import MotionCapture
 from sim_mirror.core.recordings import RecordingRefused, default_folder, label_slug, recording_stem
@@ -35,6 +41,7 @@ from sim_mirror.perception.motion.checks import CheckRefused, Verdict, judge, pa
 from sim_mirror.perception.motion.frames import PictureUnreadable, Rect
 from sim_mirror.perception.motion.sheet import contact_sheet, pick
 from sim_mirror.storage.private import ensure_private_dir, write_atomic
+from sim_mirror.tools.act import pressed_blocks
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require, whole_arg
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
 from sim_mirror.tools.schemas import (
@@ -49,6 +56,8 @@ from sim_mirror.tools.schemas import (
 
 DEFAULTS = {"fps": 60, "width": 240, "before_ms": 200, "settle_ms": 500, "max_ms": 5000}
 NAME = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
+#: An app's identifier, as `app` names one: a bundle id or an Android package.
+APP = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}$")
 #: Where a capture's evidence is kept, inside the recording folder.
 EVIDENCE = "motion"
 
@@ -64,6 +73,19 @@ def _regions_arg(args: Mapping[str, Any]) -> tuple[dict[str, Any], list[Any]]:
     if not isinstance(ignore, list) or len(ignore) > MOTION_IGNORE_MAX:
         raise ToolRefused(f"ignore lists at most {MOTION_IGNORE_MAX} regions")
     return track, ignore
+
+
+def _is_ref(where: object) -> bool:
+    return isinstance(where, dict) and set(where) == {"ref"} and isinstance(where["ref"], str)
+
+
+def _reads_of(reads: Sequence[tuple[float, Mapping[str, Crop | None]]], ref: str) -> list[tuple[float, Rect | None]]:
+    """One element's place in each read of the bounds, in points."""
+    placed: list[tuple[float, Rect | None]] = []
+    for at, found in reads:
+        crop = found.get(ref)
+        placed.append((at, None if crop is None else _rect(crop)))
+    return placed
 
 
 def _rect(crop: Crop) -> Rect:
@@ -101,12 +123,26 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         languages=ctx.config.agent_observe_languages,
     )
     allow_stale = flag_arg(args.get("allow_stale"), "allow_stale")
+    app = args.get("app")
+    if app is not None and (not isinstance(app, str) or not APP.match(app)):
+        raise ToolRefused("app is a bundle id or an Android package, such as com.example.app")
     instance = await ready_device(ctx)
     if steps is not None:
         require(ctx, instance, (Capability.INPUT_TOUCH,), "sim_motion's steps")
     limit = ctx.config.snapshot_max_elements
+    refs = {name: where["ref"] for name, where in track_args.items() if _is_ref(where)}
+    bounds = None
+    if refs:
+        require(ctx, instance, (Capability.ELEMENT_TREE,), "a region tracked by its ref")
+        try:
+            bounds = await ctx.actions.bounds(instance, ctx.caller, sorted(set(refs.values())), limit)
+        except ActionError as exc:
+            raise ToolRefused(f"nothing was played: {exc}") from None
     track = {
-        name: _rect(await ctx.actions.area(instance, ctx.caller, where, limit)) for name, where in track_args.items()
+        name: _rect(
+            await ctx.actions.area(instance, ctx.caller, {"view": refs[name]} if name in refs else where, limit)
+        )
+        for name, where in track_args.items()
     }
     ignore = [_rect(await ctx.actions.area(instance, ctx.caller, where, limit)) for where in ignore_args]
 
@@ -124,14 +160,24 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         )
 
     capture = MotionCapture(
-        instance, width=numbers["width"], fps=numbers["fps"], ignore=ignore, clock=ctx.clock, sleep=ctx.sleep
+        instance,
+        width=numbers["width"],
+        fps=numbers["fps"],
+        ignore=ignore,
+        clock=ctx.clock,
+        sleep=ctx.sleep,
+        bounds=bounds,
     )
+    timing = Timing(instance, control=ctx.manager.control(instance), host=ctx.frame_timings, app=app, clock=ctx.clock)
+    await timing.begin()
     captured = await capture.run(
         play if steps is not None else None,
         before_s=numbers["before_ms"] / 1000,
         settle_s=numbers["settle_ms"] / 1000,
         max_s=numbers["max_ms"] / 1000,
     )
+    timings = await timing.end(captured.started)
+    views = {name: _reads_of(captured.reads, ref) for name, ref in refs.items()}
     # Every picture kept was decoded once already, as it was taken (`core.motion`).
     motion = await asyncio.to_thread(
         analyse,
@@ -141,6 +187,8 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         ignore=ignore,
         gestures=captured.gestures,
         settled=captured.settled,
+        views=views,
+        timings=timings,
     )
     verdicts = judge(motion, checks)
     said = report(motion)
@@ -167,11 +215,17 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         else:
             said["evidence"] = paths
     acted = captured.acted
-    lines = [*(acted.text.splitlines() if acted is not None else []), *summary(said, captured.trouble)]
+    trouble = captured.trouble
+    if captured.reads_trouble:
+        said["bounds_error"] = captured.reads_trouble
+    lines = [*(acted.text.splitlines() if acted is not None else []), *summary(said, trouble)]
     if acted is not None and acted.failed and await ctx.manager.gone(ctx.scope, ctx.udid):
         lines.append(SHUT_DOWN)
     error = (acted is not None and acted.failed) or said["passed"] is False
+    if acted is not None and acted.pressed:
+        said["pressed"] = [held.to_json() for held in acted.pressed]
     result = text("\n".join(lines), error=error, data=said)
+    result["content"].extend(pressed_blocks(acted.pressed if acted is not None else ()))
     if return_image and sheet is not None:
         result["content"].append(
             {"type": "image", "data": base64.b64encode(sheet).decode("ascii"), "mimeType": "image/png"}
@@ -245,6 +299,10 @@ def summary(said: Mapping[str, Any], trouble: str = "") -> list[str]:
         lines.append(f"settle: last change +{settle['last_change_ms']}ms{tail}")
     for name, region in said["regions"].items():
         lines.append(_region_line(name, region))
+    if said.get("bounds_error"):
+        lines.append(f"note: reading the elements' bounds stopped early: {said['bounds_error']}")
+    for timings in said.get("timings") or []:
+        lines.append("frames: " + _timings_line(timings))
     checks = said.get("checks") or []
     if checks:
         good = sum(1 for check in checks if check["passed"] is True)
@@ -266,12 +324,43 @@ def _region_line(name: str, region: Mapping[str, Any]) -> str:
         return f"{name}: not followed: {region['unfollowed']}"
     final, extent = region["final"], region["extent"]
     lost = f", lost at +{region['lost_at_ms']}ms" if region["lost_at_ms"] is not None else ""
+    followed = ""
+    if region.get("followed") == "bounds":
+        every = region["read_every_ms"]
+        placed = ", placed between reads" if region["interpolated"] else ""
+        followed = (
+            f" (by its bounds: {region['reads']} reads{f' every {every}ms' if every is not None else ''}{placed}; "
+            f"resized {region['resized_pt']:g}pt)"
+        )
     return (
-        f"{name}: out to {extent[0]:g},{extent[1]:g}pt, ended at {final[0]:+g},{final[1]:+g}pt, peak "
+        f"{name}{followed}: out to {extent[0]:g},{extent[1]:g}pt, ended at {final[0]:+g},{final[1]:+g}pt, peak "
         f"{region['peak_speed_pt_s']}pt/s, overshoot {region['overshoot_pt']:g}pt, "
         f"{'one direction' if region['monotonic'] else 'turned back'}, {region['changed_pct_max']:g}% of its pixels "
         f"changed at most{lost}"
     )
+
+
+def _timings_line(said: Mapping[str, Any]) -> str:
+    """A source's frame timings, as the report has them, in a line."""
+    app = said.get("app")
+    head = f"{said['source']}{f' ({app})' if app else ''}:"
+    parts: list[str] = []
+    if said.get("frames") is not None:
+        jank = said.get("jank_pct")
+        parts.append(f"{said['frames']} frames" + (f", {jank:g}% janky" if jank is not None else ""))
+    times = said.get("frame_ms") or {}
+    named = [f"{name} {times[name]:g}ms" for name in ("p50", "p90", "p99", "max") if times.get(name) is not None]
+    if named:
+        parts.append("frame time " + ", ".join(named))
+    if said.get("missed_vsync") is not None:
+        parts.append(f"{said['missed_vsync']} missed vsync")
+    if said.get("long_tasks"):
+        parts.append(f"{len(said['long_tasks'])} long tasks, longest {max(t['ms'] for t in said['long_tasks']):g}ms")
+    if said.get("layout_shifts"):
+        parts.append(f"{len(said['layout_shifts'])} layout shifts")
+    if said.get("note"):
+        parts.append(f"note: {said['note']}")
+    return f"{head} {', '.join(parts)}" if parts else f"{head} nothing measured"
 
 
 TOOL = make_tool("sim_motion", (Capability.SCREENSHOT,), run)

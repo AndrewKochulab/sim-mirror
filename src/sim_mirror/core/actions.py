@@ -73,9 +73,10 @@ from sim_mirror.connectors.base import (
     button_refusal,
     one_finger_only,
 )
-from sim_mirror.core import activity, gestures
+from sim_mirror.core import activity, gestures, pressed
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.manager import DeviceManager
+from sim_mirror.core.pressed import Held, Pressed
 from sim_mirror.core.refusals import ObserveGuard, touch_refusal
 from sim_mirror.core.text_entry import paste_refused, text_entry
 from sim_mirror.core.text_overlay import STILL
@@ -140,7 +141,7 @@ STEP_OPTIONS: dict[str, tuple[str, ...]] = {
     "drag": ("modifiers",),
     "pinch": ("scale", "ms"),
     "type": ("into", "clear", "submit"),
-    "press": ("modifiers",),
+    "press": ("modifiers", "hold_ms", "capture"),
     "pause": (),
 }
 #: The buttons a tap may click with, by every name a step may give them.
@@ -281,6 +282,8 @@ class Gesture:
     command: dict[str, Any] | None = None
     #: What a person watching is told the agent is doing, when the gesture's kind, label and caption do not say it.
     activity: str = ""
+    #: A finger held while pictures are taken (`core.pressed`), played instead of `events`.
+    held: Held | None = None
 
 
 @dataclass(frozen=True)
@@ -321,6 +324,8 @@ class Acted:
     unmet: bool = False
     completed_steps: int = 0
     failed_step: int | None = None
+    #: What each pressed-state step's held finger showed, in the order played.
+    pressed: tuple[Pressed, ...] = ()
 
 
 def _whole(value: Any, default: int, bounds: tuple[int, int], name: str, unit: str = "milliseconds") -> int:
@@ -453,6 +458,15 @@ def _check_values(kind: str, what: Any, step: dict[str, Any]) -> None:
             raise ActionError(f"type takes text of 1 to {TYPE_MAX} characters")
         if step.get("into") is not None:
             _check_target(step["into"])
+    elif kind == "press" and ("hold_ms" in step or "capture" in step):
+        # A finger held on a ref or a point, its pressed state captured (`core.pressed`): never a key.
+        _check_target(what)
+        if "modifiers" in step:
+            raise ActionError("a held press is a finger on the screen, and holds no modifier keys")
+        try:
+            pressed.parse(step)
+        except ValueError as exc:
+            raise ActionError(str(exc)) from None
     elif kind == "press":
         key = isinstance(what, str) and gestures.key_code(what) is not None
         if what not in PRESSABLE and not key:
@@ -974,6 +988,48 @@ class AgentActions:
         screen = interface.screen
         return shots, region_crop or Crop(0.0, 0.0, float(screen.width_pt), float(screen.height_pt))
 
+    async def bounds(
+        self, instance: DeviceInstance, caller: Caller, refs: Collection[str], max_elements: int
+    ) -> Callable[[], Awaitable[dict[str, Crop | None]]]:
+        """A reader of where each of `refs` is now, in the interface's points -- None for one no longer on screen --
+        each call reading the screen again: for `sim_motion` to follow an element while it moves. The refs are this
+        agent's, from its last snapshot (read now when it has none, or one lacks a ref); the reads never replace that
+        snapshot, so the refs its steps name stay what they were."""
+        self._ready(instance)
+        memory = self._remembered(instance, caller)
+        base = memory.snapshot
+        if base is None or any(base.element(ref) is None for ref in refs):
+            base = await self._read(instance, caller, max_elements)
+        missing = [ref for ref in refs if base.element(ref) is None]
+        if missing:
+            raise ActionError(f"{', '.join(missing)} not on screen now; call sim_snapshot to see what is")
+        config = self._config.get(instance.owner)
+
+        async def read() -> dict[str, Crop | None]:
+            assert instance.screen is not None
+            try:
+                tree = await self._screen_reader(instance, config).read()
+            except ConnectorError as exc:
+                raise ActionError(str(exc)) from exc
+            now = build(tree, device=instance.runtime, screen=instance.screen, max_elements=max_elements, previous=base)
+            found: dict[str, Crop | None] = {}
+            for ref in refs:
+                element = now.element(ref)
+                frame = element.frame if element is not None else None
+                found[ref] = None if frame is None else Crop(frame.x, frame.y, frame.width, frame.height)
+            return found
+
+        return read
+
+    async def _upright(self, instance: DeviceInstance, width: int) -> Shot:
+        """One picture of the whole interface, upright, `width` pixels across."""
+        assert instance.session is not None and instance.interface is not None
+        interface = instance.interface
+        shot = await instance.session.screen.screenshot(
+            max_width=interface.device_width(width, None), quality=pressed.QUALITY
+        )
+        return await interface.upright(shot)
+
     async def _crop(self, instance: DeviceInstance, caller: Caller, region: Any, max_elements: int) -> Crop | None:
         if region is None:
             return None
@@ -1347,6 +1403,8 @@ class AgentActions:
             return await self._pinch(instance, caller, what, step, max_elements)
         if kind == "type":
             return await self._typing(instance, caller, what, step, max_elements, guard)
+        if kind == "press" and ("hold_ms" in step or "capture" in step):
+            return await self._held(instance, caller, what, step, max_elements, guard)
         if kind == "press":
             if what not in PANEL_BUTTONS and (held or what not in gestures.KEYS):
                 # A key held with modifiers, or one that is a character: struck as a chord.
@@ -1361,6 +1419,32 @@ class AgentActions:
             return Gesture("press", f"press {what}{kept}", tuple(timed), caption=what)
         pause = _whole(what, 0, PAUSE_MS, "pause")
         return Gesture("pause", f"pause {pause}ms", pause_s=pause / 1000)
+
+    async def _held(
+        self,
+        instance: DeviceInstance,
+        caller: Caller,
+        what: Any,
+        step: dict[str, Any],
+        max_elements: int,
+        guard: ObserveGuard | None,
+    ) -> Gesture:
+        """A finger held on a ref or a point while its pressed state is captured (`core.pressed`); refused before
+        anything plays where the device's input cannot hold a finger across a screenshot."""
+        refused = pressed.refusal(self._sink(instance), instance.kind)
+        if refused is not None:
+            raise ActionError(refused)
+        hold_ms, capture = pressed.parse(step)
+        x, y, label, named = await self._target(instance, caller, what, max_elements, guard=guard)
+        area = Crop(max(0.0, x - REGION_HALF / 2), max(0.0, y - REGION_HALF / 2), REGION_HALF, REGION_HALF)
+        if isinstance(what, str):
+            with contextlib.suppress(ActionError):
+                area = await self.area(instance, caller, {"view": what}, max_elements)
+        held = Held(x, y, hold_ms, capture, area, named)
+        said = f"press {named} held {hold_ms}ms" + (" and captured" if capture is not None else "")
+        return Gesture(
+            "long_press", said, tuple(gestures.long_press(x, y, max(hold_ms, 1) / 1000)), ((x, y),), label, held=held
+        )
 
     async def _pinch(
         self, instance: DeviceInstance, caller: Caller, what: Any, step: dict[str, Any], max_elements: int
@@ -1485,8 +1569,16 @@ class AgentActions:
                 raise ActionError(PERSON_USING if touched else PAUSED)
             await self._sleep(PERSON_POLL_S)
 
-    async def _play(self, instance: DeviceInstance, caller: Caller, gesture: Gesture, lead_ms: int) -> str:
-        """Play one gesture; what the app answered about it, when it said anything worth repeating."""
+    async def _play(
+        self,
+        instance: DeviceInstance,
+        caller: Caller,
+        gesture: Gesture,
+        lead_ms: int,
+        shown: list[Pressed] | None = None,
+    ) -> str:
+        """Play one gesture; what the app answered about it, when it said anything worth repeating. A held finger's
+        pictures are added to `shown`."""
         if gesture.kind == "pause":
             await self._sleep(gesture.pause_s)
             return ""
@@ -1511,6 +1603,15 @@ class AgentActions:
                 await self._manager.control(instance).pbcopy(instance.udid, gesture.text)
             interface = instance.interface
             assert interface is not None
+            if gesture.held is not None:
+                found = await pressed.hold(
+                    sink, interface, gesture.held,
+                    screenshot=lambda width: self._upright(instance, width), sleep=self._sleep, clock=self._clock,
+                )  # fmt: skip
+                if shown is not None:
+                    shown.append(found)
+                ok = True
+                return found.line()
             await sink.hid(interface.events(gestures.play(gesture.events, sleep=self._sleep, clock=self._clock)))
             if gesture.typed and instance.session is not None and instance.session.text is not None:
                 if gesture.events:
@@ -1586,6 +1687,7 @@ class AgentActions:
         failed = False
         completed_steps = 0
         failed_step = None
+        shown: list[Pressed] = []
         async with instance.input_lock:
             await self._wait_for_person(instance)
             memory.began, memory.allow_stale = began, allow_stale
@@ -1598,7 +1700,7 @@ class AgentActions:
                                 f"the call has run {CALL_S:g}s, as long as one may; call again for the rest"
                             )
                         gesture = await self._gesture(instance, caller, kind, what, step, max_elements, guard)
-                        said = await self._play(instance, caller, gesture, lead_ms if cursor else 0)
+                        said = await self._play(instance, caller, gesture, lead_ms if cursor else 0, shown)
                     except ActionError as exc:
                         lines.append(f"error step {number}: {exc}")
                         failed = True
@@ -1613,6 +1715,8 @@ class AgentActions:
                         memory.stale = True
                     lines.append(f"ok {gesture.summary} +{round((self._clock() - began) * 1000)}ms{said}")
                     completed_steps += 1
+                    if gesture.held is not None and shown:
+                        shown[-1].step = number
                     read_next = number < len(checked) or (wait is None and snapshot != "none")
                     if gesture.kind in MOVING and read_next:
                         await self._wait(instance, caller, MOVED_SETTLE, max_elements, until=deadline)
@@ -1635,7 +1739,12 @@ class AgentActions:
             else:
                 lines.append(diff(before, after) if snapshot == "diff" else after.text())
         return Acted(
-            "\n".join(lines), failed=failed, unmet=unmet, completed_steps=completed_steps, failed_step=failed_step
+            "\n".join(lines),
+            failed=failed,
+            unmet=unmet,
+            completed_steps=completed_steps,
+            failed_step=failed_step,
+            pressed=tuple(shown),
         )
 
     async def rotate(

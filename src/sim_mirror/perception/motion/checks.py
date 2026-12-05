@@ -6,6 +6,10 @@ Each expectation is an object naming one check, with its options beside it: ``{"
 picture and time where it first failed -- or **not judged**, when the run cannot say: nothing moved, a region was lost,
 or the pictures came too far apart to see what the check asks about. A check not judged is never taken for a pass.
 
+Four read what the app itself said of its frames (`timings`) rather than the pictures: ``jank_pct``, ``max_frame_ms``,
+``max_long_task_ms`` and ``{"no_layout_shift": true}``. With no source that measured it -- an iOS simulator without a
+host's timings, say -- such a check is not judged.
+
 `CHECKS` lists them with what each needs; `parse` refuses a malformed list before anything is captured.
 """
 
@@ -26,6 +30,7 @@ from sim_mirror.perception.motion.analysis import (
     overshoot,
     region_jumps,
 )
+from sim_mirror.perception.motion.timings import FrameTimings
 
 #: The most checks one capture may carry.
 CHECKS_MAX = 12
@@ -35,6 +40,14 @@ JUMP_FPS = 20.0
 TOLERANCE_PT = 2.0
 #: The most milliseconds a timed check may ask about.
 MS_MAX = 60_000
+#: How long after a gesture ends a region may still move without it being a layout shift: the window the web's own
+#: layout-shift score leaves after input.
+GRACE_MS = 500
+#: Where the app's own frames are measured, said when no source did.
+NO_TIMINGS = (
+    "no frame timings were measured: they are read from an Android app's own statistics, or given by a host "
+    "(sim_mirror.api); an iOS simulator has none of its own"
+)
 
 
 class CheckRefused(ValueError):
@@ -120,6 +133,18 @@ def _percent(value: object) -> float:
     return float(value)
 
 
+def _jank(value: object, names: frozenset[str]) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 100:
+        raise CheckRefused("a percentage of janky frames from 0 to 100")
+    return float(value)
+
+
+def _frame_ms(value: object, names: frozenset[str]) -> float:
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 1 <= value <= MS_MAX:
+        raise CheckRefused(f"a number of milliseconds from 1 to {MS_MAX}")
+    return float(value)
+
+
 #: Each check: what its value is, and the options it takes besides.
 CHECKS: dict[str, tuple[_Value, frozenset[str]]] = {
     "max_hitch_ms": (_millis, frozenset()),
@@ -132,6 +157,10 @@ CHECKS: dict[str, tuple[_Value, frozenset[str]]] = {
     "returns": (_region, frozenset({"tolerance_pt"})),
     "stays": (_region, frozenset({"tolerance_pt"})),
     "still": (_region, frozenset({"max_changed_pct"})),
+    "jank_pct": (_jank, frozenset()),
+    "max_frame_ms": (_frame_ms, frozenset()),
+    "max_long_task_ms": (_millis, frozenset()),
+    "no_layout_shift": (_screen_or_region, frozenset({"tolerance_pt", "grace_ms", "max_score"})),
 }
 
 
@@ -144,6 +173,14 @@ def _option(name: str, value: object, names: frozenset[str]) -> Any:
         if value not in ("x", "y"):
             raise CheckRefused('axis is "x" or "y"')
         return value
+    if name == "grace_ms":
+        if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value <= MS_MAX:
+            raise CheckRefused(f"grace_ms is a number of milliseconds from 0 to {MS_MAX}")
+        return value
+    if name == "max_score":
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 10:
+            raise CheckRefused("max_score is a layout-shift score from 0 to 10")
+        return float(value)
     return _region(value, names)
 
 
@@ -361,6 +398,96 @@ def _still(motion: Motion, check: Check) -> Verdict:
     return _at(motion, check, False, f"{share * 100:.1f}% of {region.name} changed in one picture", first)
 
 
+def _nearest(motion: Motion, seconds: float) -> int:
+    """The picture taken nearest to `seconds` from the first."""
+    at = motion.times[0] + seconds
+    return min(range(motion.frames), key=lambda index: abs(motion.times[index] - at))
+
+
+def _measured(motion: Motion, has: Callable[[FrameTimings], bool]) -> list[FrameTimings]:
+    return [timings for timings in motion.timings if has(timings)]
+
+
+def _jank_pct(motion: Motion, check: Check) -> Verdict:
+    sources = _measured(motion, lambda timings: timings.jank_pct is not None and bool(timings.frames))
+    if not sources:
+        drew = _measured(motion, lambda timings: timings.frames == 0)
+        return _unjudged(check, "the app drew no frames while measured" if drew else NO_TIMINGS)
+    worst = max(sources, key=lambda timings: timings.jank_pct or 0.0)
+    jank = worst.jank_pct or 0.0
+    said = f"{worst.source}: {worst.janky} of {worst.frames} frames janky ({jank:.1f}%)"
+    return Verdict(check, jank <= check.value, said)
+
+
+def _max_frame(motion: Motion, check: Check) -> Verdict:
+    sources = _measured(motion, lambda timings: timings.max_frame_ms is not None)
+    if not sources:
+        return _unjudged(check, NO_TIMINGS)
+    worst = max(sources, key=lambda timings: timings.max_frame_ms or 0.0)
+    longest = worst.max_frame_ms or 0.0
+    p90 = worst.percentile("p90")
+    said = f"{worst.source}: longest frame {longest:.1f}ms" + (f" (90th percentile {p90:.1f}ms)" if p90 else "")
+    return Verdict(check, longest <= check.value, said)
+
+
+def _hosted(motion: Motion) -> list[FrameTimings]:
+    """The sources that measure inside the app -- a host's -- and so would have seen long tasks and layout shifts."""
+    return [timings for timings in motion.timings if timings.source != "android-gfxinfo" and timings.measured]
+
+
+def _max_long_task(motion: Motion, check: Check) -> Verdict:
+    sources = _hosted(motion)
+    if not sources:
+        return _unjudged(check, NO_TIMINGS.replace("frame timings", "long tasks"))
+    tasks = sorted(((at, task, timings.source) for timings in sources for at, task in timings.long_tasks))
+    over = next((entry for entry in tasks if entry[1] > check.value), None)
+    if over is None:
+        longest = max((task for _, task, _ in tasks), default=0.0)
+        return Verdict(check, True, f"longest task {longest:.0f}ms" if tasks else "no long task")
+    at, task, source = over
+    return _at(motion, check, False, f"{source}: a task ran {task:.0f}ms", _nearest(motion, at))
+
+
+def _layout_shift(motion: Motion, check: Check) -> Verdict:
+    if check.value is True:
+        return _scored_shift(motion, check)
+    region = motion.regions[check.value]
+    usable = _usable(motion, check, region)
+    if usable is not None:
+        return usable
+    tolerance = check.options.get("tolerance_pt", 1.0)
+    grace = check.options.get("grace_ms", GRACE_MS) / 1000
+    drift = 0.0
+    first: int | None = None
+    for index in range(1, len(region.path)):
+        t = motion.times[index]
+        if any(gesture.start <= t <= gesture.end + grace for gesture in motion.gestures):
+            continue
+        drift += math.dist(region.path[index - 1], region.path[index])
+        if first is None and drift > tolerance:
+            first = index
+    if first is None:
+        return _at(motion, check, True, f"{region.name} moved only with a gesture (or within {ms(grace)}ms of one)")
+    t = motion.times[first]
+    after = max((gesture.end for gesture in motion.gestures if gesture.end <= t), default=None)
+    why = f", from {ms(t - after)}ms after the last gesture ended" if after is not None else " with no gesture"
+    return _at(motion, check, False, f"{region.name} moved {drift:.1f}pt by itself{why}", first)
+
+
+def _scored_shift(motion: Motion, check: Check) -> Verdict:
+    sources = _hosted(motion)
+    if not sources:
+        return _unjudged(check, NO_TIMINGS.replace("frame timings", "layout shifts"))
+    limit = check.options.get("max_score", 0.0)
+    shifts = sorted((at, score, timings.source) for timings in sources for at, score in timings.layout_shifts)
+    total = 0.0
+    for at, score, source in shifts:
+        total += score
+        if total > limit:
+            return _at(motion, check, False, f"{source}: layout shifts scored {total:.3f}", _nearest(motion, at))
+    return Verdict(check, True, f"layout shifts scored {total:.3f}" if shifts else "no layout shift")
+
+
 _JUDGES: dict[str, Callable[[Motion, Check], Verdict]] = {
     "max_hitch_ms": _max_hitch,
     "min_fps": _min_fps,
@@ -372,6 +499,10 @@ _JUDGES: dict[str, Callable[[Motion, Check], Verdict]] = {
     "returns": _returns,
     "stays": _stays,
     "still": _still,
+    "jank_pct": _jank_pct,
+    "max_frame_ms": _max_frame,
+    "max_long_task_ms": _max_long_task,
+    "no_layout_shift": _layout_shift,
 }
 
 

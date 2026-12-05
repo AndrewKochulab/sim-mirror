@@ -16,6 +16,7 @@ from sim_mirror.build.runner import TEST_ID_MAX, TESTS_MAX
 from sim_mirror.core.actions import MAX_STEPS
 from sim_mirror.core.device_settings import SPEED_BOUNDS, WAYPOINTS_MAX
 from sim_mirror.core.lanes import LANE_MAX, LANE_PATTERN
+from sim_mirror.core.pressed import HOLD_BOUNDS as PRESS_HOLD_MS
 from sim_mirror.core.recordings import FPS as RECORDING_FPS
 from sim_mirror.core.recordings import LABEL_LENGTH as RECORDING_LABEL_LENGTH
 from sim_mirror.core.recordings import MAX_SECONDS as RECORDING_MAX_SECONDS
@@ -216,7 +217,8 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "A JPEG of the screen, or a region ({view: ref} for exact bounds, a ref for context, or {x, y, w, h} in "
         "points). frames > 1 takes that many, "
         "interval_ms apart, to see an animation. Costs far more than sim_snapshot: use it to check how something "
-        "looks. save_to also writes it to a file -- with return_image: false, only the file -- for evidence.",
+        "looks. save_to also writes it to a file -- with return_image: false, only the file -- for evidence. press: T "
+        "takes the pictures while a finger is held on T for hold_ms, to see its pressed state.",
         schema(
             {
                 "width": {"type": "integer", "minimum": 160, "maximum": 1200},
@@ -232,6 +234,22 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     ".png; numbered -1, -2 ... with frames > 1",
                 },
                 "return_image": {"type": "boolean", "description": "false sends no image, only where it was saved"},
+                "press": {
+                    "oneOf": [{"type": "string"}, {"type": "array"}],
+                    "description": "a ref or a point [x, y] to hold a finger on while the pictures are taken: its "
+                    "pressed state; drives the device, as sim_act does",
+                },
+                "hold_ms": {
+                    "type": "integer",
+                    "minimum": PRESS_HOLD_MS[0],
+                    "maximum": PRESS_HOLD_MS[1],
+                    "description": "with press: how long the finger is down before the first picture (default 300)",
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "description": "with press: it may touch what observe mode keeps agents off (agent.observe)",
+                },
+                "steal": _STEAL,
             }
         ),
     ),
@@ -246,6 +264,9 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         'typing adds to what a field already holds, "clear": true replaces it), {"press": "home" | "lock" | "return" '
         '| "back" | "delete" | "w" ...} -- back, app_switch and the volume on Android --, {"keys": "cmd+shift+t '
         'alt+left"} (chords, space-separated), {"pause": ms}. {"tap": T, "count": 2} double-taps or double-clicks. '
+        '{"press": T, "hold_ms": 400, "capture": true} holds a finger on T, takes the pressed picture before lifting '
+        'it, and answers with it, the element at rest beside it pressed, and how much changed ("capture": {"frames": '
+        '3, "interval_ms": 100, "width": 600} for more; a simulator or Android). '
         '"modifiers": ["command", "shift", "option", "control"] (cmd, alt, ctrl too) on press -- {"press": "w", '
         '"modifiers": ["command"]} -- and, on a macOS app, on tap, long_press, drag, right_click, hover and scroll. '
         'A macOS app also takes {"tap": T, "button": "secondary" | "middle"}, {"right_click": T, "item": "Copy"}, '
@@ -280,6 +301,7 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                         [{"type": "Milk", "into": "e7", "clear": True}],
                         [{"tap": "e4", "count": 2}],
                         [{"press": "w", "modifiers": ["command"]}],
+                        [{"press": "e4", "hold_ms": 400, "capture": True}],
                     ],
                 },
                 "wait": {
@@ -406,14 +428,18 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "holds and hitches mid-motion, jumps (a change in one picture with stillness either side), when it settled "
         "-- and each tracked region's path in points: how far, how fast, overshoot, one direction or not. track "
         'names regions to follow ({"header": {"view": "e4"}, "list": {"x": 0, "y": 200, "w": 402, "h": 300}}); '
-        "ignore leaves parts out, such as a clock or a caret. expect lists checks, each passed, failed (with the "
+        '{"ref": "e4"} follows an element by re-reading its bounds as it moves rather than by its pixels. On Android '
+        "the app's own frame statistics are read too (app names it; else the app in front), and a host may give "
+        "its own. ignore leaves parts out, such as a clock or a caret. expect lists checks, each passed, failed (with "
+        "the "
         'picture and time) or not judged: {"max_hitch_ms": 50}, {"min_fps": 50}, {"settles_within_ms": 600}, '
         '{"no_jump": true} or {"no_jump": "header"}, {"responds_within_ms": 100, "region": "button"}, '
         '{"moves_with": ["header", "list"], "tolerance_pt": 2}, {"monotonic": "list", "axis": "y"}, {"returns": '
-        '"header"}, {"stays": "bar"}, {"still": "bar", "max_changed_pct": 1}. A failed step or a check that failed or '
-        "was not judged makes the answer an error. A contact sheet and the report are kept in the recording "
-        "folder's motion folder; return_image shows the sheet. Pictures come as fast as the device's screenshots: "
-        "the answer says how many a second it got.",
+        '"header"}, {"stays": "bar"}, {"still": "bar", "max_changed_pct": 1}, {"no_layout_shift": "label"} (moved '
+        'with no gesture), and from frame timings {"jank_pct": 5}, {"max_frame_ms": 32}, {"max_long_task_ms": 50}. '
+        "A failed step or a check that failed or was not judged makes the answer an error. A contact sheet and the "
+        "report are kept in the recording folder's motion folder; return_image shows the sheet. Pictures come as fast "
+        "as the device's screenshots: the answer says how many a second it got.",
         schema(
             {
                 "steps": {
@@ -429,7 +455,14 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "maxProperties": MOTION_TRACK_MAX,
                     "additionalProperties": {"oneOf": [{"type": "string"}, {"type": "object"}]},
                     "description": 'regions to follow, by a name of your own: {"view": "e4"} for an element\'s '
-                    'bounds, or {"x", "y", "w", "h"} in points',
+                    'bounds then followed by its pixels, {"ref": "e4"} for the element followed by its bounds, read '
+                    'again as it moves, or {"x", "y", "w", "h"} in points',
+                },
+                "app": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "the app whose own frame timings to read (an Android package; default: the one in "
+                    "front)",
                 },
                 "ignore": {
                     "type": "array",

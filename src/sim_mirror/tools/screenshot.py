@@ -2,6 +2,9 @@
 """`sim_screenshot`: a JPEG of the screen or a region of it, or several to see an animation -- shown to the agent,
 saved to a file for evidence, or both.
 
+With ``press`` (a ref or a point), the pictures are taken while a finger is held there for ``hold_ms`` -- a pressed
+state, seen without racing a tap (`core.pressed`); the call then drives the device, as `sim_act` does.
+
 A file is saved only inside a folder the agent may write to: the folder it named for its builds (`build.folders`), the
 folder its client works in (its MCP roots), the scope's own folder, the recording folder (`recording.folder`), or
 another checkout of the repository the scope's folder is in -- its main checkout or a linked worktree, known from git's
@@ -28,10 +31,14 @@ from PIL import Image
 from sim_mirror.build.checkouts import GIT, Checkout, checkout_of, home_checkout
 from sim_mirror.build.provider import kept_folder
 from sim_mirror.connectors.base import Capability, Crop, Shot
+from sim_mirror.core import pressed
+from sim_mirror.core.actions import ActionError
 from sim_mirror.core.instance import DeviceInstance
+from sim_mirror.core.pressed import HOLD_MS, cropped
 from sim_mirror.core.recordings import default_folder
+from sim_mirror.core.refusals import ObserveGuard
 from sim_mirror.storage.private import write_atomic
-from sim_mirror.tools.context import ToolContext, make_tool, ready_device
+from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require
 from sim_mirror.tools.results import Result, ToolRefused, images
 from sim_mirror.tools.schemas import SAVE_TO_MAX
 
@@ -49,16 +56,20 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     if save_to is None and not return_image:
         raise ToolRefused("return_image: false answers only where the picture was saved: give save_to too")
     instance = await ready_device(ctx)
-    shots, shown = await ctx.actions.pictures(
-        instance,
-        ctx.caller,
-        width=args.get("width", ctx.config.screenshot_width),
-        region=args.get("region"),
-        frames=args.get("frames", 1),
-        interval_ms=args.get("interval_ms"),
-        max_elements=ctx.config.snapshot_max_elements,
-    )
-    lines = [f"{len(shots)} frame{'s' if len(shots) != 1 else ''} · {shots[0].width}x{shots[0].height}px"]
+    lines: list[str] = []
+    if args.get("press") is not None:
+        shots, shown, lines = await _held(args, ctx, instance)
+    else:
+        shots, shown = await ctx.actions.pictures(
+            instance,
+            ctx.caller,
+            width=args.get("width", ctx.config.screenshot_width),
+            region=args.get("region"),
+            frames=args.get("frames", 1),
+            interval_ms=args.get("interval_ms"),
+            max_elements=ctx.config.snapshot_max_elements,
+        )
+    lines.insert(0, f"{len(shots)} frame{'s' if len(shots) != 1 else ''} · {shots[0].width}x{shots[0].height}px")
     lines[0] += f" · {scale(shots[0], shown)}"
     if save_to is not None:
         try:
@@ -69,6 +80,46 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     if note:
         lines.append(f"note: {note}")
     return images("\n".join(lines), [shot.jpeg for shot in shots] if return_image else [])
+
+
+async def _held(args: dict[str, Any], ctx: ToolContext, instance: DeviceInstance) -> tuple[list[Shot], Crop, list[str]]:
+    """The pictures taken while a finger is held on ``press`` for ``hold_ms`` (`core.pressed`): a pressed state seen
+    without racing a tap. The region is read before the finger goes down, since a press may move what it names."""
+    require(ctx, instance, (Capability.INPUT_TOUCH,), "sim_screenshot's press")
+    limit = ctx.config.snapshot_max_elements
+    region = args.get("region")
+    area = await ctx.actions.area(instance, ctx.caller, region, limit) if region is not None else None
+    capture = {key: args[key] for key in ("frames", "interval_ms") if args.get(key) is not None}
+    width = args.get("width", ctx.config.screenshot_width)
+    capture["width"] = width
+    if area is not None and isinstance(width, int) and not isinstance(width, bool) and area.width > 0:
+        # The whole screen is pictured, then cut to the region: as wide as makes the region `width` pixels.
+        assert instance.interface is not None
+        across = round(width * instance.interface.screen.width_pt / area.width)
+        capture["width"] = max(width, min(across, pressed.WIDTH_BOUNDS[1], instance.interface.screen.width_px))
+    step = {"press": args["press"], "hold_ms": args.get("hold_ms", HOLD_MS), "capture": capture}
+    guard = ObserveGuard.of(
+        ctx.config.agent_observe,
+        ctx.config.agent_observe_words,
+        confirmed=flag_arg(args.get("confirm"), "confirm"),
+        languages=ctx.config.agent_observe_languages,
+    )
+    try:
+        acted = await ctx.actions.perform(
+            instance, ctx.caller, [step], snapshot="none", cursor=ctx.config.agent_cursor,
+            lead_ms=ctx.config.cursor_lead_ms, max_elements=limit, guard=guard,
+        )  # fmt: skip
+    except ActionError as exc:
+        raise ToolRefused(f"nothing was pressed: {exc}") from None
+    if acted.failed or not acted.pressed or not acted.pressed[0].pictures:
+        raise ToolRefused(acted.text)
+    held = acted.pressed[0]
+    assert instance.interface is not None
+    screen = instance.interface.screen
+    width_pt = float(screen.width_pt)
+    shots = held.pictures if area is None else [cropped(shot, area, width_pt) for shot in held.pictures]
+    shown = area or Crop(0.0, 0.0, width_pt, float(screen.height_pt))
+    return shots, shown, acted.text.splitlines()
 
 
 def scale(shot: Shot, shown: Crop) -> str:

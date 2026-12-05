@@ -13,6 +13,12 @@ The capture runs in three parts. **Before**: pictures for `before_s`, so the rep
 and ended. **Settling**: pictures go on until the screen has held still for `settle_s` since the steps ended and since
 it last changed, or until `max_s` after the capture began, when it is said not to have settled. A part of the screen
 left out of the analysis is left out of settling too, so a blinking caret does not keep a capture going.
+
+**Elements followed by their bounds** (``{"ref": "e4"}`` in `sim_motion`'s ``track``) are read from the screen's
+element tree beside the pictures, over and over for as long as pictures are taken: each read is kept with its time and
+each element's bounds, and the analysis places the element in each picture between the reads either side of it
+(`perception.motion.analysis`). A read takes as long as the connector takes to read the tree -- tens of milliseconds
+through the native helper -- so there are fewer reads than pictures, and the report says how many and how far apart.
 """
 
 from __future__ import annotations
@@ -26,7 +32,7 @@ from typing import Any
 
 from PIL import Image
 
-from sim_mirror.connectors.base import ConnectorError
+from sim_mirror.connectors.base import ConnectorError, Crop
 from sim_mirror.core.actions import Acted, ActionError
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.perception.motion.analysis import NOISE, Frame, Gesture
@@ -38,6 +44,11 @@ QUALITY = 80
 FRAMES_MAX = 2400
 #: The gestures a capture times; a look at the screen is not one.
 UNTIMED = frozenset({"look"})
+#: The most reads of the element tree one capture keeps.
+READS_MAX = 2400
+
+#: Reads where each followed element is, by ref: None for one no longer on screen.
+BoundsReader = Callable[[], Awaitable[dict[str, Crop | None]]]
 
 
 @dataclass
@@ -52,6 +63,12 @@ class Captured:
     scale: float = 1.0
     #: Why taking pictures stopped early, when it did.
     trouble: str = ""
+    #: The first picture's time on the capture's clock, before every time was made relative to it.
+    started: float = 0.0
+    #: Each read of the followed elements' bounds: its time, in seconds from the first picture, and each by ref.
+    reads: list[tuple[float, dict[str, Crop | None]]] = field(default_factory=list)
+    #: Why reading the elements' bounds stopped early, when it did.
+    reads_trouble: str = ""
 
 
 class MotionCapture:
@@ -66,6 +83,7 @@ class MotionCapture:
         ignore: Sequence[Rect] = (),
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
+        bounds: BoundsReader | None = None,
     ) -> None:
         if instance.session is None or instance.interface is None:
             raise ActionError(f"the device is not ready yet (it is {instance.state}); try again in a moment")
@@ -84,6 +102,7 @@ class MotionCapture:
         self._last_change = 0.0
         self._tick = asyncio.Event()
         self._stopped = False
+        self._bounds = bounds
 
     async def run(
         self,
@@ -99,6 +118,7 @@ class MotionCapture:
         listening = asyncio.get_running_loop().create_task(self._listen(events, stamped))
         self._began = self._last_change = self._clock()
         sampling = asyncio.get_running_loop().create_task(self._sample())
+        reading = asyncio.get_running_loop().create_task(self._read_bounds()) if self._bounds is not None else None
         try:
             await self._until(lambda now: now - self._began >= before_s, sampling)
             played = self._clock()
@@ -112,7 +132,7 @@ class MotionCapture:
             self._captured.settled = settled and self._clock() - max(played, self._last_change) >= settle_s
         finally:
             self._stopped = True
-            for task in (sampling, listening):
+            for task in (sampling, listening, *((reading,) if reading is not None else ())):
                 task.cancel()
                 with contextlib.suppress(asyncio.CancelledError):
                     await task
@@ -120,9 +140,32 @@ class MotionCapture:
         if not self._captured.frames:
             raise ActionError(f"no picture of the screen was taken: {self._captured.trouble or 'none came'}")
         t0 = self._captured.frames[0].t
+        self._captured.started = t0
         self._captured.gestures = _timed(stamped, t0)
         self._captured.frames = [Frame(frame.t - t0, frame.data) for frame in self._captured.frames]
+        self._captured.reads = [(at - t0, found) for at, found in self._captured.reads]
         return self._captured
+
+    async def _read_bounds(self) -> None:
+        """Read the followed elements' bounds again and again, each kept with the time it was read -- half way between
+        asking and having it -- no faster than pictures are taken."""
+        assert self._bounds is not None
+        due = self._clock()
+        while not self._stopped and len(self._captured.reads) < READS_MAX:
+            asked = self._clock()
+            try:
+                found = await self._bounds()
+            except (ActionError, ConnectorError) as exc:
+                self._captured.reads_trouble = str(exc)
+                return
+            self._captured.reads.append(((asked + self._clock()) / 2, found))
+            due += self._interval
+            now = self._clock()
+            if due > now:
+                await self._sleep(due - now)
+            else:
+                due = now
+                await self._sleep(0)
 
     async def _until(self, done: Callable[[float], bool], sampling: asyncio.Task[None]) -> bool:
         """Wait, picture by picture, until `done` says so; False when taking pictures stopped first."""

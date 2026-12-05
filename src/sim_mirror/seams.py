@@ -130,6 +130,23 @@ class InputPause(Protocol):
         ...
 
 
+class FrameTimingSource(Protocol):
+    """Frame timings a host measures inside the app -- a page's requestAnimationFrame intervals, long tasks and layout
+    shifts, an app's own frame clock -- reported by `sim_motion` beside what its pictures show. Optional: without one,
+    an Android app's own statistics are still read, and nothing else is."""
+
+    async def begin(self, device: HeldDevice, app: str | None) -> None:
+        """Start measuring: a capture is about to take its first picture. `app` is the app the agent named, if any."""
+        ...
+
+    async def end(self, device: HeldDevice, app: str | None) -> Mapping[str, Any] | None:
+        """Stop measuring, and say what was measured since `begin` -- as `sim_mirror.api.analyse_motion` takes
+        timings: ``frames``, ``janky_frames``, ``frame_ms``, ``missed_vsync``, ``long_tasks`` and ``layout_shifts``
+        (times as ``at_ms`` from `begin`), ``source``, ``app`` and ``note`` -- or None when nothing was. An error is
+        reported in the answer, never fails the capture."""
+        ...
+
+
 class Policy(Protocol):
     def area_enabled(self, scope: Scope) -> bool:
         """Whether the host offers a simulator to this scope at all."""
