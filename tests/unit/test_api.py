@@ -51,6 +51,7 @@ SURFACE = {
     "UsageProbe",
     "analyse_motion",
     "claims_dir",
+    "compare_images",
     "create_agent_router",
     "create_http_router",
     "create_settings_router",

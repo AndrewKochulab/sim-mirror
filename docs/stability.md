@@ -56,9 +56,11 @@ what puts it right. Until 2.4 a tool the connector could not serve was left out 
 read a missing tool as "cannot be used now" reads that refusal now. A tool added later, such as `sim_record`, is
 covered from the release that adds it, as are the new actions of `sim_device` and its optional `default`, and
 `sim_record`'s optional `steal`; `sim_motion` and `sim_mirror.api.analyse_motion` from 3.10, and the shape of
-the report they answer with. Since 3.14: the `press` step's `hold_ms` and `capture` and the `pressed` list `sim_act`
-answers with, `sim_screenshot`'s `press` and `hold_ms`, `sim_motion`'s `{"ref": ...}` tracks, `app`, the
-`no_layout_shift`, `jank_pct`, `max_frame_ms` and `max_long_task_ms` checks, and the report's `timings`.
+the report they answer with. Since 3.14: `sim_web`, `sim_audit`, `sim_matrix`, `sim_compare`, `sim-mirror compare`
+(with its exit codes) and `sim_mirror.api.compare_images`, and the reports they answer with; `sim_device state` and
+its `baseline`; `timeline` on `sim_act` and `sim_motion`; the `press` step's `hold_ms` and `capture` and the `pressed`
+list `sim_act` answers with, `sim_screenshot`'s `press` and `hold_ms`, `sim_motion`'s `{"ref": ...}` tracks, `app`,
+the `no_layout_shift`, `jank_pct`, `max_frame_ms` and `max_long_task_ms` checks, and the report's `timings`.
 
 Since 3.9 a device belongs to the agent connection that chose it, not to every agent of its scope
 (`device.selection = "agent"`): `sim_device choose` moves the agent that calls it, and every agent's other calls act

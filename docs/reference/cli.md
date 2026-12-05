@@ -60,6 +60,7 @@ Every command answers `--help`. A refusal a person can act on -- a setting, a sc
 | `sim-mirror android avds` | List the Android virtual devices made with the SDK |
 | `sim-mirror android setup` | Fetch scrcpy's server, to see an Android device live and touch it fast |
 | `sim-mirror android clean` | Remove what SimMirror left on the Android devices adb lists |
+| `sim-mirror compare` | Compare a picture with a reference picture, as sim_compare does; exit 1 when it differs |
 | `sim-mirror version` | Print the package, protocol and connector versions |
 
 ## `sim-mirror serve`
@@ -508,6 +509,21 @@ Fetch scrcpy's server, to see an Android device live and touch it fast.
 Remove what SimMirror left on the Android devices adb lists.
 
 It takes no arguments.
+
+## `sim-mirror compare`
+
+Compare a picture with a reference picture, as sim_compare does; exit 1 when it differs.
+
+| Argument | Meaning |
+|---|---|
+| `REFERENCE` | the baseline or design export: a PNG or a JPEG |
+| `IMAGE` | the picture to check: a PNG or a JPEG |
+| `--scale SCALE` | the picture's pixels per point, for its masks and boxes (default 1) |
+| `--mask X,Y,W,H` | a part left out, in the picture's points; up to 8 |
+| `--tolerance TOLERANCE` | the colour difference (ΔE76) above which a pixel differs (default 6) |
+| `--threshold THRESHOLD` | the share of pixels, in percent, that may differ and still pass (default 0.01) |
+| `--diff DIFF` | write the side-by-side picture of the differences here, a PNG |
+| `--json` | print the report as JSON |
 
 ## `sim-mirror version`
 

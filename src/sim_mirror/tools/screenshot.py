@@ -154,34 +154,43 @@ def places(ctx: ToolContext) -> tuple[Path, ...]:
     return tuple(dict.fromkeys(found))
 
 
-def destination(value: object, allowed: Sequence[Path], *, home: Checkout | None = None) -> Path | None:
-    """The file `save_to` names, with every link followed, inside one of the `allowed` folders or a checkout of the
-    repository of `home` -- the checkout the scope's folder is in; None for none."""
+def destination(
+    value: object,
+    allowed: Sequence[Path],
+    *,
+    home: Checkout | None = None,
+    name: str = "save_to",
+    suffix: str = DEFAULT_SUFFIX,
+) -> Path | None:
+    """The file `save_to` -- or the argument `name` -- names, with every link followed, inside one of the `allowed`
+    folders or a checkout of the repository of `home` -- the checkout the scope's folder is in; None for none. A name
+    with no ending gets `suffix`."""
     if value is None:
         return None
     if not isinstance(value, str) or not value.strip() or len(value) > SAVE_TO_MAX or "\x00" in value:
-        raise ToolRefused(f"save_to is a file name or a path of at most {SAVE_TO_MAX} characters")
+        raise ToolRefused(f"{name} is a file name or a path of at most {SAVE_TO_MAX} characters")
     asked = Path(value).expanduser()
-    real = _inside((asked if asked.is_absolute() else allowed[0] / asked).resolve(), allowed, value, home)
+    real = _inside((asked if asked.is_absolute() else allowed[0] / asked).resolve(), allowed, value, home, name)
     if not real.suffix:
         if real.is_dir():
-            raise ToolRefused(f"save_to names a folder, {real}: name a file in it")
-        real = _inside(real.with_name(real.name + DEFAULT_SUFFIX).resolve(), allowed, value, home)
+            raise ToolRefused(f"{name} names a folder, {real}: name a file in it")
+        real = _inside(real.with_name(real.name + suffix).resolve(), allowed, value, home, name)
     if real.suffix.lower() not in FORMATS:
-        raise ToolRefused(f"save_to ends in {', '.join(FORMATS)} -- a screenshot is saved as a JPEG or a PNG")
+        what = "a screenshot is saved as" if name == "save_to" else "a picture is"
+        raise ToolRefused(f"{name} ends in {', '.join(FORMATS)} -- {what} a JPEG or a PNG")
     if real.is_dir():
-        raise ToolRefused(f"save_to names a folder, {real}: name a file in it")
+        raise ToolRefused(f"{name} names a folder, {real}: name a file in it")
     return real
 
 
-def _inside(real: Path, allowed: Sequence[Path], value: str, home: Checkout | None) -> Path:
+def _inside(real: Path, allowed: Sequence[Path], value: str, home: Checkout | None, name: str) -> Path:
     """`real` -- a path with every link followed -- when it is inside one of the `allowed` folders or another checkout
     of `home`'s repository."""
     if any(real.is_relative_to(place.resolve()) for place in allowed) or _in_checkout(real, home):
         return real
     places = ", ".join(str(place) for place in allowed)
     also = " or another checkout of its repository" if home is not None else ""
-    raise ToolRefused(f"save_to must be inside {places}{also}: {value} is not")
+    raise ToolRefused(f"{name} must be inside {places}{also}: {value} is not")
 
 
 def _in_checkout(real: Path, home: Checkout | None) -> bool:

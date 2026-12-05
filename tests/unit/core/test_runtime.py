@@ -186,6 +186,8 @@ async def test_an_agent_is_offered_its_tools_only_while_the_simulator_and_its_ag
         "sim_motion",
         "sim_web",
         "sim_audit",
+        "sim_matrix",
+        "sim_compare",
     ]
     said = await runtime.call(CALLER, "sim_device", {})
     assert said["content"][0]["text"] == f"No simulator is running here; sim_device boot starts one.\n{VERSION_LINE}"
@@ -228,6 +230,8 @@ async def test_a_view_only_mirror_lists_every_tool_and_refuses_a_touch_saying_wh
         "sim_motion",
         "sim_web",
         "sim_audit",
+        "sim_matrix",
+        "sim_compare",
     ]
     runtime = runtime_over(rig)
     assert [tool["name"] for tool in (await runtime.manifest(CALLER.scope))["tools"]] == every

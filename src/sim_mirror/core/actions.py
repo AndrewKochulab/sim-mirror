@@ -1834,6 +1834,16 @@ class AgentActions:
             return False
         return instance.orientation == orientation
 
+    async def wait(self, instance: DeviceInstance, caller: Caller, spec: Any, *, max_elements: int = 120) -> Waited:
+        """Wait as `spec` asks -- as a batch's wait does, the screen to settle or text to show -- with no step
+        played."""
+        try:
+            parse_wait(spec)
+        except Invalid as exc:
+            raise ActionError(f"the wait is refused: {exc}") from exc
+        self._ready(instance)
+        return await self._wait(instance, caller, spec, max_elements)
+
     async def _wait(
         self, instance: DeviceInstance, caller: Caller, spec: Any, max_elements: int, *, until: float = math.inf
     ) -> Waited:

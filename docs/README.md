@@ -24,6 +24,8 @@
   `sim_audit` measures a screen for small, overlapping, covered and unlabeled controls and cut or clamped text
 - [Motion checks](motion-checks.md) -- `sim_motion`: play steps while taking pictures many times a second, and check
   hitches, jumps, settling and how regions moved, without a person watching
+- [Visual checks](visual-checks.md) -- `sim_matrix`: one screen across orientations, text sizes, appearances and
+  devices; `sim_compare` and `sim-mirror compare`: a screen against its baseline or a design, in a session or in CI
 
 ## Change its settings
 
