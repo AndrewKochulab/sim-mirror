@@ -6,6 +6,20 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `sim_device state` says how the device was left: how the app lies, appearance, text size, contrast, reduce motion,
+  the status bar's overrides, a location SimMirror set, the app in front, the apps running, the permissions a
+  simulator's apps were granted or denied (or an Android app's runtime permissions), which input path a simulator
+  takes touches through, and a system alert waiting in front. `sim_device info` and `health` end with a short
+  `state:` line. `baseline: "save"` keeps the device's look as its baseline; every agent's first call on it then
+  starts with a note when the device no longer matches, and `baseline: "reset"` puts it back, saying what it could
+  not (docs/device-state.md).
+- `timeline` on `sim_act` and `sim_motion`: under the steps, the app's log lines, its crashes and crash reports, and
+  a web console's lines that came while each step played, bounded (`max_lines`), filtered (`filter`) and for the app
+  named (`bundle_id`) or launched last (docs/step-timeline.md). The app-sdk example crashes on purpose when launched
+  with `-timelineDemo`, to try it.
+
 ## [3.13.1] - 2026-12-05
 
 ### Fixed

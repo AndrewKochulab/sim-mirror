@@ -62,7 +62,10 @@ DEVICE_ACTIONS = (
     "reduce_motion",
     "rotate",
     "health",
+    "state",
 )
+#: What `sim_device state` does with the device's baseline: save the state now as it, or put the device back to it.
+BASELINE_ACTIONS = ("save", "reset")
 #: `sim_motion`'s bounds: pictures a second, their width, and the times before, to settle and in all, in milliseconds.
 MOTION_FPS = (10, 120)
 MOTION_WIDTH = (120, 600)
@@ -133,6 +136,14 @@ _DESTINATION = {
     '"iOS 26.5" to choose between simulators of one name; for an Android device, another one running here',
 }
 
+#: `sim_act`'s and `sim_motion`'s timeline: what the app logged, crashed with or printed to a web console during each
+#: step (`core.timeline`).
+_TIMELINE: dict[str, Any] = {
+    "oneOf": [{"type": "boolean"}, {"type": "object"}],
+    "description": "true, or {bundle_id, filter, max_lines}: under each step, the app's log lines, crash reports and "
+    "web console lines that came while it ran, by time -- the app last launched here unless bundle_id names one; "
+    "filter keeps lines containing it",
+}
 #: Each tool's description and input schema, by name, in the order a manifest lists them.
 SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
     "sim_device": (
@@ -152,7 +163,11 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "how the app on screen "
         "then lies -- one that runs only upright stays portrait -- and the device stays turned until turned back. "
         "health: whether the device can be seen, read and touched now, each checked on the device -- call it before a "
-        "run of steps on a real device, and when it says not ready, tell the person what stands in the way.",
+        "run of steps on a real device, and when it says not ready, tell the person what stands in the way. "
+        "state: how the device is now -- orientation, appearance, text size, contrast, reduce motion, status bar, "
+        "location, the app in front and the apps running, their permissions (bundle_id adds an app), the input path "
+        "touches take, and a system alert in front; baseline: save keeps it as this device's baseline, and every agent "
+        "is told at its first call when the device no longer matches it; baseline: reset puts it back.",
         schema(
             {
                 "action": {"type": "string", "enum": list(DEVICE_ACTIONS)},
@@ -187,6 +202,16 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "enum": list(ROTATIONS),
                     "description": "rotate: how the app's interface lies, as its snapshots will say it; landscape_left "
                     "has the app's top along the screen's left edge",
+                },
+                "baseline": {
+                    "type": "string",
+                    "enum": list(BASELINE_ACTIONS),
+                    "description": "state: save the device's state as its baseline, or reset the device to it",
+                },
+                "bundle_id": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "description": "state: an app whose permissions to read, beside the apps running",
                 },
             }
         ),
@@ -265,7 +290,9 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "true. Where one agent drives a device at a time (device.exclusive: every device, by default), another "
         "agent's call is refused while it has acted in the last 2 minutes. Where agents only observe, "
         "a tap or typing on something like Delete, Save or Sign out or on a switch, a sideways swipe on a list row, or "
-        "submit where such a button is, is refused: pass confirm: true only when the person asked for exactly that.",
+        "submit where such a button is, is refused: pass confirm: true only when the person asked for exactly that. "
+        "timeline: true adds, under each step, the app's log lines, crash reports and web console lines that came "
+        "while it ran.",
         schema(
             {
                 "steps": {
@@ -299,6 +326,7 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "it may have changed since",
                 },
                 "steal": _STEAL,
+                "timeline": _TIMELINE,
             },
             required=("steps",),
         ),
@@ -413,7 +441,8 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         '"header"}, {"stays": "bar"}, {"still": "bar", "max_changed_pct": 1}. A failed step or a check that failed or '
         "was not judged makes the answer an error. A contact sheet and the report are kept in the recording "
         "folder's motion folder; return_image shows the sheet. Pictures come as fast as the device's screenshots: "
-        "the answer says how many a second it got.",
+        "the answer says how many a second it got. timeline: true adds what the app logged, crashed with or printed "
+        "to a web console while each step ran.",
         schema(
             {
                 "steps": {
@@ -498,6 +527,7 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "description": "touch refs as your last snapshot has them, without reading the screen again",
                 },
                 "steal": _STEAL,
+                "timeline": _TIMELINE,
             }
         ),
     ),
