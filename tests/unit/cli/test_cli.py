@@ -5,6 +5,7 @@ answered in memory, and a refusal a person can act on as one line and exit statu
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import io
 import json
 import logging
@@ -1088,3 +1089,54 @@ def test_a_stopping_daemon_is_waited_for_until_it_stops_answering_or_the_wait_ru
     assert now[0] == 1.0
     here.daemon.up = False
     assert stop_command.wait_stopped(client) is True
+
+
+def test_mcp_runs_this_versions_own_daemon_beside_an_older_one_other_sessions_use(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from sim_mirror.cli import mcp as mcp_command
+
+    monkeypatch.setattr(mcp_command, "_free_port", lambda: 7466)
+    in_use = {"scopes": [{"scope": "other", "agent": True, "building": False}]}
+    here = Terminal(tmp_path, daemon=Daemon(server="sim-mirror/0.1.0", protocol=PROTOCOL_VERSION))
+    here.daemon.answers[("GET", "/api/v1/admin/in-use")] = in_use
+    side = mcp_command.beside(here.ctx)
+    assert side is not None and side.state.run_dir() == tmp_path / "run" / launcher.SIDE_FOLDER
+    assert side.env[mcp_command.PORT_ENV] == "7466" and side.state.log_dir() == tmp_path / "logs" / launcher.SIDE_FOLDER
+    assert side.state.state_dir == here.ctx.state.state_dir, "the same state, tokens and settings"
+    assert "older than" in here.err.getvalue() and "own daemon beside it" in here.err.getvalue()
+    assert here("mcp") == 0
+    assert here.daemon.made("DELETE", "/api/v1/admin/tokens/t1") == [None], "its token revoked as it leaves"
+    write_info(tmp_path / "run" / launcher.SIDE_FOLDER, DaemonInfo(pid=os.getpid(), port=7466, version=__version__))
+    killed: list[tuple[int, int]] = []
+    here.ctx.kill = lambda pid, sig: killed.append((pid, sig))  # type: ignore[misc]
+    uses = iter([True, False])
+    monkeypatch.setattr(launcher, "held", lambda client: next(uses))
+    assert here("mcp") == 0
+    assert killed == [(os.getpid(), signal.SIGTERM)], "the daemon beside it stops once its last session leaves"
+    monkeypatch.undo()
+    here.daemon.answers[("GET", "/api/v1/admin/in-use")] = {"scopes": []}
+    assert mcp_command.beside(here.ctx) is None, "an older daemon nobody uses is replaced, as before"
+
+
+async def test_a_daemon_beside_another_inherits_the_environment_it_was_chosen_with(tmp_path: Path) -> None:
+    from sim_mirror.cli import mcp as mcp_command
+
+    here = Terminal(tmp_path, daemon=Daemon(server="sim-mirror/9.0.0", protocol=PROTOCOL_VERSION + 1))
+    real = dataclasses.replace(here.ctx, spawn=mcp_command.process.spawn)
+    side = mcp_command.beside(real)
+    assert side is not None and side.spawn is not mcp_command.process.spawn
+    seen: list[Any] = []
+
+    async def spawn(argv: Sequence[str], log_path: Path, *, env: Any = None) -> FakeProcess:
+        seen.append(env)
+        return FakeProcess(pid=1)
+
+    original = mcp_command.process.spawn
+    mcp_command.process.spawn = spawn  # type: ignore[assignment]
+    try:
+        await side.spawn(["x"], tmp_path / "log")
+    finally:
+        mcp_command.process.spawn = original
+    assert seen[0][mcp_command.RUN_DIR_ENV] == str(tmp_path / "run" / launcher.SIDE_FOLDER)
+    assert mcp_command._free_port() > 0

@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol, cast
+from typing import Any, Protocol, cast
 
 from sim_mirror.connectors.base import Capability, DeviceSession, Screen
 from sim_mirror.core.device_changes import DeviceChanges
@@ -164,6 +164,12 @@ class DeviceInstance:
     appearance: Appearance | None = None
     #: The agent that last changed the device through its tools; None until one has.
     driver: Driver | None = None
+    #: What SimMirror set on the device that its tool cannot read back -- a simulated location -- by what it is, in
+    #: words: `core.device_state` says it, as nothing else can.
+    overrides: dict[str, str] = field(default_factory=dict)
+    #: What reads a web view's console on the device, for a timeline (`core.timeline.WebConsole`): set by a reader of
+    #: the web view's inspector while it is attached; None where nothing reads one.
+    web_console: Any = None
 
     def __post_init__(self) -> None:
         self.members.setdefault(self.owner.id, self.owner)

@@ -20,6 +20,8 @@
   touch, typing and the element tree
 - [Android](android.md) -- Android emulators and phones: adb, scrcpy's live screen, and Gradle builds and tests
 - [Recording](recording.md) -- a screen as an MP4 or a GIF, with each touch drawn, and a demo in a pull request
+- [Web content and layout audits](web-content.md) -- `sim_web` reads a web view's page through its inspector, and
+  `sim_audit` measures a screen for small, overlapping, covered and unlabeled controls and cut or clamped text
 - [Motion checks](motion-checks.md) -- `sim_motion`: play steps while taking pictures many times a second, and check
   hitches, jumps, settling and how regions moved, without a person watching
 - [Visual checks](visual-checks.md) -- `sim_matrix`: one screen across orientations, text sizes, appearances and
@@ -27,6 +29,8 @@
 
 ## Change its settings
 
+- [Step timeline](step-timeline.md) -- `timeline: true` on `sim_act` and `sim_motion`: the log lines, crashes and
+  web console lines that came while each step played
 - [The settings panel](settings.md) -- every setting from the viewer, and a code at the terminal for the ones a page
   cannot change alone
 
@@ -41,6 +45,7 @@
 ## How it works
 
 - [Screen understanding](screen-understanding.md) -- snapshots, refs, diffs, waits, and what each costs
+- [Device state](device-state.md) -- `sim_device state`: how the device was left, a saved baseline, and reset to it
 - [Performance measurements](performance.md) -- dated tool latency and response-cost results, raw samples and limits
 - [Connectors](connectors.md) -- how SimMirror reaches a device, and what each can do
 - [The app SDK](app-sdk.md) -- an app under development shares its own UIKit and SwiftUI views, so screens

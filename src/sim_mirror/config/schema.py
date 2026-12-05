@@ -748,12 +748,24 @@ SETTINGS: tuple[Setting, ...] = (
             "The languages besides English whose words observe mode also keeps agents off -- German \"Löschen\", "
             "French \"Supprimer\", Japanese \"削除\" -- matched as `agent.observe_words` are. Every language there "
             "are words for, by default: an app's language is not always its device's. Empty for none."),
+    Setting("web_evaluate", "agent.web_evaluate", False, Flag(),
+            "Whether `sim_web eval` may run an agent's own JavaScript in an inspectable web view of the device. The "
+            "script runs with the page's own rights -- it can read what the page can, and change it -- so it is off "
+            "until a person turns it on; under `agent.observe` each call must also say `confirm: true`. SimMirror's "
+            "own reads of a page (`sim_web dom`, `style`, `text`, `box`, `console`) need no setting.",
+            sensitive=True),
     Setting("ocr_mode", "perception.ocr", "fallback", Choice(("off", "fallback", "merge")),
             "When an agent's snapshot reads the text in the screen's pixels, with macOS's Vision. `fallback` reads it "
             "when the accessibility tree says nothing -- an app still loading, a game, a canvas -- and lets a device "
             "whose connector cannot read the tree, such as simctl, be read at all; `merge` also adds the text the "
             "tree leaves out, on every snapshot, which takes 0.3 to 1 second more each; `off` never reads pixels. "
             "The first read compiles a small Swift helper with the scope's Xcode, once."),
+    Setting("web_content", "perception.web", True, Flag(),
+            "Whether a snapshot whose accessibility says nothing reads the web content of the app in front through "
+            "its web inspector -- WebKit's on a simulator, DevTools on Android -- before the screen's pixels: a hybrid "
+            "app's page then reads as its controls and text, with refs that tap them. Only a debug build's web view "
+            "marked inspectable has a page to read; a square is drawn on the page for a moment the first time, to find "
+            "it on the screen. Not read under `perception.ocr = merge`."),
     Setting("ocr_level", "perception.ocr_level", "accurate", Choice(("accurate", "fast")),
             "How carefully text is read from pixels: `accurate` reads small and stylised text better, `fast` takes a "
             "fraction of the time."),

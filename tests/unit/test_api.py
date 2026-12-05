@@ -29,6 +29,7 @@ SURFACE = {
     "DaemonRefused",
     "DaemonUnavailable",
     "DeviceMemory",
+    "FrameTimingSource",
     "HeldDevice",
     "HostCopy",
     "InputPause",

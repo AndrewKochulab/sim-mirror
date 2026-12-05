@@ -147,6 +147,9 @@ class ScrcpyControl:
 class ScrcpyInput:
     """Touches, buttons and keys through scrcpy, sent as they come."""
 
+    #: A finger sent down stays down until it is sent up (`core.pressed`).
+    holds_touch = True
+
     def __init__(self, control: ScrcpyControl, screen: Screen, rotation: Rotation) -> None:
         self._control = control
         self._screen = screen

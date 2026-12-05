@@ -17,6 +17,7 @@ saying who works on it.
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 import sys
 import time
@@ -42,9 +43,10 @@ from sim_mirror.core.availability import Availability
 from sim_mirror.core.backends import PhysicalBackend, SimulatorBackend
 from sim_mirror.core.device_changes import ChangeJournal
 from sim_mirror.core.device_logs import DeviceLogBook
+from sim_mirror.core.device_state import BASELINES_FILE, Baselines
 from sim_mirror.core.devices import DeviceDirectory
 from sim_mirror.core.drivers import Drivers, Held, changes_device, exclusive
-from sim_mirror.core.instance import DeviceInstance
+from sim_mirror.core.instance import READY, DeviceInstance
 from sim_mirror.core.lanes import InvalidLane, in_lane
 from sim_mirror.core.mac_backend import MacBackend
 from sim_mirror.core.manager import DeviceManager, SimulatorUnavailable
@@ -68,15 +70,27 @@ from sim_mirror.platform.xcode import xcode_installed
 from sim_mirror.platform.xcrun import XcrunRunner, run_xcrun, start_xcrun
 from sim_mirror.protocol import DeviceKind
 from sim_mirror.scope import Scope
-from sim_mirror.seams import Caller, ConfigSource, DeviceMemory, InputPause, Policy, StateStore, UsageProbe
+from sim_mirror.seams import (
+    Caller,
+    ConfigSource,
+    DeviceMemory,
+    FrameTimingSource,
+    InputPause,
+    Policy,
+    StateStore,
+    UsageProbe,
+)
 from sim_mirror.storage.app_support import helpers_dir
 from sim_mirror.storage.claims import Claims
 from sim_mirror.tools.context import ToolContext
 from sim_mirror.tools.registry import ToolRegistry
 from sim_mirror.tools.results import Result, text
+from sim_mirror.web.content import WebContent
 
 #: Where what each device still has changed is written down, in the host's run folder (`core.device_changes`).
 CHANGES_LEFT = "device-changes.json"
+
+logger = logging.getLogger(__name__)
 #: The calls that never give an agent that has no device yet one: they list, say or choose devices, or recordings.
 UNSETTLED = frozenset(
     {("sim_device", "list"), ("sim_device", "info"), ("sim_device", "choose"), ("sim_record", "list")}
@@ -129,6 +143,10 @@ class Runtime:
     selections: Selections = field(default_factory=Selections)
     #: The folder each agent named for its builds.
     folders: Folders = field(default_factory=Folders)
+    #: Frame timings the host measures inside the app, reported by `sim_motion`.
+    frame_timings: FrameTimingSource | None = None
+    #: Each device's saved baseline, and which agents were told how their device differs from it.
+    baselines: Baselines = field(default_factory=Baselines)
 
     @classmethod
     def build(
@@ -159,6 +177,7 @@ class Runtime:
         android: AndroidServices | None = None,
         mac: MacOS | None = None,
         has_xcode: Callable[[], bool] = xcode_installed,
+        frame_timings: FrameTimingSource | None = None,
     ) -> Runtime:
         """SimMirror over these seams.
 
@@ -195,6 +214,11 @@ class Runtime:
 
         `pause` says when a person has paused agents' gestures on a device -- for a host that knows its person has a
         real phone in hand, whose touches no viewer sees. By default agents give way to a viewer's input only.
+
+        `frame_timings` is what the host measures inside the app -- a page's frame intervals, long tasks and layout
+        shifts -- for `sim_motion` to report beside its pictures and judge its frame checks by (`seams.
+        FrameTimingSource`); optional, and as stable as `pause`. Without it, only an Android app's own statistics are
+        read.
         """
         copy = copy or HostCopy()
 
@@ -265,6 +289,7 @@ class Runtime:
             config=config,
             state=state,
             policy=policy,
+            frame_timings=frame_timings,
             copy=copy,
             registry=registry,
             manager=manager,
@@ -282,6 +307,7 @@ class Runtime:
                 ),
                 pause=pause,
                 copy=copy,
+                web=WebContent(simctl_for, adb=android.adb, serial_for=android.directory.serial, sleep=sleep),
             ),
             tools=tools or ToolRegistry(),
             builds=builds
@@ -294,6 +320,7 @@ class Runtime:
             reaper=Reaper(manager, sleep=sleep),
             sleep=sleep,
             clock=clock,
+            baselines=Baselines(state.run_dir() / BASELINES_FILE),
             drivers=Drivers(copy, clock=clock),
             selections=Selections(config, clock=clock),
             recordings=recordings or default_recordings(xcrun, copy, clock=clock, sleep=sleep),
@@ -393,6 +420,8 @@ class Runtime:
             selections=self.selections,
             per_agent=config.device_selection == "agent",
             folders=self.folders,
+            frame_timings=self.frame_timings,
+            baselines=self.baselines,
         )
 
     def _build_folder(self, caller: Caller) -> Path | None:
@@ -458,6 +487,11 @@ class Runtime:
             refused = self.selections.take_refusal(caller)
             if refused is not None and refused != self._acting_udid(caller):
                 notes.append(self.copy.acting_after_refusal(refused, self._still_working_on(caller) or "no device"))
+        checking = (name, action) != ("sim_device", "state")
+        if checking:
+            # Before the call, where the device is ready: an agent told after its first change would read its own
+            # change as one it found.
+            notes += await self._drifted(caller, per_agent)
         try:
             async with self.actions.working(caller, activity.of_call(name, arguments), udid=self._device_of(caller)):
                 result = await self.tools.call(name, arguments, self.tool_context(caller))
@@ -468,10 +502,25 @@ class Runtime:
                     self.drivers.done(caller, instance)
         if choosing and result.get("isError") and isinstance(wanted, str) and wanted:
             result = self._refused_choice(caller, wanted, result)
+        if checking:
+            notes += await self._drifted(caller, per_agent)
         if notes:
             said = result["content"][0]
             said["text"] = "".join(f"note: {note}\n" for note in notes) + said["text"]
         return result
+
+    async def _drifted(self, caller: Caller, per_agent: bool) -> list[str]:
+        """That this agent's device no longer matches its saved baseline, at the agent's first call on it that finds it
+        ready; nothing when it matches, has no baseline, or the agent was told already."""
+        instance = self.manager.instance(caller.scope, self.selections.of(caller) if per_agent else None)
+        if instance is None or instance.state != READY:
+            return []
+        try:
+            note = await self.baselines.drift_note(self.manager, self.actions, instance, caller)
+        except Exception:
+            logger.exception("could not compare %s with its baseline", instance.udid)
+            return []
+        return [note] if note else []
 
     def _acting_udid(self, caller: Caller) -> str | None:
         """The UDID of the device this agent's calls act on now -- its own, else the scope's -- or None for none."""

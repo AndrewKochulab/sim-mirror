@@ -18,6 +18,8 @@ from sim_mirror.perception.orientation import PORTRAIT, Orientation
 
 #: The source of an element read from the screen's pixels rather than from a tree.
 PIXELS = "ocr"
+#: The source of an element read from a web view's page through its inspector (`sim_mirror.web`).
+WEB = "web"
 #: The trait of an element whose label its app's developer gave it for SimMirror: it names what is in its place even
 #: where accessibility already says something else.
 NAMED = "Named"

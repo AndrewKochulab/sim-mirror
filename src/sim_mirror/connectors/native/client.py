@@ -154,6 +154,9 @@ class _Connection:
 class HelperClient:
     """A booted device, through its native helper."""
 
+    #: Each touch is sent as it comes, so a finger stays down between two of them (`core.pressed`).
+    holds_touch = True
+
     def __init__(self, socket_path: str, *, open_connection: Open = open_unix) -> None:
         self._path = socket_path
         self._open = open_connection

@@ -88,6 +88,9 @@ def to_proto(event: HidEvent) -> Any:
 class IdbEngine:
     """A booted device, through its companion."""
 
+    #: Each touch is sent down the stream as it comes, so a finger stays down between two of them (`core.pressed`).
+    holds_touch = True
+
     def __init__(self, channel: Channel) -> None:
         self._channel = channel
         self._stub = CompanionServiceStub(channel)

@@ -61,6 +61,9 @@ CHANGING: dict[str, frozenset[str] | None] = {
 
 def changes_device(name: object, arguments: object) -> bool:
     """Whether a call to this tool with these arguments changes the device, rather than only reading it."""
+    if name == "sim_screenshot":
+        # A screenshot only looks, unless it holds a finger down for a pressed state (`core.pressed`).
+        return isinstance(arguments, dict) and arguments.get("press") is not None
     if not isinstance(name, str) or name not in CHANGING:
         return False
     actions = CHANGING[name]

@@ -528,6 +528,8 @@ KEY_FRAME = b"\x00\x00\x00\x01\x67\x64\x00\x28\x00\x00\x00\x01\x68\xee\x3c\x80\x
 class FakeEngine:
     """A running device: records input and screenshots, answers with a fixture screen."""
 
+    holds_touch = True
+
     def __init__(
         self,
         *,

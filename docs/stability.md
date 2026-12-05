@@ -56,8 +56,11 @@ what puts it right. Until 2.4 a tool the connector could not serve was left out 
 read a missing tool as "cannot be used now" reads that refusal now. A tool added later, such as `sim_record`, is
 covered from the release that adds it, as are the new actions of `sim_device` and its optional `default`, and
 `sim_record`'s optional `steal`; `sim_motion` and `sim_mirror.api.analyse_motion` from 3.10, and the shape of
-the report they answer with; `sim_matrix`, `sim_compare`, `sim-mirror compare` and `sim_mirror.api.compare_images`
-from the release that adds them, with their reports and `sim-mirror compare`'s exit codes.
+the report they answer with. Since 3.14: `sim_web`, `sim_audit`, `sim_matrix`, `sim_compare`, `sim-mirror compare`
+(with its exit codes) and `sim_mirror.api.compare_images`, and the reports they answer with; `sim_device state` and
+its `baseline`; `timeline` on `sim_act` and `sim_motion`; the `press` step's `hold_ms` and `capture` and the `pressed`
+list `sim_act` answers with, `sim_screenshot`'s `press` and `hold_ms`, `sim_motion`'s `{"ref": ...}` tracks, `app`,
+the `no_layout_shift`, `jank_pct`, `max_frame_ms` and `max_long_task_ms` checks, and the report's `timings`.
 
 Since 3.9 a device belongs to the agent connection that chose it, not to every agent of its scope
 (`device.selection = "agent"`): `sim_device choose` moves the agent that calls it, and every agent's other calls act
@@ -97,13 +100,13 @@ what it was:
 - **What a host calls** -- a function, a constructor, a method -- keeps every parameter, in its position and by its
   name. A new parameter has a default; a parameter that had one keeps it.
 - **What a host implements** -- `ConfigSource`, `StateStore`, `DeviceMemory`, `UsageProbe`, `InputPause`, `Policy`,
-  `Authenticator`, `SettingsStore`, `SettingsAuthenticator`, `Confirmations` -- never gains a method or changes how
+  `Authenticator`, `SettingsStore`, `SettingsAuthenticator`, `Confirmations`, `FrameTimingSource` -- never gains a method or changes how
   SimMirror calls one. Something new a host may answer is a new seam beside it, optional to pass, as `InputPause` is.
 - **What a host reads** -- `Person`, `Caller`, `Scope`, `SettingsEditor`, `AgentAccess`, a refusal's `status` and
   `message`, every attribute of `SimConfig` -- keeps each field.
 
 `Runtime` is made by `Runtime.build`, never from its fields, and what is promised of it is what a host does: `build`
-with `config`, `state`, `policy`, `memory`, `copy`, `usage`, `may_share` and `pause`; then `start`, `reconcile`, `refusal`,
+with `config`, `state`, `policy`, `memory`, `copy`, `usage`, `may_share`, `pause`, `mac` and `frame_timings`; then `start`, `reconcile`, `refusal`,
 `manifest`, `call` and `close`. What `manifest` and `call` answer is promised too, since 3.5: MCP's own shapes --
 `manifest` a `tools` list of `name`, `description` and `inputSchema` with an `instructions` string, `call` a result's
 `content` (text and image parts), `isError` and, for some tools, `structuredContent` -- so a host can serve them from an MCP server of its own

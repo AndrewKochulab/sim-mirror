@@ -37,8 +37,11 @@ from pathlib import Path
 from typing import Any
 
 from sim_mirror.build.stamp import DIRTY_KEY, SHA_KEY, Stamp, apk_stamp
-from sim_mirror.core.control import TEXT_SIZES, DisplayState, InstalledApp
+from sim_mirror.connectors.android import gfxinfo
+from sim_mirror.core.control import TEXT_SIZES, DisplayState, InstalledApp, ProbedState
+from sim_mirror.perception.motion.timings import FrameTimings
 from sim_mirror.platform.adb import Adb, AdbDropped, AdbError
+from sim_mirror.platform.device_data import Permission
 from sim_mirror.platform.emulator import EmulatorConsole, port_of
 from sim_mirror.platform.identifiers import EMULATOR_PREFIX
 
@@ -81,6 +84,20 @@ _APP_FIELD = re.compile(r"^\s*(versionName|versionCode|lastUpdateTime|codePath)=
 #: Where an emulator keeps the stamps of the apps SimMirror built and installed, one file per package.
 STAMPS = "/data/local/tmp/sim-mirror/stamps"
 _PACKAGE = re.compile(r"\A[A-Za-z][\w]*(?:\.[A-Za-z][\w]*)+\Z")
+
+#: The activity in front, as ``dumpsys activity activities`` says it: its package before the slash.
+_RESUMED = re.compile(r"(?:topResumedActivity|mResumedActivity)[=:]\s*ActivityRecord\{\S+ \S+ ([\w.]+)/")
+#: The window with focus, as ``dumpsys window`` says it.
+_FOCUS = re.compile(r"mCurrentFocus=Window\{\S+ \S+ ([^}]+)\}")
+#: What a focused window is called when it is the system's dialog over an app, not an app's own window.
+SYSTEM_DIALOGS = ("permissioncontroller", "Not Responding", "isn't responding", "has stopped", "keeps stopping")
+#: A runtime permission's line in ``dumpsys package``.
+_RUNTIME_PERMISSION = re.compile(r"^\s*(android\.permission\.[A-Z_]+): granted=(true|false)", re.M)
+PERMISSION_PREFIX = "android.permission."
+#: The ways an Android display is turned, by ``user_rotation``: a quarter turn anticlockwise each.
+ROTATIONS = ("portrait", "landscape_left", "upside_down", "landscape_right")
+#: The most apps whose permissions are read at once.
+PROBED_APPS = 4
 
 SerialOf = Callable[[str], Awaitable[str]]
 
@@ -250,6 +267,20 @@ class AndroidControl:
         await self._run(udid, ["am", "force-stop", bundle_id])
         return running
 
+    # -- frames --------------------------------------------------------------------------------------------------------
+
+    async def foreground_app(self, udid: str) -> str | None:
+        """The package of the app in front, or None when Android names none."""
+        return gfxinfo.foreground(await self._run(udid, ["dumpsys", "activity", "activities"]))
+
+    async def reset_frame_stats(self, udid: str, package: str) -> None:
+        """Clear the app's frame statistics, so the next read counts only what is drawn from now."""
+        await self._run(udid, gfxinfo.reset_command(package))
+
+    async def frame_stats(self, udid: str, package: str) -> FrameTimings:
+        """The app's frame statistics since they were last cleared (`connectors.android.gfxinfo`)."""
+        return gfxinfo.parse(await self._run(udid, gfxinfo.framestats_command(package)), package)
+
     async def openurl(self, udid: str, url: str) -> None:
         said = await self._run(udid, ["am", "start", "-W", "-a", "android.intent.action.VIEW", "-d", url])
         _started(said, url)
@@ -289,6 +320,31 @@ class AndroidControl:
             text_size=nearest_text_size(scale if scale != UNSET else "1.0"),
             contrast=contrast == "1",
             reduce_motion=animations in ("0", "0.0"),
+        )
+
+    async def probe(self, udid: str, apps: Sequence[str]) -> ProbedState:
+        """The app in front, a system dialog over it, which way the display is turned, and the runtime permissions
+        each of `apps` -- and the app in front -- has been granted or denied."""
+        activities = await self._run(udid, ["dumpsys", "activity", "activities"])
+        resumed = _RESUMED.search(activities)
+        front = resumed[1] if resumed else None
+        focus = _FOCUS.search(await self._run(udid, ["dumpsys", "window"]))
+        window = focus[1].strip() if focus else ""
+        dialog = window if any(word in window for word in SYSTEM_DIALOGS) else None
+        found: list[Permission] = []
+        for app in list(dict.fromkeys([*apps, *([front] if front else [])]))[:PROBED_APPS]:
+            if not _PACKAGE.match(app):
+                continue
+            said = await self._run(udid, ["dumpsys", "package", app])
+            found += [
+                Permission(app, name.removeprefix(PERMISSION_PREFIX).lower(), "granted" if on == "true" else "denied")
+                for name, on in dict(_RUNTIME_PERMISSION.findall(said)).items()
+            ]
+        return ProbedState(
+            front_app=front,
+            system_alert=dialog,
+            permissions=tuple(found),
+            rotation=ROTATIONS[await self.rotation(udid) % 4],
         )
 
     async def _night(self, udid: str) -> str:

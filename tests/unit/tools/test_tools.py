@@ -47,6 +47,11 @@ CALLER = Caller(scope("tp-1"), key="agent-1", title="Claude · notes")
 REGISTRY = ToolRegistry()
 LIST = ("simctl", "list", "devices", "-j")
 
+#: The short state a fake phone's `info` and `health` end with.
+PHONE_STATE = (
+    "state: orientation portrait (as last read) · appearance light · text_size large · status_bar the device's own"
+    " (sim_device state says more)"
+)
 #: What a screenshot of the whole fake screen says of its pixels and points.
 SCALE = "shows 402x874pt, 1px per pt: taps and regions are in points"
 
@@ -92,6 +97,8 @@ def test_every_tool_is_described_once_with_a_closed_schema_and_listed_whatever_t
         "sim_app",
         "sim_record",
         "sim_motion",
+        "sim_web",
+        "sim_audit",
         "sim_matrix",
         "sim_compare",
         "sim_build_run",
@@ -104,7 +111,7 @@ def test_every_tool_is_described_once_with_a_closed_schema_and_listed_whatever_t
     assert next(t for t in listed["tools"] if t["name"] == "sim_act")["inputSchema"]["required"] == ["steps"]
     assert "sim_snapshot" in listed["instructions"] and "sim_build_run" in listed["instructions"]
     without = REGISTRY.manifest(dataclasses.replace(on, build_tools=False))
-    assert [tool["name"] for tool in without["tools"]] == names[:9]
+    assert [tool["name"] for tool in without["tools"]] == names[:11]
     assert "xcodebuild" in without["instructions"] and "sim_build_run" not in without["instructions"]
 
 
@@ -142,7 +149,8 @@ async def test_device_info_does_not_start_one_boot_does_and_both_give_the_build_
         f"SimMirror · alpha · tp-1 · iOS 26.5 · ready · 402x874pt @3x\nudid {made(1)}\n"
         f"build for: -destination 'platform=iOS Simulator,id={made(1)}'"
     )
-    assert said(await use(rig, "sim_device", {"action": "info"})) == f"{said(booted)}\n{VERSION_LINE}"
+    state = "state: orientation portrait (as last read) · status_bar the device's own (sim_device state says more)"
+    assert said(await use(rig, "sim_device", {"action": "info"})) == f"{said(booted)}\n{state}\n{VERSION_LINE}"
     assert f"sim-mirror {__version__}" == VERSION_LINE, "info ends with the version answering"
     assert said(await use(rig, "sim_device", {"action": "appearance", "mode": "dark"})) == "appearance dark"
     assert ("simctl", "ui", made(1), "appearance", "dark") in rig.argv()
@@ -152,7 +160,7 @@ async def test_device_info_does_not_start_one_boot_does_and_both_give_the_build_
     assert await use(rig, "sim_device", {"action": "reboot"}) == text(
         "action is one of windows, window, info, list, choose, boot, restart, stop, appearance, "
         "status_bar, location, clear_location, "
-        "text_size, contrast, reduce_motion, rotate, health",
+        "text_size, contrast, reduce_motion, rotate, health, state",
         error=True,
     )
 
@@ -238,6 +246,19 @@ async def test_rotate_turns_a_simulator_and_says_how_the_app_on_it_then_lies(tmp
     engine.accessibility_errors = [ConnectorError("no frontmost application")] * 20
     unread = said(await use(rig, "sim_device", {"action": "rotate", "to": "portrait"}, actions=actions))
     assert unread.startswith("turned the device to portrait\nthe screen after turning could not be read")
+
+
+async def test_turning_a_device_finds_its_web_content_again(tmp_path: Path) -> None:
+    from sim_mirror.testing.web import CannedWeb
+
+    engine = FakeEngine(document=upright())
+    engine.turned = {"landscape_right": fixture_json("ax-probe-rotated-left-ios26.json")}
+    native = FakeConnector("native", engine=engine, capabilities=FULL_CONTROL | {Capability.ROTATE})
+    rig = DeviceRig(tmp_path, native=native)
+    actions = turning(rig)
+    actions.web = web = CannedWeb([])
+    await use(rig, "sim_device", {"action": "rotate", "to": "landscape_right"}, actions=actions)
+    assert len(web.turned) == 1
 
 
 async def test_rotate_is_refused_where_nothing_can_turn_the_device(tmp_path: Path) -> None:
@@ -841,7 +862,10 @@ async def test_a_real_device_webdriveragent_cannot_drive_says_why_in_its_info_an
     await rig.manager.choose(CALLER.scope, PHONE_UDID)
     booted = said(await use(rig, "sim_device", {"action": "boot"}))
     assert booted.endswith(f"-destination 'platform=iOS,id={PHONE_UDID}'\nnote: {cable}")
-    assert said(await use(rig, "sim_device", {})) == f"{booted}\n{VERSION_LINE}"
+    state = (
+        "state: orientation portrait (as last read) · appearance light · text_size large · status_bar the device's own"
+    )
+    assert said(await use(rig, "sim_device", {})) == f"{booted}\n{state} (sim_device state says more)\n{VERSION_LINE}"
     refused = await use(rig, "sim_act", {"steps": [{"tap": [100, 200]}]})
     assert refused == text(rig.copy.not_driven("sim_act", cable), error=True)
     assert said(refused).startswith(f"sim_act cannot touch or read this device now. {cable} Once that is put right")
@@ -865,6 +889,7 @@ async def test_health_says_whether_the_device_can_be_seen_read_and_touched_now_e
         "text_reader: not available: text is read from pixels only on a Mac",
         "note: none",
         "last_error: none",
+        "state: orientation portrait (as last read) · status_bar the device's own (sim_device state says more)",
     ]
     instance = rig.manager.instance(CALLER.scope)
     assert instance is not None and instance.session is not None
@@ -912,6 +937,7 @@ async def test_health_of_a_device_that_cannot_be_touched_says_why_or_that_it_can
         "text_reader: ready",
         f"note: {cable}",
         "last_error: none",
+        PHONE_STATE,
     ]
     rig.config.set(wda_enabled=False)
     off = said(await use(rig, "sim_device", {"action": "health"})).splitlines()
@@ -1007,10 +1033,13 @@ async def test_health_shows_the_screen_note_and_the_last_error_even_when_touch_w
     assert lines[6:] == [
         f"note: Its screen's helper said: {camera}",
         "last_error: WebDriverAgent ended on the device (exit 1) (at 18:26:04)",
+        "state: orientation portrait (as last read) · appearance light · text_size large · status_bar the device's own"
+        " (sim_device state says more)",
     ]
-    assert said(await use(rig, "sim_device", {})).endswith(f"note: Its screen's helper said: {camera}\n{VERSION_LINE}")
+    info = said(await use(rig, "sim_device", {})).splitlines()
+    assert info[-3] == f"note: Its screen's helper said: {camera}" and info[-1] == VERSION_LINE
     del phone.trouble[PHONE_UDID]
-    assert said(await use(rig, "sim_device", {"action": "health"})).endswith(f"\nlast_error: {camera}")
+    assert f"\nlast_error: {camera}\nstate: " in said(await use(rig, "sim_device", {"action": "health"}))
 
 
 class Hung:

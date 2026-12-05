@@ -16,6 +16,7 @@ from sim_mirror.build.runner import TEST_ID_MAX, TESTS_MAX
 from sim_mirror.core.actions import MAX_STEPS
 from sim_mirror.core.device_settings import SPEED_BOUNDS, WAYPOINTS_MAX
 from sim_mirror.core.lanes import LANE_MAX, LANE_PATTERN
+from sim_mirror.core.pressed import HOLD_BOUNDS as PRESS_HOLD_MS
 from sim_mirror.core.recordings import FPS as RECORDING_FPS
 from sim_mirror.core.recordings import LABEL_LENGTH as RECORDING_LABEL_LENGTH
 from sim_mirror.core.recordings import MAX_SECONDS as RECORDING_MAX_SECONDS
@@ -64,7 +65,10 @@ DEVICE_ACTIONS = (
     "reduce_motion",
     "rotate",
     "health",
+    "state",
 )
+#: What `sim_device state` does with the device's baseline: save the state now as it, or put the device back to it.
+BASELINE_ACTIONS = ("save", "reset")
 #: `sim_motion`'s bounds: pictures a second, their width, and the times before, to settle and in all, in milliseconds.
 MOTION_FPS = (10, 120)
 MOTION_WIDTH = (120, 600)
@@ -73,6 +77,18 @@ MOTION_SETTLE_MS = (100, 5000)
 MOTION_MAX_MS = (500, 15000)
 MOTION_TRACK_MAX = 4
 MOTION_IGNORE_MAX = 8
+#: `sim_web`'s actions and bounds.
+WEB_ACTIONS = ("pages", "dom", "style", "text", "box", "console", "eval")
+WEB_SELECTOR_MAX = 500
+WEB_DEPTH = (0, 12)
+WEB_NODES = (1, 300)
+WEB_PROPERTIES_MAX = 40
+WEB_SINCE_S = (1, 3600)
+WEB_EXPRESSION_MAX = 4000
+#: `sim_audit`'s checks and bounds.
+AUDIT_CHECKS = ("all", "native", "web")
+AUDIT_MIN_TARGET = (8, 96)
+AUDIT_FINDINGS = (1, 200)
 #: The ways `sim_device rotate` turns a simulator, named as the app's interface then lies.
 ROTATIONS = ("portrait", "landscape_left", "landscape_right", "upside_down")
 #: `sim_matrix`'s bounds: cells in all, values on one axis, devices, seconds in all, and each picture's width.
@@ -149,6 +165,14 @@ _DESTINATION = {
     '"iOS 26.5" to choose between simulators of one name; for an Android device, another one running here',
 }
 
+#: `sim_act`'s and `sim_motion`'s timeline: what the app logged, crashed with or printed to a web console during each
+#: step (`core.timeline`).
+_TIMELINE: dict[str, Any] = {
+    "oneOf": [{"type": "boolean"}, {"type": "object"}],
+    "description": "true, or {bundle_id, filter, max_lines}: under each step, the app's log lines, crash reports and "
+    "web console lines that came while it ran, by time -- the app last launched here unless bundle_id names one; "
+    "filter keeps lines containing it",
+}
 #: Each tool's description and input schema, by name, in the order a manifest lists them.
 SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
     "sim_device": (
@@ -168,7 +192,11 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "how the app on screen "
         "then lies -- one that runs only upright stays portrait -- and the device stays turned until turned back. "
         "health: whether the device can be seen, read and touched now, each checked on the device -- call it before a "
-        "run of steps on a real device, and when it says not ready, tell the person what stands in the way.",
+        "run of steps on a real device, and when it says not ready, tell the person what stands in the way. "
+        "state: how the device is now -- orientation, appearance, text size, contrast, reduce motion, status bar, "
+        "location, the app in front and the apps running, their permissions (bundle_id adds an app), the input path "
+        "touches take, and a system alert in front; baseline: save keeps it as this device's baseline, and every agent "
+        "is told at its first call when the device no longer matches it; baseline: reset puts it back.",
         schema(
             {
                 "action": {"type": "string", "enum": list(DEVICE_ACTIONS)},
@@ -204,6 +232,16 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "description": "rotate: how the app's interface lies, as its snapshots will say it; landscape_left "
                     "has the app's top along the screen's left edge",
                 },
+                "baseline": {
+                    "type": "string",
+                    "enum": list(BASELINE_ACTIONS),
+                    "description": "state: save the device's state as its baseline, or reset the device to it",
+                },
+                "bundle_id": {
+                    "type": "string",
+                    "maxLength": 255,
+                    "description": "state: an app whose permissions to read, beside the apps running",
+                },
             }
         ),
     ),
@@ -232,7 +270,8 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "A JPEG of the screen, or a region ({view: ref} for exact bounds, a ref for context, or {x, y, w, h} in "
         "points). frames > 1 takes that many, "
         "interval_ms apart, to see an animation. Costs far more than sim_snapshot: use it to check how something "
-        "looks. save_to also writes it to a file -- with return_image: false, only the file -- for evidence.",
+        "looks. save_to also writes it to a file -- with return_image: false, only the file -- for evidence. press: T "
+        "takes the pictures while a finger is held on T for hold_ms, to see its pressed state.",
         schema(
             {
                 "width": {"type": "integer", "minimum": 160, "maximum": 1200},
@@ -248,6 +287,22 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     ".png; numbered -1, -2 ... with frames > 1",
                 },
                 "return_image": {"type": "boolean", "description": "false sends no image, only where it was saved"},
+                "press": {
+                    "oneOf": [{"type": "string"}, {"type": "array"}],
+                    "description": "a ref or a point [x, y] to hold a finger on while the pictures are taken: its "
+                    "pressed state; drives the device, as sim_act does",
+                },
+                "hold_ms": {
+                    "type": "integer",
+                    "minimum": PRESS_HOLD_MS[0],
+                    "maximum": PRESS_HOLD_MS[1],
+                    "description": "with press: how long the finger is down before the first picture (default 300)",
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "description": "with press: it may touch what observe mode keeps agents off (agent.observe)",
+                },
+                "steal": _STEAL,
             }
         ),
     ),
@@ -262,6 +317,9 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         'typing adds to what a field already holds, "clear": true replaces it), {"press": "home" | "lock" | "return" '
         '| "back" | "delete" | "w" ...} -- back, app_switch and the volume on Android --, {"keys": "cmd+shift+t '
         'alt+left"} (chords, space-separated), {"pause": ms}. {"tap": T, "count": 2} double-taps or double-clicks. '
+        '{"press": T, "hold_ms": 400, "capture": true} holds a finger on T, takes the pressed picture before lifting '
+        'it, and answers with it, the element at rest beside it pressed, and how much changed ("capture": {"frames": '
+        '3, "interval_ms": 100, "width": 600} for more; a simulator or Android). '
         '"modifiers": ["command", "shift", "option", "control"] (cmd, alt, ctrl too) on press -- {"press": "w", '
         '"modifiers": ["command"]} -- and, on a macOS app, on tap, long_press, drag, right_click, hover and scroll. '
         'A macOS app also takes {"tap": T, "button": "secondary" | "middle"}, {"right_click": T, "item": "Copy"}, '
@@ -281,7 +339,9 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "true. Where one agent drives a device at a time (device.exclusive: every device, by default), another "
         "agent's call is refused while it has acted in the last 2 minutes. Where agents only observe, "
         "a tap or typing on something like Delete, Save or Sign out or on a switch, a sideways swipe on a list row, or "
-        "submit where such a button is, is refused: pass confirm: true only when the person asked for exactly that.",
+        "submit where such a button is, is refused: pass confirm: true only when the person asked for exactly that. "
+        "timeline: true adds, under each step, the app's log lines, crash reports and web console lines that came "
+        "while it ran.",
         schema(
             {
                 "steps": {
@@ -296,6 +356,7 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                         [{"type": "Milk", "into": "e7", "clear": True}],
                         [{"tap": "e4", "count": 2}],
                         [{"press": "w", "modifiers": ["command"]}],
+                        [{"press": "e4", "hold_ms": 400, "capture": True}],
                     ],
                 },
                 "wait": {
@@ -315,6 +376,7 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "it may have changed since",
                 },
                 "steal": _STEAL,
+                "timeline": _TIMELINE,
             },
             required=("steps",),
         ),
@@ -422,14 +484,19 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "holds and hitches mid-motion, jumps (a change in one picture with stillness either side), when it settled "
         "-- and each tracked region's path in points: how far, how fast, overshoot, one direction or not. track "
         'names regions to follow ({"header": {"view": "e4"}, "list": {"x": 0, "y": 200, "w": 402, "h": 300}}); '
-        "ignore leaves parts out, such as a clock or a caret. expect lists checks, each passed, failed (with the "
+        '{"ref": "e4"} follows an element by re-reading its bounds as it moves rather than by its pixels. On Android '
+        "the app's own frame statistics are read too (app names it; else the app in front), and a host may give "
+        "its own. ignore leaves parts out, such as a clock or a caret. expect lists checks, each passed, failed (with "
+        "the "
         'picture and time) or not judged: {"max_hitch_ms": 50}, {"min_fps": 50}, {"settles_within_ms": 600}, '
         '{"no_jump": true} or {"no_jump": "header"}, {"responds_within_ms": 100, "region": "button"}, '
         '{"moves_with": ["header", "list"], "tolerance_pt": 2}, {"monotonic": "list", "axis": "y"}, {"returns": '
-        '"header"}, {"stays": "bar"}, {"still": "bar", "max_changed_pct": 1}. A failed step or a check that failed or '
-        "was not judged makes the answer an error. A contact sheet and the report are kept in the recording "
-        "folder's motion folder; return_image shows the sheet. Pictures come as fast as the device's screenshots: "
-        "the answer says how many a second it got.",
+        '"header"}, {"stays": "bar"}, {"still": "bar", "max_changed_pct": 1}, {"no_layout_shift": "label"} (moved '
+        'with no gesture), and from frame timings {"jank_pct": 5}, {"max_frame_ms": 32}, {"max_long_task_ms": 50}. '
+        "A failed step or a check that failed or was not judged makes the answer an error. A contact sheet and the "
+        "report are kept in the recording folder's motion folder; return_image shows the sheet. Pictures come as fast "
+        "as the device's screenshots: the answer says how many a second it got. timeline: true adds what the app "
+        "logged, crashed with or printed to a web console while each step ran.",
         schema(
             {
                 "steps": {
@@ -445,7 +512,14 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "maxProperties": MOTION_TRACK_MAX,
                     "additionalProperties": {"oneOf": [{"type": "string"}, {"type": "object"}]},
                     "description": 'regions to follow, by a name of your own: {"view": "e4"} for an element\'s '
-                    'bounds, or {"x", "y", "w", "h"} in points',
+                    'bounds then followed by its pixels, {"ref": "e4"} for the element followed by its bounds, read '
+                    'again as it moves, or {"x", "y", "w", "h"} in points',
+                },
+                "app": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "the app whose own frame timings to read (an Android package; default: the one in "
+                    "front)",
                 },
                 "ignore": {
                     "type": "array",
@@ -514,6 +588,113 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "description": "touch refs as your last snapshot has them, without reading the screen again",
                 },
                 "steal": _STEAL,
+                "timeline": _TIMELINE,
+            }
+        ),
+    ),
+    "sim_web": (
+        "Read the web content of an app's web view (WKWebView on a simulator, WebView on Android) through its engine's "
+        "inspector -- for a hybrid app whose screen accessibility cannot read. The web view must be inspectable: "
+        "isInspectable = true in a debug build on iOS 16.4+, WebView.setWebContentsDebuggingEnabled(true) on Android. "
+        "pages lists what can be read; dom gives elements under selector (default body) with their bounds in the "
+        "page's CSS pixels and in screen points, and a tap point sim_act takes as [x, y]; style gives computed style "
+        "of selector; text gives an element's lines, its last glyph's rect, its scroll and client sizes and how much "
+        "of its text is hidden (a clamp, an ellipsis); box gives scroll, client and offset sizes; console gives what "
+        "the page logged since since_s, watched from the first call; eval runs your own JavaScript, only when "
+        "agent.web_evaluate is on. The first read that needs screen points draws a square on the page for a moment "
+        "to find it on the screen.",
+        schema(
+            {
+                "action": {"type": "string", "enum": list(WEB_ACTIONS)},
+                "page": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "a page's id from pages, or its app's name, bundle id or pid (default: the first "
+                    "page of the app in front)",
+                },
+                "selector": {
+                    "type": "string",
+                    "maxLength": WEB_SELECTOR_MAX,
+                    "description": "a CSS selector: dom's root (default body); required by style, text and box",
+                },
+                "depth": {
+                    "type": "integer",
+                    "minimum": WEB_DEPTH[0],
+                    "maximum": WEB_DEPTH[1],
+                    "description": "dom: how many levels below the root (default 3)",
+                },
+                "max_nodes": {
+                    "type": "integer",
+                    "minimum": WEB_NODES[0],
+                    "maximum": WEB_NODES[1],
+                    "description": "dom: the most elements listed (default 60)",
+                },
+                "hidden": {"type": "boolean", "description": "dom: list elements that are not shown too"},
+                "properties": {
+                    "type": "array",
+                    "maxItems": WEB_PROPERTIES_MAX,
+                    "items": {"type": "string", "maxLength": 64},
+                    "description": "style: the CSS properties to read (default: those that decide whether text and "
+                    "boxes show)",
+                },
+                "all": {"type": "boolean", "description": "style: every element selector matches, up to 10"},
+                "since_s": {
+                    "type": "integer",
+                    "minimum": WEB_SINCE_S[0],
+                    "maximum": WEB_SINCE_S[1],
+                    "description": "console: only messages from the last this many seconds",
+                },
+                "expression": {
+                    "type": "string",
+                    "maxLength": WEB_EXPRESSION_MAX,
+                    "description": "eval: JavaScript whose value is answered as JSON",
+                },
+                "confirm": {
+                    "type": "boolean",
+                    "description": "eval: run it under observe mode (agent.observe); only when the person asked",
+                },
+            },
+            ("action",),
+        ),
+    ),
+    "sim_audit": (
+        "Find layout glitches and accessibility problems on the screen now, measured rather than looked for. Native, "
+        "from the element tree (any device): controls smaller than min_target points, controls overlapping each "
+        "other, off the screen or covered by a bar or the keyboard, controls with no label, text read as cut short. "
+        "Web (an inspectable web view, as sim_web reads it): text clamped or ellipsized with content hidden "
+        "(scrollHeight > clientHeight), content wider than the viewport, controls another element covers at their "
+        "middle, controls under min_target CSS pixels, fixed elements outside the viewport, unlabeled controls. Each "
+        "finding has its ref (a snapshot ref, or the element's CSS path and a tap point), kind, severity and what was "
+        "measured; return_image also shows a screenshot with each finding outlined and numbered.",
+        schema(
+            {
+                "checks": {
+                    "type": "string",
+                    "enum": list(AUDIT_CHECKS),
+                    "description": "native, web, or all (default)",
+                },
+                "min_target": {
+                    "type": "integer",
+                    "minimum": AUDIT_MIN_TARGET[0],
+                    "maximum": AUDIT_MIN_TARGET[1],
+                    "description": "the smallest a control may be, in points or CSS pixels (default 44; 48 on Android)",
+                },
+                "page": {
+                    "type": "string",
+                    "maxLength": 200,
+                    "description": "the page whose web content is checked, as sim_web takes it (default: the app in "
+                    "front's)",
+                },
+                "max_findings": {
+                    "type": "integer",
+                    "minimum": AUDIT_FINDINGS[0],
+                    "maximum": AUDIT_FINDINGS[1],
+                    "description": "the most findings listed (default 50)",
+                },
+                "return_image": {
+                    "type": "boolean",
+                    "description": "also show a screenshot with each finding outlined and numbered",
+                },
             }
         ),
     ),

@@ -66,6 +66,10 @@ class FakeDaemon:
         self.refuse_tokens: bytes | None = None
         #: The status the lease route refuses with, when it does.
         self.refuse_lease: int | None = None
+        #: The scopes it says it serves now (`/api/v1/admin/in-use`); None answers that route with an error.
+        self.in_use: list[dict[str, Any]] | None = []
+        #: The protocol it says it speaks.
+        self.protocol: object = 1
         self.lock = threading.Lock()
 
     def __call__(self, request: urllib.request.Request, timeout: float) -> Response:
@@ -78,10 +82,14 @@ class FakeDaemon:
         if path == "/healthz":
             nonce = urllib.parse.parse_qs(query).get("nonce", [""])[0]
             proof = "forged" if self.impostor else health.proof(ADMIN, nonce)
-            data = {"port": 7466, "proof": proof, "server": self.server}
+            data = {"port": 7466, "proof": proof, "server": self.server, "protocol": self.protocol}
             return Response(json.dumps({"ok": True, "data": data}).encode())
         if path == "/api/v1/admin/tokens" and self.refuse_tokens is not None:
             raise urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, io.BytesIO(self.refuse_tokens))  # type: ignore[arg-type]
+        if path == "/api/v1/admin/in-use":
+            if self.in_use is None:
+                raise urllib.error.HTTPError(request.full_url, 500, "No", {}, io.BytesIO(b"{}"))  # type: ignore[arg-type]
+            return Response(json.dumps({"ok": True, "data": {"scopes": self.in_use}}).encode())
         if path == "/api/v1/agent/lease" and self.refuse_lease is not None:
             raise urllib.error.HTTPError(request.full_url, self.refuse_lease, "No", {}, io.BytesIO(b"{}"))  # type: ignore[arg-type]
         answers: dict[tuple[str, str], Any] = {
@@ -251,7 +259,20 @@ def test_a_daemon_an_older_relay_started_again_is_replaced_at_a_later_call_and_t
     assert client.server is None, "the relay's own client is left to its thread"
     daemon.server = "sim-mirror/99.0.0"
     clock.advance(15)
-    assert watch.check() is None, "a newer daemon is used as it is"
+    assert watch.check() == (
+        "the SimMirror daemon now runs 99.0.0, newer than this MCP server's 3.10.0: its tools are served as 3.10.0 "
+        "lists them. Reconnect this MCP server for 99.0.0's."
+    ), "a newer daemon is used as it is, and the relay told once how to get its tools"
+    clock.advance(15)
+    assert watch.check() is None and retired == ["sim-mirror/3.9.0"], "said once"
+    daemon.server, daemon.in_use = "sim-mirror/3.9.0", [{"scope": "tp-2", "agent": True, "building": False}]
+    clock.advance(15)
+    assert watch.check() == (
+        "the SimMirror daemon runs 3.9.0, older than this MCP server's 3.10.0, and other sessions use it, so it was "
+        "left running and its tools may not be 3.10.0's. Once they are done, reconnect this MCP server to use 3.10.0's."
+    )
+    clock.advance(15)
+    assert watch.check() is None and retired == ["sim-mirror/3.9.0"], "an older daemon in use is never replaced"
     daemon.up = False
     clock.advance(15)
     assert watch.check() is None, "a daemon that is not there is the reviver's to bring back"
@@ -516,3 +537,62 @@ def test_a_sessions_label_reaches_the_daemon_in_a_header_from_the_relays_environ
     assert labelled[:2] == ["--header", "X-SimMirror-Label=SIM_MIRROR_AGENT_LABEL"]
     assert not any("ticket" in part for part in labelled), "the label itself is never in argv"
     assert launcher.session_label("x" * 500, {}) == "x" * launcher.LABEL_MAX
+
+
+def test_a_daemon_answering_500_is_said_to_be_a_failing_daemon_not_a_stranger() -> None:
+    def failing(request: urllib.request.Request, timeout: float) -> Response:
+        raise urllib.error.HTTPError(request.full_url, 500, "Internal Server Error", {}, io.BytesIO(b"{}"))  # type: ignore[arg-type]
+
+    with pytest.raises(DaemonUnavailable, match=r"answered HTTP 500 rather than proving .* read its log"):
+        ensure_daemon(DaemonClient(URL, ADMIN, opener=failing), pytest.fail)
+    assert "not your SimMirror daemon" in launcher.impostor(URL, 404)
+
+
+def test_a_daemon_of_this_version_beside_another_is_needed_only_for_another_protocol_or_an_older_one_in_use() -> None:
+    daemon = FakeDaemon(server="sim-mirror/3.9.0")
+    client = DaemonClient(URL, ADMIN, opener=daemon)
+    assert launcher.needs_side(client, "3.10.0") is None, "an older daemon nobody uses is replaced"
+    daemon.in_use = [{"scope": "tp-2", "agent": False, "building": False}]
+    assert launcher.needs_side(client, "3.10.0") is None, "a device it runs with no agent on it is no use"
+    daemon.in_use = [{"scope": "tp-2", "agent": False, "building": True}]
+    assert launcher.needs_side(client, "3.10.0") == (
+        "the SimMirror daemon running (3.9.0) is older than 3.10.0, and other sessions still use it"
+    )
+    daemon.in_use = None
+    assert launcher.needs_side(client, "3.10.0") is not None, "one whose use cannot be read is taken to be used"
+    daemon.server, daemon.protocol = "sim-mirror/4.0.0", 2
+    assert launcher.needs_side(client, "3.10.0") == (
+        "the SimMirror daemon running (4.0.0) speaks protocol 2, not this version's"
+    )
+    daemon.protocol = 1
+    assert launcher.needs_side(client, "3.10.0") is None, "a newer daemon of the same protocol serves this version"
+    daemon.up = False
+    assert launcher.needs_side(client, "3.10.0") is None, "nothing runs: the usual daemon is started"
+
+
+def test_the_protocol_and_version_comparisons() -> None:
+    assert launcher.compatible(None) and launcher.compatible(1) and launcher.compatible("1.4")
+    assert not launcher.compatible(2) and not launcher.compatible("x")
+    assert launcher.newer("sim-mirror/3.14.0", "3.13.1") and not launcher.newer("sim-mirror/3.13.1", "3.13.1")
+    assert not launcher.newer(None)
+
+
+def test_a_daemon_beside_another_is_stopped_once_no_session_uses_it() -> None:
+    daemon = FakeDaemon()
+    client = DaemonClient(URL, ADMIN, opener=daemon)
+    stopped: list[str] = []
+    daemon.in_use = [{"scope": "tp-1", "agent": True}]
+    assert launcher.retire_if_unused(client, lambda: stopped.append("x")) is False
+    daemon.in_use = []
+    assert launcher.retire_if_unused(client, lambda: stopped.append("x")) is True and stopped == ["x"]
+    daemon.up = False
+    assert launcher.retire_if_unused(client, lambda: stopped.append("y")) is False and stopped == ["x"]
+
+
+def test_the_reconnect_hint_is_the_clients_own_where_it_names_one() -> None:
+    assert launcher.reconnect_hint({}) == "reconnect this MCP server"
+    assert launcher.reconnect_hint({launcher.RECONNECT_ENV: "  run /mcp   reconnect "}) == "run /mcp reconnect"
+    assert launcher.stopped_on_purpose({launcher.RECONNECT_ENV: "run /mcp reconnect"}).endswith(
+        "Call again to start it, or run /mcp reconnect."
+    )
+    assert launcher.stopped_on_purpose({}) == launcher.STOPPED_ON_PURPOSE

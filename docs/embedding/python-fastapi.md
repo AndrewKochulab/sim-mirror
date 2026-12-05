@@ -19,6 +19,7 @@ package may change.
 | `Scope` | What devices, settings and agents are grouped by: `Scope(id, group, label)` |
 | `ConfigSource`, `StateStore`, `Policy`, `Authenticator`, `UsageProbe`, `DeviceMemory` | The seams a host implements |
 | `InputPause` | An optional seam: a person's "hands off" for agents |
+| `FrameTimingSource` | An optional seam: frame timings measured inside the app, for `sim_motion` |
 | `SimConfig`, `HostCopy` | Settings, and the words messages use |
 | `Person`, `Caller`, `Admission`, `Refused`, `HeldDevice` | What an authenticator answers, and how it refuses |
 | `create_http_router`, `create_socket_router`, `create_agent_router` | The routes to mount |
@@ -42,6 +43,7 @@ shares one. The `label` names the device: `<device.name_prefix> · <label>`.
 | `Authenticator` | Who a person's request, an agent's call and a screen socket are, or `Refused(status, message)` | Before anything else on every route |
 | `UsageProbe` | Whether an agent holds a device, so it is not stopped as idle | By the reaper |
 | `InputPause` (optional) | Whether a person has paused agents' gestures on a device -- a real phone in their hand | Before each batch of agent steps, and each gesture in it |
+| `FrameTimingSource` (optional) | What the app itself measured of its frames over a `sim_motion` capture -- a web view's `requestAnimationFrame` intervals, long tasks and layout shifts | `begin(device, app)` as the capture starts, `end(device, app)` once it settles |
 | `HostCopy` | The words for where settings are, what a scope is called, and the doctor hint | In every message |
 
 Share the **claims** folder with every other SimMirror on the Mac: answer `StateStore.claims_dir()` with
@@ -56,6 +58,16 @@ A `HostCopy` subclass that rewrites a message keeps it: SimMirror never changes 
 needed more to go on, a method beside it says it, and falls back to your rewrite of the old one until you rewrite the
 new one too. `claimed_of_kind(owner, pid, kind)` and `in_use_elsewhere_of_kind(kind)` are those for `claimed` and
 `device_in_use_elsewhere`, which say "simulator" whatever the device is: given `"physical"`, the new ones say "device".
+
+### Frame timings
+
+Pass `Runtime.build(frame_timings=...)` an object with `async begin(device, app)` and `async end(device, app)`. `end`
+answers a mapping -- `frames`, `janky_frames`, `frame_ms` (each frame's milliseconds), `missed_vsync`, `long_tasks`
+(`[{"at_ms", "ms"}]`), `layout_shifts` (`[{"at_ms", "score"}]`), `source`, `app` and `note`, each optional, times
+from `begin` -- or None. SimMirror moves the times onto its pictures' clock, reports them under the answer's `timings`,
+and judges `jank_pct`, `max_frame_ms`, `max_long_task_ms` and `no_layout_shift: true` against them
+([Frame timings](../motion-checks.md#frame-timings)). A malformed answer or an exception is reported in the answer and
+never fails the capture.
 
 ## Real devices
 

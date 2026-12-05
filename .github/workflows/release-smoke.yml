@@ -1,0 +1,75 @@
+name: Release smoke
+
+# Installs the latest SimMirror from PyPI the way a person does today -- fresh dependency resolution, no lock file --
+# starts its daemon in a home of its own, and checks it answers: `version`, `serve`, `/healthz`, `doctor --json` and
+# the MCP server's tools, without a device (scripts/release_smoke.py). A release that was green when it shipped can
+# break later, when a dependency it allows publishes a version that breaks it; this finds that within a day.
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  # After each release is published: that release, once PyPI serves it.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  # By hand: `gh workflow run "Release smoke"`, optionally `-f version=3.13.1`.
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "A version to check instead of the latest"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-smoke-${{ github.event_name }}-${{ github.event.workflow_run.head_branch || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Install and start
+    # A release whose own workflow failed published nothing to check.
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      # The pins are commits: actions/checkout v7.0.1, astral-sh/setup-uv v10.3.0.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
+      - name: Choose the version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.workflow_run.head_branch }}
+          ASKED: ${{ github.event.inputs.version }}
+        run: |
+          case "$EVENT" in
+            workflow_run) version="${TAG#v}" ;;
+            workflow_dispatch) version="$ASKED" ;;
+            *) version="" ;;
+          esac
+          if [ -n "$version" ] && ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([a-z0-9.+-]*)$'; then
+            echo "not a version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Wait until PyPI serves it
+        if: steps.version.outputs.version != ''
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for _ in $(seq 1 60); do
+            if curl -fsS -o /dev/null "https://pypi.org/pypi/sim-mirror/$VERSION/json"; then exit 0; fi
+            sleep 15
+          done
+          echo "PyPI does not serve sim-mirror $VERSION after 15 minutes" >&2
+          exit 1
+      - name: Install, start and check
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -n "$VERSION" ]; then spec="sim-mirror==$VERSION"; else spec="sim-mirror@latest"; fi
+          uv run --no-project python scripts/release_smoke.py -- uvx --refresh "$spec"

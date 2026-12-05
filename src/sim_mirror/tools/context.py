@@ -31,6 +31,7 @@ from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import Capability, ReportsStarting, ReportsTrouble
 from sim_mirror.connectors.iphone.connector import DRIVEN
 from sim_mirror.core.actions import AgentActions
+from sim_mirror.core.device_state import Baselines
 from sim_mirror.core.instance import READY, STALLED, DeviceInstance
 from sim_mirror.core.manager import DeviceManager, SimulatorUnavailable
 from sim_mirror.core.recordings import Recordings
@@ -38,7 +39,7 @@ from sim_mirror.core.selections import Agent, Selections
 from sim_mirror.core.signing import SigningTeams
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.scope import Scope
-from sim_mirror.seams import Caller
+from sim_mirror.seams import Caller, FrameTimingSource
 from sim_mirror.tools.results import Result, ToolRefused
 from sim_mirror.tools.schemas import SCHEMAS
 from sim_mirror.validation import Invalid, whole
@@ -111,6 +112,10 @@ class ToolContext:
     per_agent: bool = False
     #: The folder each agent named for its builds, kept for its later calls; None where nothing is kept.
     folders: Folders | None = None
+    #: Frame timings the host measures inside the app, for `sim_motion`; None where it measures none.
+    frame_timings: FrameTimingSource | None = None
+    #: Each device's saved baseline (`core.device_state`); None where none is kept.
+    baselines: Baselines | None = None
 
     @property
     def scope(self) -> Scope:

@@ -330,6 +330,9 @@ class DeviceSession:
     #: What draws an agent's pointer, touches and current action on the device's own display, where the connector
     #: can -- a macOS app's overlay over its window; None where only viewers draw them.
     presence: Presence | None = None
+    #: The way this session's touches reach the device -- ``dtuhid`` or ``indigo`` for a simulator's helper -- where
+    #: the connector chooses one; None where it does not.
+    input_path: str | None = None
     _closed: bool = field(default=False, init=False)
 
     @property
