@@ -15,6 +15,7 @@ Each folder is one way to use SimMirror, small enough to copy.
 | [token-budget](token-budget/) | Measuring what each tool's answer costs an agent |
 | [app-sdk](app-sdk/) | An iOS app sharing its own views through SimMirrorKit: icon buttons, a tap gesture, a hand-drawn control with a describer, `.simMirror` tags |
 | [motion-lab](motion-lab/) | An iOS app with a pressed tint, a smooth and a janky animation and a late layout shift, to try `sim_motion` and pressed-state capture against |
+| [web-view-app](web-view-app/) | A hybrid app's WKWebView with a clamped paragraph, a small, a covered and an overflowing control, for `sim_web` and `sim_audit` |
 | [android-app](android-app/) | An Android app and its instrumented tests, which `sim_build_run` and `sim_test` build with its Gradle wrapper |
 
 Every example assumes a Mac with Xcode and a booted-or-bootable simulator -- android-app, the Android SDK and an

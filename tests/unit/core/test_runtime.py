@@ -9,6 +9,8 @@ import dataclasses
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from sim_mirror.build.xcodebuild import BuildRunner
 from sim_mirror.config.toml_source import TomlConfigSource
 from sim_mirror.connectors.app.merge import AppHierarchyMerge
@@ -182,6 +184,8 @@ async def test_an_agent_is_offered_its_tools_only_while_the_simulator_and_its_ag
         "sim_app",
         "sim_record",
         "sim_motion",
+        "sim_web",
+        "sim_audit",
     ]
     said = await runtime.call(CALLER, "sim_device", {})
     assert said["content"][0]["text"] == f"No simulator is running here; sim_device boot starts one.\n{VERSION_LINE}"
@@ -214,7 +218,17 @@ async def test_a_view_only_mirror_lists_every_tool_and_refuses_a_touch_saying_wh
     tmp_path: Path,
 ) -> None:
     rig = DeviceRig(tmp_path, idb=FakeConnector("idb", available=False))
-    every = ["sim_device", "sim_snapshot", "sim_screenshot", "sim_act", "sim_app", "sim_record", "sim_motion"]
+    every = [
+        "sim_device",
+        "sim_snapshot",
+        "sim_screenshot",
+        "sim_act",
+        "sim_app",
+        "sim_record",
+        "sim_motion",
+        "sim_web",
+        "sim_audit",
+    ]
     runtime = runtime_over(rig)
     assert [tool["name"] for tool in (await runtime.manifest(CALLER.scope))["tools"]] == every
     rig.config.set(ocr_mode="off")
@@ -631,3 +645,28 @@ def test_an_agent_builds_in_its_own_tokens_folder_where_the_host_gives_one_and_f
     assert runtime.tool_context(A).folders is runtime.folders
     runtime.let_go("agent-a")
     assert runtime.folders.of(A) is None and runtime.folders.of(B) == tmp_path / "demo-feature-y"
+
+
+async def test_an_agents_first_call_says_how_the_device_differs_from_its_saved_baseline_once(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    rig = DeviceRig(tmp_path)
+    runtime = runtime_over(rig)
+    assert await runtime._drifted(CALLER, False) == [], "no device yet"
+    instance = await runtime.manager.ensure(CALLER.scope)
+    assert instance.task is not None
+    await instance.task
+    runtime.baselines.save(instance.udid, {"appearance": "dark"})
+    rig.xcrun.on("simctl", "ui", instance.udid, "appearance", out="light\n")
+    first = said(await runtime.call(CALLER, "sim_device", {}))
+    assert first.startswith(f"note: {instance.name} differs from its saved baseline -- appearance: was dark, now light")
+    assert "differs" not in said(await runtime.call(CALLER, "sim_device", {})), "told once"
+    other = Caller(CALLER.scope, key="agent-2", title="Claude")
+    assert not said(await runtime.call(other, "sim_device", {"action": "state"})).startswith("note:"), "state says it"
+
+    async def broken(*args: object) -> None:
+        raise RuntimeError("unreadable")
+
+    runtime.baselines.drift_note = broken  # type: ignore[method-assign]
+    assert await runtime._drifted(Caller(CALLER.scope, key="agent-3", title="Claude"), False) == []
+    assert "could not compare" in caplog.text

@@ -93,7 +93,11 @@ class SimConfig:
     agent_observe_words: str
     #: Language codes separated by commas (`config.observe_languages`), or empty.
     agent_observe_languages: str
+    #: Whether `sim_web eval` may run an agent's own script in a page.
+    web_evaluate: bool
     ocr_mode: Literal["off", "fallback", "merge"]
+    #: Whether a snapshot whose accessibility says nothing reads the page in front through its inspector.
+    web_content: bool
     ocr_level: Literal["accurate", "fast"]
     #: Language codes separated by commas (`schema.language_codes`), or empty.
     ocr_languages: str

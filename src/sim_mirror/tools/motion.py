@@ -24,6 +24,7 @@ import asyncio
 import base64
 import json
 import re
+import time
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -36,12 +37,13 @@ from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.motion import MotionCapture
 from sim_mirror.core.recordings import RecordingRefused, default_folder, label_slug, recording_stem
 from sim_mirror.core.refusals import ObserveGuard
+from sim_mirror.core.timeline import timeline
 from sim_mirror.perception.motion.analysis import Motion, analyse, report
 from sim_mirror.perception.motion.checks import CheckRefused, Verdict, judge, parse, passed
 from sim_mirror.perception.motion.frames import PictureUnreadable, Rect
 from sim_mirror.perception.motion.sheet import contact_sheet, pick
 from sim_mirror.storage.private import ensure_private_dir, write_atomic
-from sim_mirror.tools.act import pressed_blocks
+from sim_mirror.tools.act import pressed_blocks, timeline_arg
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require, whole_arg
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
 from sim_mirror.tools.schemas import (
@@ -126,6 +128,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     app = args.get("app")
     if app is not None and (not isinstance(app, str) or not APP.match(app)):
         raise ToolRefused("app is a bundle id or an Android package, such as com.example.app")
+    wanted = timeline_arg(args.get("timeline"))
     instance = await ready_device(ctx)
     if steps is not None:
         require(ctx, instance, (Capability.INPUT_TOUCH,), "sim_motion's steps")
@@ -146,7 +149,11 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     }
     ignore = [_rect(await ctx.actions.area(instance, ctx.caller, where, limit)) for where in ignore_args]
 
+    #: When the steps began playing, on this Mac's clock -- or the capture, with no steps.
+    began: list[float] = []
+
     async def play() -> Acted:
+        began.append(time.time())
         return await ctx.actions.perform(
             instance,
             ctx.caller,
@@ -170,6 +177,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     )
     timing = Timing(instance, control=ctx.manager.control(instance), host=ctx.frame_timings, app=app, clock=ctx.clock)
     await timing.begin()
+    measured = time.time()
     captured = await capture.run(
         play if steps is not None else None,
         before_s=numbers["before_ms"] / 1000,
@@ -219,6 +227,10 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     if captured.reads_trouble:
         said["bounds_error"] = captured.reads_trouble
     lines = [*(acted.text.splitlines() if acted is not None else []), *summary(said, trouble)]
+    if wanted is not None:
+        started = began[0] if began else measured
+        starts = [started + mark for mark in acted.marks] if acted is not None else [measured]
+        lines += await timeline(instance, ctx.manager.control(instance), wanted, measured, starts)
     if acted is not None and acted.failed and await ctx.manager.gone(ctx.scope, ctx.udid):
         lines.append(SHUT_DOWN)
     error = (acted is not None and acted.failed) or said["passed"] is False

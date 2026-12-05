@@ -2,7 +2,8 @@
   "mcpServers": {
     "device": {
       "command": "uvx",
-      "args": ["--from", "sim-mirror==3.13.1", "sim-mirror", "mcp"]
+      "args": ["--from", "sim-mirror==3.13.1", "sim-mirror", "mcp"],
+      "env": {"SIM_MIRROR_RECONNECT_HINT": "run /mcp reconnect"}
     }
   }
 }

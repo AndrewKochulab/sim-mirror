@@ -19,7 +19,9 @@ screenshot shows only where things ended; `sim_screenshot` `frames` are too few 
 4. Read the answer's first line: pictures a second. A check is **not judged** when they came too slowly to tell, or a
    region left the screen or changed past recognising; never report it as passed. Android and phones without a
    cable screen give a few pictures a second: claim only coarse results there, or from frame timings.
-5. On a failure, look at the contact sheet (`return_image: true`, or the kept PNG): the failing picture and the one
+5. `timeline: true` adds the log lines, crashes and console lines that came under each step: what the app said
+   while it moved.
+6. On a failure, look at the contact sheet (`return_image: true`, or the kept PNG): the failing picture and the one
    before it are on it. Report the check, its detail, the time, and the evidence path; the sheet and JSON report are
    local evidence like any other.
 

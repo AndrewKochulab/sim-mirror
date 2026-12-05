@@ -6,7 +6,7 @@
 | `agent.tools`/`enabled` off | Explain the scope setting. Change it only within requested setup; host policy still applies. |
 | Daemon unreachable | The standard launcher recovers refused connections. A host relay may need its host restarted or `serve --detach`; follow its message. Never replay uncertain actions. |
 | Daemon deliberately stopped | Resume only when the current task authorizes using it again; the next call/reconnection may start it. |
-| Wrong daemon/version/port | Compare client configuration with `sim_device info`. Never send credentials to an unverified listener or disable authentication checks. |
+| Wrong daemon/version/port | Compare client configuration with `sim_device info`; a version `note:` says how to reconnect. Never stop a daemon others use, trust an unverified listener or disable authentication. |
 | Wrong project/worktree | Check root/scope; pass build `folder`. Run `doctor` in the worktree for missing settings. Copy settings only when requested, preserving overrides. |
 | View-only simulator | Follow the connector reason. Inspect `helper status` for availability/version; build/install a dependency only within authorized setup. |
 | Stale/covered ref | Snapshot again or scroll into view. Do not use `allow_stale` or coordinates to bypass a refusal. |

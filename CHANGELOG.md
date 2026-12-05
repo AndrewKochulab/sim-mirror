@@ -8,6 +8,47 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Added
 
+- `sim_device state` says how the device was left: how the app lies, appearance, text size, contrast, reduce motion,
+  the status bar's overrides, a location SimMirror set, the app in front, the apps running, the permissions a
+  simulator's apps were granted or denied (or an Android app's runtime permissions), which input path a simulator
+  takes touches through, and a system alert waiting in front. `sim_device info` and `health` end with a short
+  `state:` line. `baseline: "save"` keeps the device's look as its baseline; every agent's first call on it then
+  starts with a note when the device no longer matches, and `baseline: "reset"` puts it back, saying what it could
+  not (docs/device-state.md).
+- `timeline` on `sim_act` and `sim_motion`: under the steps, the app's log lines, its crashes and crash reports, and
+  a web console's lines that came while each step played, bounded (`max_lines`), filtered (`filter`) and for the app
+  named (`bundle_id`) or launched last (docs/step-timeline.md). The app-sdk example crashes on purpose when launched
+  with `-timelineDemo`, to try it.
+- Sessions of different versions share the daemon without breaking each other. A newer daemon serves older clients
+  of the same protocol major, and tells each once how to reconnect for its tools. An older daemon is replaced only
+  when no session holds a lease on it and nothing builds; otherwise the newer session runs its own version's daemon
+  beside it, with the same state and device claims, its own run and log folders and port, stopped when its last
+  session leaves. Where a reconnect helps, messages say how -- the Claude plugin's server says `run /mcp reconnect`,
+  and `SIM_MIRROR_RECONNECT_HINT` sets any client's words -- and a daemon whose health check answers HTTP 500 is said
+  to be one failing to start, with where its log is, rather than "not your SimMirror daemon"
+  (docs/installation.md#several-versions-at-once).
+- A daily Release smoke workflow, and after every release: it installs SimMirror from PyPI with fresh dependency
+  resolution, starts its daemon in a home of its own and checks `/healthz`, `doctor --json` and the MCP server's tools,
+  failing loudly when a dependency's new release breaks an install (`scripts/release_smoke.py`).
+- `sim_web` reads a hybrid app's web content through its engine's inspector: a WKWebView on an iOS simulator (the
+  simulator's Web Inspector socket) and a WebView on Android (its DevTools socket, through adb). `pages` lists what can
+  be read; `dom`, `style`, `text`, `box` and `console` read the app in front's page or the one `page` names, each
+  element in CSS pixels and in screen points with a tap point. `text` says why a paragraph stops short -- its line
+  clamp, scroll and client sizes, how many glyphs are hidden and where the last one is. `eval` runs the agent's own
+  JavaScript only while the new sensitive setting `agent.web_evaluate` is on (off by default), and in observe mode only
+  with `confirm: true`. A page that is not inspectable is refused with the app setting that would make it so; a real
+  iPhone and a Mac app are refused saying why. To place a page on the screen, the inspector outlines a square on it for
+  a moment, read in two screenshots, in whatever way the app is turned.
+- `sim_audit` measures the screen for layout and accessibility glitches: from the element tree, controls under
+  `min_target` (44 points, 48 on Android), overlapping, off the screen, under a bar or the keyboard, or unlabeled, and
+  text cut short; from an inspectable page, text clamped or ellipsized with content hidden, content wider than its box
+  or the viewport, controls another element covers, small, unlabeled or off the viewport, and fixed elements outside
+  it. Each finding has its ref, kind, severity, measured values and place on the screen, and `return_image` outlines
+  each on a screenshot.
+- A snapshot of an app whose accessibility says nothing reads its inspectable web view's page -- controls, headings,
+  text and fields, as refs -- before its pixels, while the new setting `perception.web` is on (the default).
+- `examples/web-view-app`: a WKWebView app with a clamped paragraph and small, covered and overflowing controls, and
+  [Web content and layout audits](docs/web-content.md).
 - Pressed states can be captured. A `press` step with a target and `hold_ms` (0 to 5000) holds a finger down that
   long; with `capture` -- `true`, or `{"frames", "interval_ms", "width"}` for up to 6 pictures -- it takes pictures
   while the finger is still down, and answers with them, when each was taken after the finger went down, how much of

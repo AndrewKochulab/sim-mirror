@@ -27,6 +27,10 @@ _BUNDLE_ID = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.-]{0,254}\Z")
 _PID = re.compile(r":\s*(\d+)\s*\Z")
 #: How ``launchctl print`` says how many times launchd has started a job.
 _RUNS = re.compile(r"^\s*runs = (\d+)\s*$", re.MULTILINE)
+#: How ``launchctl list`` names a running app's job: its pid, its last exit status, then ``UIKitApplication:<bundle>[``.
+_APP_JOB = re.compile(r"^\s*(\d+)\s+\S+\s+UIKitApplication:([A-Za-z0-9][A-Za-z0-9.-]*)\[", re.MULTILINE)
+#: What a defaults domain or key may be named, read inside the simulator.
+_DEFAULTS_NAME = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,254}\Z")
 #: What simctl says for an app the device does not have (NSPOSIXErrorDomain, code 2).
 _NOT_INSTALLED = "No such file or directory"
 
@@ -293,6 +297,16 @@ class Simctl:
         """Put text on the device's pasteboard -- how any Unicode reaches a field, whatever the keyboard layout."""
         await self._run("pbcopy", _udid(udid), input_data=text.encode("utf-8"))
 
+    async def getenv(self, udid: str, name: str) -> str | None:
+        """An environment variable of a booted device's launchd -- ``RWI_LISTEN_SOCKET``, its web inspector's socket --
+        or None when it has none."""
+        if not re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", name):
+            raise SimctlError(f"not an environment variable's name: {name!r}")
+        result = await self._run("getenv", _udid(udid), name, tolerate=("while not booting or booted",))
+        value = result.out.strip()
+        # simctl says "'NAME' not found", and succeeds, for a variable the device does not have.
+        return value if result.ok and value and not value.endswith("not found") else None
+
     async def appearance(self, udid: str, mode: str) -> None:
         if mode not in APPEARANCES:
             raise SimctlError(f"not an appearance: {mode!r}")
@@ -381,6 +395,30 @@ class Simctl:
             return None
         found = _RUNS.search(result.out)
         return int(found.group(1)) if found else None
+
+    async def status_bar_overrides(self, udid: str) -> list[str]:
+        """What the status bar is overridden with now, one ``Name: value`` line each; none for the device's own."""
+        result = await self._run("status_bar", _udid(udid), "list")
+        return [
+            line.strip()
+            for line in result.out.splitlines()
+            if ":" in line and not line.startswith("Current Status Bar Overrides") and not line.startswith("=")
+        ]
+
+    async def running_apps(self, udid: str) -> dict[int, str]:
+        """The apps running on the booted device, by pid: each app's job as its launchd lists it."""
+        result = await self._run("spawn", _udid(udid), "launchctl", "list", timeout=10.0)
+        return {int(pid): bundle for pid, bundle in _APP_JOB.findall(result.out)}
+
+    async def default(self, udid: str, domain: str, key: str) -> str | None:
+        """One of the booted device's own defaults, as ``defaults read`` prints it; None when it is not set."""
+        if not _DEFAULTS_NAME.match(domain) or not _DEFAULTS_NAME.match(key):
+            raise SimctlError(f"not a defaults domain and key: {domain!r} {key!r}")
+        try:
+            result = await self._run("spawn", _udid(udid), "defaults", "read", domain, key, timeout=10.0)
+        except SimctlError:
+            return None
+        return result.out.strip()
 
     async def log_show(self, udid: str, *, since_s: int, predicate: str) -> str:
         """The device's unified log for the last `since_s` seconds that `predicate` matches, compact."""

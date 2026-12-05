@@ -31,6 +31,7 @@ from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import Capability, ReportsStarting, ReportsTrouble
 from sim_mirror.connectors.iphone.connector import DRIVEN
 from sim_mirror.core.actions import AgentActions
+from sim_mirror.core.device_state import Baselines
 from sim_mirror.core.instance import READY, STALLED, DeviceInstance
 from sim_mirror.core.manager import DeviceManager, SimulatorUnavailable
 from sim_mirror.core.recordings import Recordings
@@ -113,6 +114,8 @@ class ToolContext:
     folders: Folders | None = None
     #: Frame timings the host measures inside the app, for `sim_motion`; None where it measures none.
     frame_timings: FrameTimingSource | None = None
+    #: Each device's saved baseline (`core.device_state`); None where none is kept.
+    baselines: Baselines | None = None
 
     @property
     def scope(self) -> Scope:

@@ -114,9 +114,11 @@ snapshot_max_elements = 120
 observe = false
 observe_words = "delete, remove, erase, reset, restore, log out, log off, sign out, unlink, unpair, disconnect, forget, deactivate, save, apply, submit, send, confirm, purchase, buy, pay, subscribe, unsubscribe, transfer, trash, xmark bin, minus circle"
 observe_languages = "de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, uk, zh"
+web_evaluate = false
 
 [perception]
 ocr = "fallback"
+web = true
 ocr_level = "accurate"
 ocr_languages = ""
 ocr_correction = true
@@ -994,6 +996,18 @@ The languages besides English whose words observe mode also keeps agents off -- 
 - Environment: `SIM_MIRROR_AGENT_OBSERVE_LANGUAGES`
 - Key in a host's flat settings: `agent_observe_languages`
 
+### `agent.web_evaluate`
+
+Whether `sim_web eval` may run an agent's own JavaScript in an inspectable web view of the device. The script runs with the page's own rights -- it can read what the page can, and change it -- so it is off until a person turns it on; under `agent.observe` each call must also say `confirm: true`. SimMirror's own reads of a page (`sim_web dom`, `style`, `text`, `box`, `console`) need no setting.
+
+- Default: `false`
+- Allowed: `true` or `false`
+- Takes effect: at once
+- Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
+- Environment: `SIM_MIRROR_AGENT_WEB_EVALUATE`
+- Key in a host's flat settings: `web_evaluate`
+- Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
+
 ## `[perception]`
 
 ### `perception.ocr`
@@ -1006,6 +1020,17 @@ When an agent's snapshot reads the text in the screen's pixels, with macOS's Vis
 - Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
 - Environment: `SIM_MIRROR_PERCEPTION_OCR`
 - Key in a host's flat settings: `ocr_mode`
+
+### `perception.web`
+
+Whether a snapshot whose accessibility says nothing reads the web content of the app in front through its web inspector -- WebKit's on a simulator, DevTools on Android -- before the screen's pixels: a hybrid app's page then reads as its controls and text, with refs that tap them. Only a debug build's web view marked inspectable has a page to read; a square is drawn on the page for a moment the first time, to find it on the screen. Not read under `perception.ocr = merge`.
+
+- Default: `true`
+- Allowed: `true` or `false`
+- Takes effect: at once
+- Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
+- Environment: `SIM_MIRROR_PERCEPTION_WEB`
+- Key in a host's flat settings: `web_content`
 
 ### `perception.ocr_level`
 

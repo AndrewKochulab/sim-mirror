@@ -6,12 +6,19 @@ Every simulator in Xcode's default device set has a folder of its own, ``~/Libra
 says there where it listens (`connectors.app`). SimMirror only uses the default set, so the folder is worked out rather
 than asked of simctl, which would cost a program run on every snapshot.
 
+What a simulator has answered for each app's permissions is read from that folder too (`permissions`): simctl can
+grant, revoke and reset a permission, but cannot say what one is.
+
 ``SIM_MIRROR_SIMULATOR_DEVICES_DIR`` moves the devices folder, which is how tests keep away from the Mac's real one.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import contextlib
+import plistlib
+import sqlite3
+from collections.abc import Collection, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 
 from sim_mirror.platform.simctl import is_udid
@@ -32,3 +39,64 @@ def device_data_dir(udid: str, *, env: Mapping[str, str], home: Path | None = No
     if not is_udid(udid):
         raise ValueError(f"not a simulator device id: {udid!r}")
     return devices_dir(env, home) / udid / "data"
+
+
+#: The permissions a simulator keeps in its TCC database, by TCC's name for each, named as ``simctl privacy`` names
+#: them. Location is kept by locationd instead (`LOCATION_CLIENTS`).
+TCC_SERVICES = {
+    "kTCCServiceAddressBook": "contacts",
+    "kTCCServiceCalendar": "calendar",
+    "kTCCServiceCamera": "camera",
+    "kTCCServiceMediaLibrary": "media-library",
+    "kTCCServiceMicrophone": "microphone",
+    "kTCCServiceMotion": "motion",
+    "kTCCServicePhotos": "photos",
+    "kTCCServicePhotosAdd": "photos-add",
+    "kTCCServiceReminders": "reminders",
+    "kTCCServiceSiri": "siri",
+}
+#: What a TCC row's ``auth_value`` says: 0 denied, 2 allowed, 3 limited (1 is not yet asked, and not shown).
+TCC_ANSWERS = {0: "denied", 2: "granted", 3: "limited"}
+#: Where locationd keeps each app's location permission, keyed ``i<bundle id>:``, and what its ``Authorization`` says.
+LOCATION_CLIENTS = Path("Library") / "Caches" / "locationd" / "clients.plist"
+LOCATION_ANSWERS = {1: "denied", 2: "granted while in use", 4: "granted always"}
+#: The most permissions read: a device's own services have many; an agent wants its app's.
+PERMISSIONS_MAX = 40
+
+
+@dataclass(frozen=True)
+class Permission:
+    """One app's answer to one permission, as the simulator keeps it."""
+
+    app: str
+    service: str
+    answer: str
+
+
+def permissions(data_dir: Path, apps: Collection[str]) -> list[Permission]:
+    """What the simulator whose data folder this is has answered for each of `apps`: what its TCC database and
+    locationd keep, read without changing either. Nothing that cannot be read is said: a device that never asked
+    keeps no row."""
+    found: list[Permission] = []
+    if not apps:
+        return found
+    database = data_dir / "Library" / "TCC" / "TCC.db"
+    if database.is_file():
+        try:
+            with contextlib.closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=1.0)) as db:
+                rows = db.execute("SELECT service, client, auth_value FROM access").fetchall()
+        except sqlite3.Error:
+            rows = []
+        for service, client, answer in rows:
+            if client in apps and service in TCC_SERVICES and answer in TCC_ANSWERS:
+                found.append(Permission(str(client), TCC_SERVICES[service], TCC_ANSWERS[answer]))
+    try:
+        clients = plistlib.loads((data_dir / LOCATION_CLIENTS).read_bytes())
+    except (OSError, plistlib.InvalidFileException, ValueError):
+        clients = {}
+    for app in apps:
+        entry = clients.get(f"i{app}:") if isinstance(clients, dict) else None
+        answer = entry.get("Authorization") if isinstance(entry, dict) else None
+        if answer in LOCATION_ANSWERS:
+            found.append(Permission(app, "location", LOCATION_ANSWERS[answer]))
+    return sorted(found, key=lambda permission: (permission.app, permission.service))[:PERMISSIONS_MAX]

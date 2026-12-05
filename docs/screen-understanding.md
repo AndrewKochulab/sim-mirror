@@ -258,6 +258,10 @@ accessibility said nothing on this screen, so its pixels were read -- if the app
   before it is read, so its text is read the right way up and each line is where the app shows it, in its own points.
   simctl's picture of a turned device is upright already, and is read in its own shape.
 
+- **A web view is read as its page first.** When accessibility says nothing and the app in front shows an
+  inspectable web view, its page is read -- controls, headings, text and fields, as refs -- before the pixels
+  (`perception.web`, on by default). [Web content](web-content.md) says how, and what `sim_web` and `sim_audit` read.
+
 ### Seeing what was read
 
 With **`perception.ocr_overlay`** on, the viewer outlines each line a reading found -- dashed where it was unsure -- and

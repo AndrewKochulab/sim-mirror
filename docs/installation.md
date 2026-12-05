@@ -101,6 +101,25 @@ uv tool upgrade sim-mirror
 and change the version in your MCP client configurations (`sim-mirror==<new version>`). A running daemon keeps the old
 version until it is restarted.
 
+### Several versions at once
+
+Sessions started before an upgrade keep running their version's MCP server while new ones run the new version, and
+every session shares one daemon. SimMirror keeps them all working:
+
+- **A newer daemon serves older clients** of the same protocol major (the `protocol` its `/healthz` says). An older
+  session's next call is told once that the daemon is newer and how to reconnect for its tools.
+- **An older daemon is replaced only when nobody uses it** -- no agent holds a lease on any of its scopes and nothing
+  is building. While another session uses it, the newer session runs its own version's daemon beside it: the same
+  state, settings and device claims (so two daemons never drive one device), with run and log folders of its own
+  (`<run folder>/v<version>`, `<log folder>/v<version>`) on a free port. It stops once its last session leaves.
+- **A daemon of another protocol major** is never replaced by an older client, and never used by it: each runs its
+  own daemon beside the other.
+
+Where a reconnect is what helps, the message says how: the Claude Code plugin's server says `run /mcp reconnect`, and
+any client can say its own words in `SIM_MIRROR_RECONNECT_HINT`. A daemon that answers its health check with an HTTP
+error -- one that fails as it starts -- is said to be one, with where its log is, rather than "not your SimMirror
+daemon".
+
 ## Uninstall
 
 Remove WebDriverAgent from each real device it was set up on first, with `sim-mirror wda uninstall <udid>`, or in the

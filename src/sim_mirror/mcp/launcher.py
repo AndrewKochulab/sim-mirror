@@ -50,6 +50,7 @@ from sim_mirror._version import __version__
 from sim_mirror.daemon import health, lifecycle
 from sim_mirror.daemon.lease import RENEW_S
 from sim_mirror.mcp import relay
+from sim_mirror.protocol import PROTOCOL_VERSION
 from sim_mirror.scope import Scope
 from sim_mirror.storage.private import file_lock
 
@@ -74,10 +75,31 @@ REFUSED_TOKEN = (401, 403)
 #: How long a client may go without a tool call before its lease is no longer renewed, until a renewal's answer says
 #: what the scope's ``device.agent_idle_minutes`` is.
 AGENT_IDLE_S = 30 * 60.0
+#: The variable that says how a person reconnects this MCP server in their client -- the Claude plugin sets
+#: ``run /mcp reconnect`` -- said wherever a reconnect is what helps; else `RECONNECT_HINT`.
+RECONNECT_ENV = "SIM_MIRROR_RECONNECT_HINT"
+RECONNECT_HINT = "reconnect this MCP server"
+#: The most characters of a client's hint said.
+RECONNECT_MAX = 120
 STOPPED_ON_PURPOSE = (
     "SimMirror was stopped by `sim-mirror stop --daemon`, so this call was not made. Call again to start it, or "
     "reconnect this MCP server."
 )
+#: Where a daemon of this version runs beside an older or incompatible one other sessions still use: its run and log
+#: folders' name, under the usual ones.
+SIDE_FOLDER = f"v{__version__}"
+#: The admin route that says which scopes a daemon serves now.
+IN_USE_PATH = "/api/v1/admin/in-use"
+
+
+def reconnect_hint(env: Mapping[str, str]) -> str:
+    """How a person reconnects this MCP server, as their client says it, else in general words."""
+    hint = " ".join(env.get(RECONNECT_ENV, "").split())[:RECONNECT_MAX]
+    return hint or RECONNECT_HINT
+
+
+def stopped_on_purpose(env: Mapping[str, str]) -> str:
+    return STOPPED_ON_PURPOSE.removesuffix("reconnect this MCP server.") + reconnect_hint(env) + "."
 
 
 def version_of(server: object) -> tuple[int, ...] | None:
@@ -88,6 +110,23 @@ def version_of(server: object) -> tuple[int, ...] | None:
         return tuple(int(part) for part in server.removeprefix("sim-mirror/").split("+")[0].split("."))
     except ValueError:
         return None
+
+
+def newer(server: object, mine: str = __version__) -> bool:
+    """Whether a daemon calling itself `server` runs a newer SimMirror than this one."""
+    theirs, ours = version_of(server), version_of(f"sim-mirror/{mine}")
+    return theirs is not None and ours is not None and theirs > ours
+
+
+def compatible(protocol: object, mine: int = PROTOCOL_VERSION) -> bool:
+    """Whether a daemon speaking `protocol` serves this version's clients: the same protocol major. One that says no
+    protocol is taken as compatible, as every daemon before the protocol was said was."""
+    if protocol is None:
+        return True
+    try:
+        return int(str(protocol).split(".")[0]) == mine
+    except ValueError:
+        return False
 
 
 def older(server: object, mine: str = __version__) -> bool:
@@ -109,7 +148,13 @@ class LeaseRefused(Exception):
     """The daemon refused an agent token's lease for the token itself -- revoked, or not an agent's."""
 
 
-def impostor(url: str) -> str:
+def impostor(url: str, status: int | None = None) -> str:
+    if status is not None and status >= 500:
+        return (
+            f"something on {url} answered HTTP {status} rather than proving it is your SimMirror daemon, so nothing "
+            "was sent to it. A SimMirror daemon that fails as it starts answers so: read its log "
+            "(`sim-mirror doctor` says where), and stop it with `sim-mirror stop --daemon --force`"
+        )
     return (
         f"something on {url} answered that is not your SimMirror daemon, so nothing was sent to it: stop it, or move "
         "SimMirror to another port with `sim-mirror config set server.port <port>`"
@@ -134,6 +179,10 @@ class DaemonClient:
         self._proven: str | None = None
         #: What the daemon called itself when it last proved it is this user's: ``sim-mirror/<version>``.
         self.server: str | None = None
+        #: The protocol it said it speaks then.
+        self.protocol: object = None
+        #: The HTTP status something on the port answered the last probe with, when it was an error.
+        self.status: int | None = None
 
     def twin(self) -> DaemonClient:
         """A client of the same daemon with the same credential, for another thread."""
@@ -172,10 +221,13 @@ class DaemonClient:
         nonce = health.new_nonce()
         asked = f"/healthz?nonce={nonce}" + (f"&token_id={quote(self._token_id, safe='')}" if self._token_id else "")
         found = OTHER
+        self.status = None
         try:
             data = self._send("GET", asked, None, {}, url)
-        except (urllib.error.HTTPError, ValueError):
-            data = None  # something answered, and not as the daemon does
+        except urllib.error.HTTPError as exc:
+            data, self.status = None, exc.code  # something answered, and not as the daemon does
+        except ValueError:
+            data = None
         except (urllib.error.URLError, OSError):
             data, found = None, NOTHING
         if isinstance(data, dict):
@@ -186,6 +238,7 @@ class DaemonClient:
             if ours:
                 server = data.get("server")
                 self.server = server if isinstance(server, str) else None
+                self.protocol = data.get("protocol")
                 found = OURS
         self._proven = url if found == OURS else None
         return found
@@ -308,17 +361,53 @@ def ensure_daemon(
     if found == OURS:
         return
     if found == OTHER:
-        raise DaemonUnavailable(impostor(client.url))
+        raise DaemonUnavailable(impostor(client.url, client.status))
     start()
     deadline = clock() + wait_s
     while (found := look()) != OURS:
         if found == OTHER:
-            raise DaemonUnavailable(impostor(client.url))
+            raise DaemonUnavailable(impostor(client.url, client.status))
         if clock() >= deadline:
             raise DaemonUnavailable(
                 f"the SimMirror daemon did not start within {wait_s:g}s; run `sim-mirror serve` to see why"
             )
         sleep(poll_s)
+
+
+def held(client: DaemonClient) -> bool:
+    """Whether another session uses the daemon now -- an agent's lease on one of its scopes, or a build -- so it may
+    not be stopped under it. One whose answer cannot be read is taken to be used."""
+    try:
+        data = client.admin("GET", IN_USE_PATH)
+    except (DaemonUnavailable, NotTheDaemon, OSError, ValueError):
+        return True
+    scopes = data.get("scopes") if isinstance(data, dict) else None
+    if not isinstance(scopes, list):
+        return True
+    return any(isinstance(scope, dict) and (scope.get("agent") or scope.get("building")) for scope in scopes)
+
+
+def needs_side(client: DaemonClient, mine: str = __version__) -> str | None:
+    """Why this version's clients need a daemon of their own beside the one running -- one that speaks another
+    protocol, or an older one that other sessions still use -- else None: that one serves them, or is replaced. Asks
+    only a daemon that proved it is this user's (`probe`)."""
+    if client.probe() != OURS:
+        return None
+    theirs = (client.server or "sim-mirror/?").removeprefix("sim-mirror/")
+    if not compatible(client.protocol):
+        return f"the SimMirror daemon running ({theirs}) speaks protocol {client.protocol}, not this version's"
+    if older(client.server, mine) and held(client):
+        return f"the SimMirror daemon running ({theirs}) is older than {mine}, and other sessions still use it"
+    return None
+
+
+def retire_if_unused(client: DaemonClient, retire: Callable[[], object]) -> bool:
+    """Stop a daemon run beside another (`needs_side`) once no session uses it: its last client has left. Whether it
+    was asked to stop."""
+    if client.probe() != OURS or held(client):
+        return False
+    retire()
+    return True
 
 
 def starting(run_dir: Path | None) -> contextlib.AbstractContextManager[None]:
@@ -331,6 +420,7 @@ def reviver(
     start: Callable[[], object],
     run_dir: Path | None = None,
     locate: Callable[[], str] | None = None,
+    stopped: str = STOPPED_ON_PURPOSE,
 ) -> relay.Revive:
     """What the relay asks when a call finds nothing listening: the daemon started again, as on first launch, and None
     -- or why not. A daemon a person stopped (`lifecycle.mark_stopped`) is said to be stopped, once for each stop,
@@ -342,7 +432,7 @@ def reviver(
         mark = lifecycle.stopped_mark(run_dir) if run_dir is not None else None
         if mark is not None and mark not in told:
             told.add(mark)
-            return STOPPED_ON_PURPOSE
+            return stopped
         try:
             with starting(run_dir):
                 ensure_daemon(client, start, locate=locate)
@@ -380,6 +470,7 @@ class VersionWatch:
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
         mine: str = __version__,
+        hint: str = RECONNECT_HINT,
     ) -> None:
         # A client of its own: the lease keeper's thread uses the relay's.
         self._client = client.twin()
@@ -391,7 +482,16 @@ class VersionWatch:
         self._clock = clock
         self._sleep = sleep
         self._mine = mine
+        self._hint = hint
         self._asked = clock()
+        #: The notes this relay already gave, so each is said once.
+        self._said: set[str] = set()
+
+    def _once(self, key: str, note: str) -> str | None:
+        if key in self._said:
+            return None
+        self._said.add(key)
+        return note
 
     def check(self) -> str | None:
         """What a call should start with: that an older daemon was replaced by this version, or could not be -- else
@@ -402,9 +502,24 @@ class VersionWatch:
         self._asked = now
         if self._locate is not None:
             self._client.move(self._locate())
-        if self._client.probe() != OURS or not older(self._client.server, self._mine):
+        if self._client.probe() != OURS:
             return None
         theirs = (self._client.server or "").removeprefix("sim-mirror/")
+        if newer(self._client.server, self._mine):
+            return self._once(
+                f"newer:{theirs}",
+                f"the SimMirror daemon now runs {theirs}, newer than this MCP server's {self._mine}: its tools are "
+                f"served as {self._mine} lists them. {self._hint[0].upper()}{self._hint[1:]} for {theirs}'s.",
+            )
+        if not older(self._client.server, self._mine):
+            return None
+        if held(self._client):
+            return self._once(
+                f"older:{theirs}",
+                f"the SimMirror daemon runs {theirs}, older than this MCP server's {self._mine}, and other sessions "
+                f"use it, so it was left running and its tools may not be {self._mine}'s. Once they are done, "
+                f"{self._hint} to use {self._mine}'s.",
+            )
         try:
             with starting(self._run_dir):
                 ensure_daemon(
@@ -559,10 +674,10 @@ def run(
         **({LABEL_ENV: named} if named else {}),
     }
     try:
-        revive = reviver(client, start_daemon, run_dir, locate_daemon)
+        revive = reviver(client, start_daemon, run_dir, locate_daemon, stopped_on_purpose(environment))
         locate = follower(client, locate_daemon) if locate_daemon is not None else None
         watch = (
-            VersionWatch(client, start_daemon, retire_daemon, run_dir, locate_daemon)
+            VersionWatch(client, start_daemon, retire_daemon, run_dir, locate_daemon, hint=reconnect_hint(environment))
             if retire_daemon is not None
             else None
         )

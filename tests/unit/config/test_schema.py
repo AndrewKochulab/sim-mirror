@@ -339,13 +339,14 @@ def test_a_text_rules_length_is_the_length_it_enforces() -> None:
 
 
 def test_what_a_page_cannot_change_alone_and_what_only_the_daemon_has_are_decided_here() -> None:
-    # A deliberate list: a setting that runs a program, picks an Xcode, allows commands or widens who may reach the
-    # daemon needs a person at the terminal to change it from a page.
+    # A deliberate list: a setting that runs a program, picks an Xcode, allows commands, runs an agent's script in a
+    # page or widens who may reach the daemon needs a person at the terminal to change it from a page.
     assert {setting.path for setting in SETTINGS if setting.sensitive} == {
         "connectors.native.helper_path",
         "connectors.idb.companion_path",
         "device.developer_dir",
         "build.tools",
+        "agent.web_evaluate",
         "build.lock_file",
         "test.lock_file",
         "recording.folder",
