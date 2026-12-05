@@ -53,6 +53,9 @@ class Daemon:
     answers: dict[tuple[str, str], Any] = field(default_factory=dict)
     #: Each request's query, beside its method and path.
     queries: list[tuple[str, str, str]] = field(default_factory=list)
+    #: What its health check says it is -- ``sim-mirror/<version>`` -- and the protocol it speaks; None says neither.
+    server: str | None = None
+    protocol: int | None = None
 
     def __call__(self, request: urllib.request.Request, timeout: float) -> Response:
         path = request.full_url.split("7466", 1)[1] if "7466" in request.full_url else request.full_url
@@ -66,7 +69,9 @@ class Daemon:
         if path == "/healthz":
             nonce = urllib.parse.parse_qs(query).get("nonce", [""])[0]
             proof = health.proof(self.admin(), nonce) if self.admin is not None else "none"
-            return Response(json.dumps({"ok": True, "data": {"port": 7466, "proof": proof}}).encode())
+            said: dict[str, Any] = {"port": 7466, "proof": proof}
+            said.update({key: value for key, value in (("server", self.server), ("protocol", self.protocol)) if value})
+            return Response(json.dumps({"ok": True, "data": said}).encode())
         if path in self.refuse:
             raise urllib.error.HTTPError(request.full_url, 403, "no", {}, io.BytesIO(b'{"detail": "refused here"}'))  # type: ignore[arg-type]
         return Response(json.dumps(self.answer(request.get_method(), path, body)).encode())

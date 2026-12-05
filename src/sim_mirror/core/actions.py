@@ -81,6 +81,7 @@ from sim_mirror.core.text_entry import paste_refused, text_entry
 from sim_mirror.core.text_overlay import STILL
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.perception import capture, in_front
+from sim_mirror.perception.model import ScreenTree
 from sim_mirror.perception.ocr import NoRecognizer, OcrReaders, OnRead, RecognizedLine
 from sim_mirror.perception.orientation import Orientation
 from sim_mirror.perception.readers import (
@@ -321,6 +322,8 @@ class Acted:
     unmet: bool = False
     completed_steps: int = 0
     failed_step: int | None = None
+    #: When each step that was tried began, in seconds after the call began, on the actions' clock.
+    marks: tuple[float, ...] = ()
 
 
 def _whole(value: Any, default: int, bounds: tuple[int, int], name: str, unit: str = "milliseconds") -> int:
@@ -871,6 +874,19 @@ class AgentActions:
             return False
         moved = memory.generation != self._gestures.get(instance.udid, 0)
         return memory.unseen or moved or memory.read_at < memory.began - FRESH_S
+
+    async def look(self, instance: DeviceInstance) -> ScreenTree:
+        """Read the screen once, as a snapshot reads it, without changing what any agent's snapshot remembers: only the
+        way the app in front lies, which every read keeps. Raises `ActionError` when it cannot be read."""
+        self._ready(instance)
+        config = self._config.get(instance.owner)
+        self._readable(instance, config)
+        try:
+            tree = await self._screen_reader(instance, config).read()
+        except ConnectorError as exc:
+            raise ActionError(str(exc)) from exc
+        instance.orientation, instance.pictured = tree.orientation, tree.screen
+        return tree
 
     async def snapshot(self, instance: DeviceInstance, caller: Caller, *, mode: str, max_elements: int) -> str:
         """The screen as lines -- or, with ``mode="diff"``, what changed since this agent last looked."""
@@ -1583,6 +1599,7 @@ class AgentActions:
             raise ActionError(f"the device is busy: {instance.busy}")
         memory = self._remembered(instance, caller)
         lines: list[str] = []
+        marks: list[float] = []
         failed = False
         completed_steps = 0
         failed_step = None
@@ -1592,6 +1609,7 @@ class AgentActions:
             try:
                 before = memory.snapshot or await self._read(instance, caller, max_elements)
                 for number, (kind, what, step) in enumerate(checked, start=1):
+                    marks.append(self._clock() - began)
                     try:
                         if self._clock() >= deadline:
                             raise ActionError(
@@ -1635,7 +1653,12 @@ class AgentActions:
             else:
                 lines.append(diff(before, after) if snapshot == "diff" else after.text())
         return Acted(
-            "\n".join(lines), failed=failed, unmet=unmet, completed_steps=completed_steps, failed_step=failed_step
+            "\n".join(lines),
+            failed=failed,
+            unmet=unmet,
+            completed_steps=completed_steps,
+            failed_step=failed_step,
+            marks=tuple(marks),
         )
 
     async def rotate(

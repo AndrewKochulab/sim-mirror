@@ -282,3 +282,16 @@ def test_the_summary_says_a_region_not_followed_and_a_lost_one() -> None:
     assert "note: taking pictures stopped early: the screen could not be read" in lines
     assert "gone: not followed: it is outside the screen" in lines
     assert any(line.startswith("spinner:") and "lost at +16ms" in line for line in lines)
+
+
+async def test_a_timeline_says_under_the_steps_what_came_while_each_played(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SIM_MIRROR_CRASH_REPORTS_DIR", str(tmp_path / "reports"))
+    r = await rigged(tmp_path, scripted(lambda n: scene(0, 0)))
+    played = await use(r, {"steps": [{"pause": 10}], "settle_ms": 100, "evidence": False, "timeline": True})
+    assert "\nstep 1: nothing" in said(played) and "timeline: the device's errors and faults" in said(played)
+    measured = await use(r, {"settle_ms": 100, "evidence": False, "timeline": {"filter": "error"}})
+    assert said(measured).endswith("by step\nstep 1: nothing")
+    refused = await use(r, {"timeline": "yes"})
+    assert refused["isError"] is True and said(refused).startswith("no step was played: timeline is true")

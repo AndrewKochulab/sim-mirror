@@ -31,6 +31,7 @@ from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import Capability, ReportsStarting, ReportsTrouble
 from sim_mirror.connectors.iphone.connector import DRIVEN
 from sim_mirror.core.actions import AgentActions
+from sim_mirror.core.device_state import Baselines
 from sim_mirror.core.instance import READY, STALLED, DeviceInstance
 from sim_mirror.core.manager import DeviceManager, SimulatorUnavailable
 from sim_mirror.core.recordings import Recordings
@@ -111,6 +112,8 @@ class ToolContext:
     per_agent: bool = False
     #: The folder each agent named for its builds, kept for its later calls; None where nothing is kept.
     folders: Folders | None = None
+    #: Each device's saved baseline (`core.device_state`); None where none is kept.
+    baselines: Baselines | None = None
 
     @property
     def scope(self) -> Scope:

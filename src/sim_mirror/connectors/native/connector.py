@@ -212,6 +212,7 @@ class NativeConnector:
             on_close=close,
             note=dropped,
             answers=None if dropped is None else _said(dropped),
+            input_path=hello.hid,
         )
 
     async def reap_orphans(self) -> int:

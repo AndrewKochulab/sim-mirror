@@ -30,6 +30,10 @@ never use them to bypass a refusal.
    `folder` compares a source-stamped app. Without a stamp, report provenance unverified; matching commits with
    dirty files do not prove identical source contents.
 
+When the launched app crashes or misbehaves while a smoke check's steps answer ok, replay them through `sim_act`
+with `timeline: true` (`bundle_id`, `filter`, `max_lines` narrow it): each step's log lines, crash lines and crash
+report path, placed by time. Crash reports stay local evidence.
+
 Read [build decisions](references/builds.md) for configuration, signing, destinations and Android. For an interactive
 smoke check, use the installed simulator skill or snapshot/action guidance.
 

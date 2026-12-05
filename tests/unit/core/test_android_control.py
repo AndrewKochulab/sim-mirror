@@ -402,3 +402,35 @@ async def test_do_not_disturb_is_turned_on_for_a_recording_and_its_own_mode_give
     assert await control.quiet(UDID) is None, "already silent: nothing to give back"
     rig.server.on("settings get global zen_mode", out="null\n")
     assert await control.quiet(UDID) == "off", "never set is off"
+
+
+async def test_probe_says_the_app_in_front_a_system_dialog_the_turn_and_runtime_permissions(rig: Rig) -> None:
+    rig.server.on(
+        "dumpsys activity activities",
+        out="  topResumedActivity=ActivityRecord{1a2b u0 com.example.notes/.MainActivity t12}\n",
+    )
+    rig.server.on(
+        "dumpsys window",
+        out="  mCurrentFocus=Window{9f u0 com.google.android.permissioncontroller/.GrantPermissionsActivity}\n",
+    )
+    rig.server.on(
+        "dumpsys package com.example.notes",
+        out="    runtime permissions:\n      android.permission.CAMERA: granted=true, flags=[]\n"
+        "      android.permission.POST_NOTIFICATIONS: granted=false, flags=[]\n",
+    )
+    rig.server.on("settings get system user_rotation", out="1\n")
+    probed = await rig.control.probe(UDID, ["com.example.notes", "not a package"])
+    assert probed.front_app == "com.example.notes" and probed.rotation == "landscape_left"
+    assert probed.system_alert == "com.google.android.permissioncontroller/.GrantPermissionsActivity"
+    assert [(p.service, p.answer) for p in probed.permissions] == [
+        ("camera", "granted"),
+        ("post_notifications", "denied"),
+    ]
+
+
+async def test_probe_of_a_home_screen_says_no_app_and_no_dialog(rig: Rig) -> None:
+    rig.server.on("dumpsys activity activities", out="nothing resumed\n")
+    rig.server.on("dumpsys window", out="  mCurrentFocus=Window{9f u0 com.android.launcher3/.Launcher}\n")
+    rig.server.on("settings get system user_rotation", out="null\n")
+    probed = await rig.control.probe(UDID, [])
+    assert (probed.front_app, probed.system_alert, probed.permissions, probed.rotation) == (None, None, (), "portrait")

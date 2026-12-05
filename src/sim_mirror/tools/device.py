@@ -58,7 +58,8 @@ from typing import Any
 from sim_mirror._version import __version__
 from sim_mirror.connectors.base import Capability, ConnectorError, DeviceSession
 from sim_mirror.core.device_settings import CHANGES, SettingRefused
-from sim_mirror.core.instance import DeviceInstance
+from sim_mirror.core.device_state import BASELINE_KEYS, Baselines, DeviceState, gather, reset
+from sim_mirror.core.instance import READY, STALLED, DeviceInstance
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.selections import Selections
 from sim_mirror.perception.orientation import Orientation
@@ -67,7 +68,7 @@ from sim_mirror.platform.identifiers import PHONE_PREFIX, build_destination, kin
 from sim_mirror.protocol import DeviceChoice
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
-from sim_mirror.tools.schemas import DEVICE_ACTIONS, ROTATIONS
+from sim_mirror.tools.schemas import BASELINE_ACTIONS, DEVICE_ACTIONS, ROTATIONS
 
 #: How big and how good the screenshot `sim_device health` takes to see the screen is: small, as only that it comes
 #: back matters.
@@ -81,6 +82,8 @@ HEALTH_READ_S = 25.0
 NOT_RESTARTED = "the device itself was not restarted"
 #: What `sim_device info` says before a real device's session is open: `boot` opens one, and powers nothing on.
 NO_SESSION = "No session is open on the real device here; sim_device boot opens one (it does not power the device on)."
+#: The states of a device whose state `sim_device info` reads.
+READY_STATES = (READY, STALLED)
 #: What `sim_device info` ends with: the version of SimMirror answering, which names its tools and what they take.
 VERSION_LINE = f"sim-mirror {__version__}"
 
@@ -375,7 +378,8 @@ async def _health(ctx: ToolContext) -> Result:
         f"{f' · {instance.connection}' if instance.connection else ''}\n"
         f"screen: {seen}\nreading: {read}\ntouch: {touched}\n"
         f"text_reader: {ctx.actions.pixels.state(ctx.config)}\n"
-        f"note: {note or 'none'}\nlast_error: {last or 'none'}"
+        f"note: {note or 'none'}\nlast_error: {last or 'none'}\n"
+        f"state: {(await gather(ctx.manager, ctx.actions, instance, look=False)).short()}"
     )
 
 
@@ -479,7 +483,54 @@ async def _device_info(ctx: ToolContext) -> str:
         if kind == "android":
             return "No Android device is running here; sim_device boot starts it."
         return "No simulator is running here; sim_device boot starts one."
-    return device_line(instance)
+    if instance.state not in READY_STATES:
+        return device_line(instance)
+    return f"{device_line(instance)}\nstate: {(await gather(ctx.manager, ctx.actions, instance, look=False)).short()}"
+
+
+async def _state(args: dict[str, Any], ctx: ToolContext) -> Result:
+    """How the device is now, each key on a line; with ``baseline``, saved as its baseline, or put back to it."""
+    action = args.get("baseline")
+    if action is not None and action not in BASELINE_ACTIONS:
+        raise ToolRefused(f"baseline is one of {', '.join(BASELINE_ACTIONS)}")
+    bundle = args.get("bundle_id")
+    if bundle is not None and (not isinstance(bundle, str) or not bundle):
+        raise ToolRefused("bundle_id is an app's id, like com.example.Notes")
+    instance = await ready_device(ctx)
+    baselines = ctx.baselines or Baselines()
+    now = await gather(ctx.manager, ctx.actions, instance, (bundle,) if bundle else ())
+    kept = baselines.get(instance.udid)
+    if action == "save":
+        baselines.save(instance.udid, now.baseline())
+        # The agent that saved it knows the device matches it.
+        baselines.told(ctx.caller, instance.udid)
+        saved = ", ".join(key for key in BASELINE_KEYS if key in now.baseline())
+        return text(f"{now.text()}\nbaseline: saved ({saved}); each agent is told when the device no longer matches it")
+    if action == "reset":
+        if kept is None:
+            raise ToolRefused("this device has no baseline: sim_device state with baseline: save keeps one")
+        if instance.busy:
+            raise ToolRefused(f"the device is busy: {instance.busy}")
+        done, left = await reset(ctx.manager, ctx.actions, instance, ctx.caller, kept, now)
+        after = await gather(ctx.manager, ctx.actions, instance, (bundle,) if bundle else ())
+        said = [after.text(), f"baseline: put back {', '.join(done) or 'nothing: it already matched'}"]
+        said += [f"not put back: {item}" for item in left]
+        return text("\n".join(said), error=bool(left))
+    return text(f"{now.text()}\nbaseline: {_compared(now, kept)}")
+
+
+def _compared(now: DeviceState, kept: dict[str, str] | None) -> str:
+    """How the state compares with the device's baseline, in words."""
+    if kept is None:
+        return "none saved (baseline: save keeps this state as it)"
+    drifted = now.drift(kept)
+    if not drifted:
+        return "matches the saved one"
+    return f"differs -- {'; '.join(drifted)} (baseline: reset puts it back)"
+
+
+#: What a location change leaves on the device, which its tool cannot read back: said by `sim_device state`.
+_LOCATED = {"location": "set by SimMirror", "clear_location": None}
 
 
 async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
@@ -521,6 +572,8 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         return await _rotate(args, ctx)
     if action == "health":
         return await _health(ctx)
+    if action == "state":
+        return await _state(args, ctx)
     if action not in CHANGES:
         raise ToolRefused(f"action is one of {', '.join(DEVICE_ACTIONS)}")
     needs, change = CHANGES[action]
@@ -531,6 +584,12 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     except SettingRefused as exc:
         raise ToolRefused(str(exc)) from exc
     also = await ctx.actions.announced(instance, ctx.caller, "device", said, work)
+    if action in _LOCATED:
+        located = _LOCATED[action]
+        if located is None:
+            instance.overrides.pop("location", None)
+        else:
+            instance.overrides["location"] = f"{located}: {said}"
     return text(f"{said}\n{also}" if also else said)
 
 
