@@ -16,7 +16,9 @@ launched with `uvx` need not have a global `sim-mirror` command. Keep credential
    explicitly when building another checkout.
 3. **Readiness:** use `sim_device health` and its actual cause: disabled settings, view-only input, WebDriverAgent,
    cable, Android authorization or another driver. Missing build tools can mean `build.tools` is off; enable them
-   only within requested setup and host policy.
+   only within requested setup and host policy. `sim_device state` says how the device was left: orientation,
+   text size, appearance, permissions, the input path and a waiting system alert. Save a baseline
+   (`baseline: "save"`) or put it back (`"reset"`) only when the person asks.
 4. **Diagnostics:** when MCP cannot help, run the same install's `doctor --json --no-tap`. This skips the Settings
    test tap but still probes tools and may compile the text reader. Read `checks[].status` and `fix`: exit 2 is a
    warning, 1 a failure. Use the real tap only when appropriate to the authorized test.

@@ -194,7 +194,9 @@ connector cannot stream it, or `stream.encoding` is `jpeg`.
 - `agent.tools` is `false` for the scope.
 - `sim_build_run` and `sim_test` are listed only while `build.tools` is on.
 - The client still has the list from before an upgrade: from 2.3 the Claude Code plugin's server is `device`, so its
-  tools are `mcp__plugin_sim-mirror_device__sim_*`. Reconnect the MCP server, or start a new session.
+  tools are `mcp__plugin_sim-mirror_device__sim_*`. Reconnect the MCP server, or start a new session. A call's
+  `note:` says when the daemon is newer than the session's MCP server
+  ([several versions at once](installation.md#several-versions-at-once)).
 
 Every other tool is listed whatever the device can do: one its connector cannot serve -- `sim_act` on a view-only
 mirror, or on a real device whose cable came out -- answers with why and what puts it right, rather than going missing.

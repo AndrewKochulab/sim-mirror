@@ -11,16 +11,22 @@ A call whose step failed, or whose wait was not met -- it gave up, could not rea
 -- is an error, though the steps before stay played and the answer says which. ``allow_stale: true`` touches refs as
 the agent's last snapshot has them, without reading the screen again when it may have changed out of sight
 (`core.actions`). ``steal`` is read by the runtime, before the call gets here (`core.drivers`).
+
+``timeline`` adds, under the steps, what the app logged, crashed with or printed to a web console while each ran
+(`core.timeline`).
 """
 
 from __future__ import annotations
 
+import time
 from typing import Any
 
 from sim_mirror.connectors.base import Capability
 from sim_mirror.core.refusals import ObserveGuard
+from sim_mirror.core.timeline import Asked, asked, timeline
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
+from sim_mirror.validation import Invalid
 
 
 async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
@@ -35,7 +41,9 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         languages=ctx.config.agent_observe_languages,
     )
     allow_stale = flag_arg(args.get("allow_stale"), "allow_stale")
+    wanted = timeline_arg(args.get("timeline"))
     instance = await ready_device(ctx)
+    started = time.time()
     acted = await ctx.actions.perform(
         instance,
         ctx.caller,
@@ -49,6 +57,10 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         allow_stale=allow_stale,
     )
     answer = acted.text
+    if wanted is not None:
+        starts = [started + mark for mark in acted.marks]
+        lines = await timeline(instance, ctx.manager.control(instance), wanted, started, starts)
+        answer += "\n" + "\n".join(lines)
     if acted.failed and await ctx.manager.gone(ctx.scope, ctx.udid):
         answer += "\n" + SHUT_DOWN
     return text(
@@ -62,6 +74,14 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
             "wait_met": None if args.get("wait") is None or acted.failed else not acted.unmet,
         },
     )
+
+
+def timeline_arg(value: object) -> Asked | None:
+    """A call's ``timeline``, checked before anything plays."""
+    try:
+        return asked(value)
+    except Invalid as exc:
+        raise ToolRefused(f"no step was played: {exc}") from None
 
 
 TOOL = make_tool("sim_act", (Capability.INPUT_TOUCH,), run)

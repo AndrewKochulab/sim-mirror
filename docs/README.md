@@ -27,6 +27,8 @@
 
 ## Change its settings
 
+- [Step timeline](step-timeline.md) -- `timeline: true` on `sim_act` and `sim_motion`: the log lines, crashes and
+  web console lines that came while each step played
 - [The settings panel](settings.md) -- every setting from the viewer, and a code at the terminal for the ones a page
   cannot change alone
 
@@ -41,6 +43,7 @@
 ## How it works
 
 - [Screen understanding](screen-understanding.md) -- snapshots, refs, diffs, waits, and what each costs
+- [Device state](device-state.md) -- `sim_device state`: how the device was left, a saved baseline, and reset to it
 - [Performance measurements](performance.md) -- dated tool latency and response-cost results, raw samples and limits
 - [Connectors](connectors.md) -- how SimMirror reaches a device, and what each can do
 - [The app SDK](app-sdk.md) -- an app under development shares its own UIKit and SwiftUI views, so screens

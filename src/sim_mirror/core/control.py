@@ -10,15 +10,19 @@ the capability out, and the tool asking is refused before it calls.
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import plistlib
 import tempfile
-from collections.abc import Sequence
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 from urllib.parse import unquote, urlparse
 
+from sim_mirror.connectors.native.connector import DTUHID_JOB
+from sim_mirror.platform.device_data import Permission, device_data_dir, permissions
 from sim_mirror.platform.devicectl import Devicectl, DevicectlError, text_size_name
 from sim_mirror.platform.simctl import APPEARANCES, CONTENT_SIZES, Simctl, SimctlError
 
@@ -167,6 +171,47 @@ class DeviceControl(AppControl, LogReader, Pasteboard, Display, StatusBar, Place
     """Everything SimMirror asks of a device's own tool."""
 
 
+@dataclass(frozen=True)
+class ProbedState:
+    """What a device's own tool says of it beyond how it looks (`DisplayState`); None for what it cannot say."""
+
+    #: Its status bar: ``the device's own``, or what it is overridden with.
+    status_bar: str | None = None
+    reduce_motion: bool | None = None
+    #: The apps running now, by pid, where the tool lists them.
+    running: Mapping[int, str] = field(default_factory=dict)
+    #: The app in front, where the tool can say.
+    front_app: str | None = None
+    #: What the device has answered for each app's permissions, where the tool can read them.
+    permissions: tuple[Permission, ...] = ()
+    #: A system dialog in front of the app -- a permission prompt, an app not responding -- where the tool can say.
+    system_alert: str | None = None
+    #: Which way the device's display is turned, where the tool keeps it apart from the app: an Android device's.
+    rotation: str | None = None
+    #: Which input path reached the device first since it booted, where that decides which it takes: a simulator's.
+    input_path: str | None = None
+
+
+@runtime_checkable
+class StateProbe(Protocol):
+    """A device's tool that can say more of the device's state than how it looks (`device_state`)."""
+
+    async def probe(self, udid: str, apps: Sequence[str]) -> ProbedState:
+        """What the device's tool says of it now; permissions for `apps`, and for those it finds running."""
+        ...
+
+
+#: What a simulator whose dtuhid job launchd has started -- or not -- since it booted takes touches through.
+INPUT_PATHS = {
+    True: "dtuhid reached this boot first or since: it takes dtuhid",
+    False: "dtuhid has not reached this boot: Indigo or nothing so far",
+}
+#: The bundle ids of the system's own apps, which run on every simulator.
+SYSTEM_APPS = "com.apple."
+#: The most apps whose permissions are read at once.
+PROBED_APPS = 8
+
+
 #: The changes a device's tool may put back exactly (`ExactRestore`): each kind of change, and turning the device.
 EXACT_CHANGES = ("appearance", "text_size", "contrast", "reduce_motion", "status_bar", "rotation")
 
@@ -250,9 +295,11 @@ class SimulatorControl:
         await self.simctl.appearance(udid, mode)
 
     async def display(self, udid: str) -> DisplayState:
-        appearance = await self.simctl.ui(udid, "appearance")
-        size = await self.simctl.ui(udid, "content_size")
-        contrast = await self.simctl.ui(udid, "increase_contrast")
+        appearance, size, contrast = await asyncio.gather(
+            self.simctl.ui(udid, "appearance"),
+            self.simctl.ui(udid, "content_size"),
+            self.simctl.ui(udid, "increase_contrast"),
+        )
         return DisplayState(
             appearance=appearance if appearance in APPEARANCES else None,
             text_size=size if size in TEXT_SIZES else None,
@@ -282,6 +329,27 @@ class SimulatorControl:
 
     async def clear_location(self, udid: str) -> None:
         await self.simctl.clear_location(udid)
+
+    async def probe(self, udid: str, apps: Sequence[str]) -> ProbedState:
+        """Its status bar's overrides, reduce motion from its own defaults, the apps running, which input path has
+        reached it since it booted, and the permissions its data folder keeps for `apps` and the apps running."""
+        # Each is a program run inside the simulator, so all are asked at once.
+        overrides, motion, running, runs = await asyncio.gather(
+            self.simctl.status_bar_overrides(udid),
+            self.simctl.default(udid, "com.apple.Accessibility", "ReduceMotionEnabled"),
+            self.simctl.running_apps(udid),
+            self.simctl.job_runs(udid, DTUHID_JOB),
+        )
+        # The system's own apps run all the time and ask for little: only those asked about are read.
+        theirs = sorted(app for app in running.values() if not app.startswith(SYSTEM_APPS))
+        wanted = list(dict.fromkeys([*apps, *theirs]))[:PROBED_APPS]
+        return ProbedState(
+            status_bar=("overridden: " + ", ".join(overrides)) if overrides else "the device's own",
+            reduce_motion={"1": True, "0": False}.get(motion or ""),
+            running=running,
+            permissions=tuple(permissions(device_data_dir(udid, env=os.environ), wanted)),
+            input_path=None if runs is None else INPUT_PATHS[runs > 0],
+        )
 
     async def logs(self, udid: str, *, since_s: int, bundle_id: str | None) -> list[str]:
         if bundle_id is not None:

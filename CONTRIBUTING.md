@@ -93,6 +93,15 @@ make sdk-mac-coverage sdk-mac-release-check sdk-mac-app-test  # macOS SDK and un
 make sdk-web-test sdk-web-release-check sdk-tauri-release-check  # Debug web bridge and real host release check
 ```
 
+A published release can break after it shipped, when a dependency it allows releases a version that breaks it. The
+Release smoke workflow (`.github/workflows/release-smoke.yml`) installs the latest release from PyPI every day, and
+each release once PyPI serves it, with fresh dependency resolution, and checks that its daemon starts and answers in a
+home of its own, without a device. Run the same check here against any SimMirror command:
+
+```sh
+python3 scripts/release_smoke.py -- uvx --refresh sim-mirror@latest
+```
+
 ## Rules the checks enforce
 
 - **Tests never touch a real Simulator.** No test may start `xcrun`, `xcodebuild`, `idb_companion`, `sim-mirror-helper` or a
