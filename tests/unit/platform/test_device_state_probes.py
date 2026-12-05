@@ -142,3 +142,11 @@ def test_the_reports_folder_is_the_macs_own_unless_moved(tmp_path: Path) -> None
     assert reports_dir({}, tmp_path) == tmp_path / "Library" / "Logs" / "DiagnosticReports"
     assert reports_dir({CRASH_REPORTS_DIR_ENV: str(tmp_path / "x")}) == tmp_path / "x"
     assert reports_dir({}).name == "DiagnosticReports"
+
+
+def test_a_reports_folder_that_cannot_be_read_has_no_reports(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def unreadable(self: Path, pattern: str) -> list[Path]:
+        raise PermissionError(13, "Operation not permitted")
+
+    monkeypatch.setattr(Path, "glob", unreadable)
+    assert new_reports(tmp_path, 0, None) == []

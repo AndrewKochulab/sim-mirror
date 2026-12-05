@@ -19,6 +19,14 @@ All notable changes to SimMirror are documented here. The format follows
   a web console's lines that came while each step played, bounded (`max_lines`), filtered (`filter`) and for the app
   named (`bundle_id`) or launched last (docs/step-timeline.md). The app-sdk example crashes on purpose when launched
   with `-timelineDemo`, to try it.
+- Sessions of different versions share the daemon without breaking each other. A newer daemon serves older clients
+  of the same protocol major, and tells each once how to reconnect for its tools. An older daemon is replaced only
+  when no session holds a lease on it and nothing builds; otherwise the newer session runs its own version's daemon
+  beside it, with the same state and device claims, its own run and log folders and port, stopped when its last
+  session leaves. Where a reconnect helps, messages say how -- the Claude plugin's server says `run /mcp reconnect`,
+  and `SIM_MIRROR_RECONNECT_HINT` sets any client's words -- and a daemon whose health check answers HTTP 500 is said
+  to be one failing to start, with where its log is, rather than "not your SimMirror daemon"
+  (docs/installation.md#several-versions-at-once).
 - A daily Release smoke workflow, and after every release: it installs SimMirror from PyPI with fresh dependency
   resolution, starts its daemon in a home of its own and checks `/healthz`, `doctor --json` and the MCP server's tools,
   failing loudly when a dependency's new release breaks an install (`scripts/release_smoke.py`).
