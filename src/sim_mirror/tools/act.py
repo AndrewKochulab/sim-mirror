@@ -30,6 +30,7 @@ from sim_mirror.core.timeline import Asked, asked, timeline
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
 from sim_mirror.validation import Invalid
+from sim_mirror.web.console import watch_console
 
 
 async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
@@ -46,6 +47,8 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     allow_stale = flag_arg(args.get("allow_stale"), "allow_stale")
     wanted = timeline_arg(args.get("timeline"))
     instance = await ready_device(ctx)
+    if wanted is not None:
+        await watch_console(ctx.actions.web, instance)
     started = time.time()
     acted = await ctx.actions.perform(
         instance,

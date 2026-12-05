@@ -389,3 +389,16 @@ def test_no_layout_shift_on_a_region_forgives_a_gesture_and_its_grace() -> None:
 def test_no_layout_shift_on_a_region_not_followed_is_not_judged() -> None:
     motion = run(MOVING, unfollowed=["bar"])
     assert verdict(motion, {"no_layout_shift": "bar"})[0] is None
+
+
+def test_a_page_whose_engine_reports_no_long_tasks_or_shifts_is_not_judged_on_them() -> None:
+    blind = FrameTimings("web", frames=10, unmeasured=frozenset({"long_tasks", "layout_shifts"}), note="no longtask")
+    found = verdict(timed(blind), {"max_long_task_ms": 50})
+    assert found == (None, "web could not see long tasks: no longtask", None)
+    found = verdict(timed(blind), {"no_layout_shift": True})
+    assert found == (None, "web could not see layout shifts: no longtask", None)
+    seeing = FrameTimings("host", long_tasks=((0.0, 20.0),))
+    assert verdict(timed(blind, seeing), {"max_long_task_ms": 50}) == (True, "longest task 20ms", None)
+    quiet = FrameTimings("web", unmeasured=frozenset({"layout_shifts"}))
+    assert verdict(timed(quiet), {"max_long_task_ms": 50}) == (True, "no long task", None)
+    assert verdict(timed(quiet), {"no_layout_shift": True}) == (None, "web could not see layout shifts: ", None)

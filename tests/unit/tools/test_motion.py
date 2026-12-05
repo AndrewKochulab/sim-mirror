@@ -22,10 +22,13 @@ from sim_mirror.seams import Caller
 from sim_mirror.testing.fakes import FakeConnector, FakeEngine
 from sim_mirror.testing.pictures import PictureEngine, picture
 from sim_mirror.testing.rig import DeviceRig, scope
+from sim_mirror.testing.web import CannedWeb
 from sim_mirror.tools.context import ToolContext
 from sim_mirror.tools.motion import summary
 from sim_mirror.tools.registry import ToolRegistry
 from sim_mirror.tools.results import Result
+from sim_mirror.web.console import WatchedConsole
+from sim_mirror.web.page import PageInfo
 
 REGISTRY = ToolRegistry()
 CALLER = Caller(scope("tp-1"), key="agent-1", title="Claude · notes")
@@ -295,3 +298,33 @@ async def test_a_timeline_says_under_the_steps_what_came_while_each_played(
     assert said(measured).endswith("by step\nstep 1: nothing")
     refused = await use(r, {"timeline": "yes"})
     assert refused["isError"] is True and said(refused).startswith("no step was played: timeline is true")
+
+
+async def test_web_timings_measure_the_page_in_front_and_say_what_webkit_does_not_report(tmp_path: Path) -> None:
+    front = PageInfo("PID:34/1", "Shop", "com.example.shop", 34, "Cart", "about:blank", True)
+    web = CannedWeb([front], {"frames_begin": {"kinds": []}, "frames_end": {"frames": [16.7] * 20, "kinds": []}})
+    r = await rigged(tmp_path, scripted(lambda n: scene(0, 0)))
+    actions = AgentActions(r.rig.manager, r.rig.config, clock=r.rig.clock, sleep=r.sleep, web=web)
+    measured = await use(
+        r,
+        {"settle_ms": 100, "evidence": False, "web_timings": True, "expect": [{"max_long_task_ms": 50}]},
+        actions=actions,
+    )
+    timings = measured["structuredContent"]["timings"]
+    assert [t["source"] for t in timings] == ["web"] and timings[0]["frames"] == 20
+    assert timings[0]["unmeasured"] == ["layout_shifts", "long_tasks"]
+    assert "web could not see long tasks" in said(measured)
+    refused = await use(r, {"web_timings": True})
+    assert refused["isError"] is True and "reads none" in said(refused)
+    wrong = await use(r, {"web_timings": "yes"}, actions=actions)
+    assert wrong["isError"] is True and "web_timings" in said(wrong)
+
+
+async def test_a_timeline_watches_the_page_in_front_s_console(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("SIM_MIRROR_CRASH_REPORTS_DIR", str(tmp_path / "reports"))
+    front = PageInfo("PID:34/1", "Shop", "com.example.shop", 34, "Cart", "about:blank", True)
+    web = CannedWeb([front])
+    r = await rigged(tmp_path, scripted(lambda n: scene(0, 0)))
+    actions = AgentActions(r.rig.manager, r.rig.config, clock=r.rig.clock, sleep=r.sleep, web=web)
+    await use(r, {"settle_ms": 100, "evidence": False, "timeline": True}, actions=actions)
+    assert isinstance(r.instance.web_console, WatchedConsole) and r.instance.udid in web.watches

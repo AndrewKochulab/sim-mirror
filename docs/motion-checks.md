@@ -102,7 +102,7 @@ is never passed.
 | `{"stays": "bar"}` | the region never moved from where it began | `tolerance_pt` |
 | `{"still": "bar"}` | the region's own pixels never changed: no move, fade, resize or redraw | `max_changed_pct` (0) |
 | `{"no_layout_shift": "label"}` | the region moved no more than `tolerance_pt` in all, outside each gesture and the `grace_ms` after it: content that moved when nothing touched it | `tolerance_pt` (1), `grace_ms` (500) |
-| `{"no_layout_shift": true}` | a host's measured layout shifts scored no more than `max_score` in all | `max_score` (0) |
+| `{"no_layout_shift": true}` | a host's or a page's measured layout shifts scored no more than `max_score` in all | `max_score` (0) |
 | `{"jank_pct": 5}` | at most this share of the app's frames were janky, by every source that measured them | -- |
 | `{"max_frame_ms": 32}` | no frame took longer than this to draw (its 99th percentile where a source gives no single frames) | -- |
 | `{"max_long_task_ms": 50}` | a host's longest task on its main thread was no longer than this | -- |
@@ -174,13 +174,16 @@ frames: android-gfxinfo (com.example.app): 50 frames, 12% janky, frame time p50 
 ```
 
 Each source has `source`, `app`, `frames`, `janky_frames`, `jank_pct`, `frame_ms` (`p50`, `p90`, `p95`, `p99`,
-`max`), `missed_vsync`, `long_tasks` (`[{at_ms, ms}]`), `layout_shifts` (`[{at_ms, score}]`), `note` and `measured`.
-A source that could not be read is listed with `measured: false` and why in its `note`; it never fails the capture.
+`max`), `missed_vsync`, `long_tasks` (`[{at_ms, ms}]`), `layout_shifts` (`[{at_ms, score}]`), `note`, `measured` and
+`unmeasured`. A source that could not be read is listed with `measured: false` and why in its `note`; it never fails
+the capture. `unmeasured` lists what a source could not see -- `long_tasks`, `layout_shifts` -- so a check of it is
+not judged from that source, and says why.
 
 | Device | Source |
 |---|---|
 | Android | `dumpsys gfxinfo <app> reset` before the steps, `dumpsys gfxinfo <app> framestats` after: Android's own counts of frames, janky frames, percentiles and missed vsyncs, and each recent frame's time (`FrameCompleted - IntendedVsync`, frames Android itself leaves out excluded). Finer than the pictures adb can take. |
 | A host | its `seams.FrameTimingSource` -- `Runtime.build(frame_timings=...)` -- asked to `begin` and `end` at the same moments, answering with the keys above -- `frame_ms` as each frame's milliseconds, `long_tasks` and `layout_shifts` as `{"at_ms", "ms"}` and `{"at_ms", "score"}` from when it began: a web view's `requestAnimationFrame` intervals, long tasks and layout shifts, or an app's own log. |
+| A web view's page | `web_timings: true`: the inspectable page in front (or `app`'s), through its inspector -- its `requestAnimationFrame` intervals, and its long tasks and layout shifts where its engine reports them. WebKit reports neither, and says so ([Web content](web-content.md#the-pages-frames-in-sim_motion)). Source `web`. |
 | iOS simulator | none of its own (below) |
 | A real iPhone or iPad, a macOS app | none yet |
 

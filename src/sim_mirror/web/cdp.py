@@ -20,6 +20,7 @@ import json
 import os
 import re
 import struct
+import time
 from collections.abc import Awaitable, Callable
 from typing import Any
 
@@ -273,7 +274,9 @@ class CdpPage:
             waiting.set_result(message)
 
     def _log(self, level: str, text: str, at: float | None) -> None:
-        self._console.append(ConsoleMessage(level={"warning": "warning"}.get(level, level), text=text[:1000], at=at))
+        self._console.append(
+            ConsoleMessage(level={"warning": "warning"}.get(level, level), text=text[:1000], at=at, heard=time.time())
+        )
         del self._console[:-CONSOLE_MAX]
 
     async def call(self, method: str, params: dict[str, Any] | None = None) -> Any:

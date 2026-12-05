@@ -15,7 +15,8 @@ screenshot shows only where things ended; `sim_screenshot` `frames` are too few 
    springs back, `monotonic` for one direction, `no_jump`, `max_hitch_ms`, `min_fps`, `settles_within_ms` and
    `responds_within_ms` for the screen as a whole; `no_layout_shift` for one that must not move unless touched.
    `jank_pct`, `max_frame_ms` and `max_long_task_ms` judge the app's own frame timings: on Android name `app`; an
-   iOS simulator has none unless the host gives them.
+   iOS simulator has none unless the host gives them, or `web_timings: true` measures an inspectable web view's
+   page. A WKWebView reports no long tasks or layout shifts: those checks stay not judged there.
 4. Read the answer's first line: pictures a second. A check is **not judged** when they came too slowly to tell, or a
    region left the screen or changed past recognising; never report it as passed. Android and phones without a
    cable screen give a few pictures a second: claim only coarse results there, or from frame timings.

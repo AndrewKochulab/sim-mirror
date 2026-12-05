@@ -67,7 +67,8 @@ public enum InterfaceOrientation: String, Sendable, CaseIterable {
     /// is asked for where each of the two would put it on the screen: only the right one finds an element there. Then
     /// points spread over the screen are asked: only the right one puts the point inside what is found. A point that
     /// finds nothing, or an element both would put it in, tells nothing, and the next is asked. When none tells, the
-    /// first of the two: portrait, or landscape right -- where UIKit puts an app that takes either landscape.
+    /// first of the two: portrait, or landscape right -- where UIKit puts an app that takes either landscape -- and
+    /// `found` says it was a guess.
     ///
     /// What is found counts only when it is smaller than the screen (`wholeScreen`). A container as big as the screen
     /// holds whatever point either orientation asks about, so it tells nothing, and it is what the wrong guess finds: measured on an iPhone 17 home screen (iOS 26.5), the widgets at the top
@@ -76,6 +77,15 @@ public enum InterfaceOrientation: String, Sendable, CaseIterable {
     public static func find(
         _ root: AXNode, screen: ScreenGeometry, hit: (_ x: Double, _ y: Double) -> Rect?
     ) -> InterfaceOrientation {
+        found(root, screen: screen, hit: hit).orientation
+    }
+
+    /// Which way a tree's interface is turned, as `find` says, and whether anything on the screen told it: false when
+    /// it is the first of the two because nothing did -- a screen whose accessibility holds nothing smaller than the
+    /// screen, such as a web view's or a home screen's read from its pixels, where left and right look the same.
+    public static func found(
+        _ root: AXNode, screen: ScreenGeometry, hit: (_ x: Double, _ y: Double) -> Rect?
+    ) -> (orientation: InterfaceOrientation, told: Bool) {
         let interface = root.frame
         let wideScreen = screen.widthPt > screen.heightPt
         let quarter = interface.width > 0 && interface.height > 0 && (interface.width > interface.height) != wideScreen
@@ -93,16 +103,16 @@ public enum InterfaceOrientation: String, Sendable, CaseIterable {
                 let point = candidate.screenPoint(x: middle.x, y: middle.y, on: screen)
                 return telling(point.x, point.y)?.contains(point: middle) ?? false
             }
-            if fitting.count == 1 { return fitting[0] }
+            if fitting.count == 1 { return (fitting[0], true) }
         }
         for (across, down) in probes {
             let x = across * Double(screen.widthPt)
             let y = down * Double(screen.heightPt)
             guard let found = telling(x, y), found.width > 0, found.height > 0 else { continue }
             let fitting = candidates.filter { found.contains(point: $0.interfacePoint(x: x, y: y, on: screen)) }
-            if fitting.count == 1 { return fitting[0] }
+            if fitting.count == 1 { return (fitting[0], true) }
         }
-        return candidates[0]
+        return (candidates[0], false)
     }
 
     /// The frames of the elements with nothing inside them, in the tree's order.
@@ -123,9 +133,13 @@ extension Rect {
 public struct AXTree: Equatable, Sendable {
     public let root: AXNode
     public let orientation: InterfaceOrientation
+    /// Whether nothing on the screen told which way the interface is turned, so `orientation` is the first of the two
+    /// it could be (`InterfaceOrientation.found`).
+    public let orientationGuessed: Bool
 
-    public init(root: AXNode, orientation: InterfaceOrientation = .portrait) {
+    public init(root: AXNode, orientation: InterfaceOrientation = .portrait, orientationGuessed: Bool = false) {
         self.root = root
         self.orientation = orientation
+        self.orientationGuessed = orientationGuessed
     }
 }

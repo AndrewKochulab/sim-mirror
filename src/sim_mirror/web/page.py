@@ -8,7 +8,7 @@ call and closes it after: nothing stays attached to an app between calls.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from sim_mirror.connectors.base import ConnectorError
@@ -57,6 +57,14 @@ class ConsoleMessage:
     #: Seconds since the epoch, where the inspector says when; None where it does not.
     at: float | None = None
     source: str = ""
+    #: When SimMirror heard it, in seconds since the epoch on this Mac's clock: a timeline places a message by it where
+    #: the inspector says no time of its own (WebKit's are not the epoch's). None for one replayed or never heard.
+    heard: float | None = field(default=None, compare=False)
+
+    @property
+    def when(self) -> float | None:
+        """When it was logged, as near as is known: the inspector's time, else when it was heard."""
+        return self.at if self.at is not None else self.heard
 
     def line(self, now: float) -> str:
         ago = f"{max(0.0, now - self.at):.1f}s ago " if self.at is not None else ""

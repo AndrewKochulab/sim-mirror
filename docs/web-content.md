@@ -60,7 +60,7 @@ scroll 240x110, client 240x44: 66px of content below the box hidden
 | `style` | The computed style of `selector`: the layout properties by default, or `properties`; `all: true` for every match |
 | `text` | An element's lines, which are hidden, its last glyph's rect, its scroll and client sizes and how much of its text is hidden by a clamp or an ellipsis |
 | `box` | Scroll, client and offset sizes, how far it is scrolled, its position, overflow, margin, padding and border |
-| `console` | What the page logged in the last `since_s` seconds. Its console is watched from the first call |
+| `console` | What the page logged in the last `since_s` seconds. Its console is watched from the first call, and a `timeline` on `sim_act` or `sim_motion` reads the same watch ([Step timeline](step-timeline.md)) |
 | `eval` | The value of the agent's own `expression`, as JSON, at most 8000 characters -- only while `agent.web_evaluate` is on |
 
 `structuredContent` carries the page and where it is on the screen (`layout`: `x`, `y`, `scale`, `flipped`).
@@ -133,3 +133,17 @@ would notice. Apple's own accessibility audit (`performAccessibilityAudit`) runs
 [`examples/web-view-app`](../examples/web-view-app/) is a small app whose one screen is a WKWebView, built for a
 simulator with `./build.sh`. It holds a paragraph cut to two lines, a button smaller than a finger, a button another
 element covers and a row wider than the screen, so `sim_web text` and `sim_audit` have something to find.
+
+## The page's frames in `sim_motion`
+
+`sim_motion` with `web_timings: true` measures the frames of the page in front -- or the app `app` names -- through
+the same inspector ([Frame timings](motion-checks.md#frame-timings)). As the capture begins, a script starts a
+`requestAnimationFrame` loop that keeps each frame's interval, and a `PerformanceObserver` for each of `longtask` and
+`layout-shift` that the engine lists in `PerformanceObserver.supportedEntryTypes`; once the capture settles, a second
+script stops them and takes them away. A frame is janky when it took longer than one and a half of the page's own
+frame interval (the shortest tenth of its frames, no faster than 120 a second).
+
+**What WebKit lacks.** WebKit lists neither `longtask` nor `layout-shift` (measured on an iOS 26.5 simulator), so a
+WKWebView's timings give frame intervals only and say so: `unmeasured` lists `long_tasks` and `layout_shifts`, and
+`max_long_task_ms` and `{"no_layout_shift": true}` are not judged from them rather than passed on nothing. Chrome's
+WebView on Android reports both. A page loaded again while it was measured loses what was kept, and is said.

@@ -28,6 +28,7 @@ from sim_mirror.tools.schemas import (
     WEB_SINCE_S,
 )
 from sim_mirror.web import scripts
+from sim_mirror.web.console import watched as console_watched
 from sim_mirror.web.content import NOT_INSPECTABLE, UNREACHED, WEB_KINDS, Device, WebContent
 from sim_mirror.web.geometry import Layout, Viewport
 from sim_mirror.web.page import WebInspectorError, WebPage
@@ -239,8 +240,12 @@ async def _pages(web: WebContent, device: Device) -> Result:
     return text("\n".join(page.line() for page in pages), data=data)
 
 
-async def _console(web: WebContent, device: Device, wanted: str | None, since_s: int | None, now: float) -> Result:
+async def _console(
+    web: WebContent, device: Device, instance: DeviceInstance, wanted: str | None, since_s: int | None, now: float
+) -> Result:
     info, messages, started, fresh = await web.console(device, wanted)
+    # The watch now kept is the console a timeline of this device reads.
+    console_watched(web, instance)
     kept = [m for m in messages if since_s is None or m.at is None or m.at >= now - since_s]
     watched = (
         "watching its console from now on: messages logged before this call were not kept by the page's engine "
@@ -316,7 +321,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         if action == "pages":
             return await _pages(web, device)
         if action == "console":
-            return await _console(web, device, wanted, since_s, web.clock())
+            return await _console(web, device, instance, wanted, since_s, web.clock())
         page = await web.open(device, wanted)
         try:
             if action == "eval":

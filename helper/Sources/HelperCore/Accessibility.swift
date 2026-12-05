@@ -121,10 +121,11 @@ public enum AXDocument {
     ]
 
     /// The document of a tree. Its frames are the interface's points, and its ``orientation`` says how that interface
-    /// lies on the screen, whose portrait size ``screen`` is.
+    /// lies on the screen, whose portrait size ``screen`` is; ``orientation_guessed`` is there, true, only when nothing
+    /// on the screen told which way it is.
     public static func make(_ tree: AXTree, screen: ScreenGeometry) -> JSONValue {
         let elements = kept(tree.root)
-        return .object([
+        var fields: [String: JSONValue] = [
             "backend": .string("native"),
             "elements": .array(elements),
             "modal": .null,
@@ -135,7 +136,9 @@ public enum AXDocument {
                 "height": .int(screen.heightPt),
             ]),
             "truncated": .bool(false),
-        ])
+        ]
+        if tree.orientationGuessed { fields["orientation_guessed"] = .bool(true) }
+        return .object(fields)
     }
 
     /// What was found at points of the screen: each element alone, as the document writes one, or null.

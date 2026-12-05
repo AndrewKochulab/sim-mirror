@@ -260,10 +260,18 @@ class WebContent:
             del self.layouts[key]
 
     async def console(self, device: Device, wanted: str | None) -> tuple[PageInfo, list[ConsoleMessage], float, bool]:
-        """The console of a page: its messages, when they have been watched since, and whether the watch started now."""
+        """The console of a page: its messages, when they have been watched since, and whether the watch started now.
+
+        A watch is kept only while its page is still listed: an app relaunched leaves its old page's connection open
+        but silent, so its console is watched again on the page it has now."""
         watch = self.watches.get(device.udid)
         if watch is not None and watch.page.alive and (wanted is None or wanted == watch.page.info.id):
-            return watch.page.info, await watch.page.console(), watch.started, False
+            try:
+                listed = {page.id for page in await self.pages(device)}
+            except WebInspectorError:
+                listed = set()
+            if watch.page.info.id in listed:
+                return watch.page.info, await watch.page.console(), watch.started, False
         if watch is not None:
             await self._end_watch(device.udid)
         page = await self.open(device, wanted)

@@ -74,6 +74,12 @@ shape, such as a landscape cell when the base is portrait, is compared with the 
 
 It also has `base`, `duration_s`, `limits`, `ended`, `restored`, `passed` and `evidence`.
 
+**Audit in every cell.** `audit: true` runs [`sim_audit`](web-content.md)'s native and web checks on the screen as each
+cell left it, after its picture. The cell's `checks.audit` has `line` (the audit's own head), the counts `error`,
+`warning` and `info`, `kinds` (each kind of finding and how many), `listed` (the first 5 findings, as `sim_audit`
+says them) and `notes`. The answer lists the head and those findings under each cell, and the contact sheet's caption
+counts them. Findings never fail a cell: the sweep says in which combination a screen breaks, the audit says how.
+
 The sweep is an error result when a cell failed or was skipped, or a setting was not put back.
 
 **Evidence.** The recording folder's `matrix` folder keeps one folder per sweep, for its owner alone:

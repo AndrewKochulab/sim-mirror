@@ -84,6 +84,9 @@ class ScreenTree:
     pixels: bool = False
     #: Which way the interface its frames are measured in is turned on the device's screen.
     orientation: Orientation = PORTRAIT
+    #: Whether nothing on the screen told which of its two ways the interface is turned -- left from right, upright from
+    #: upside down -- so `orientation` is a guess: a reader whose tree holds nothing smaller than the screen says so.
+    orientation_guessed: bool = False
     #: The device's screen as the screenshot read for it showed it, which is not always the screen described: simctl's
     #: turns with the device (`perception.orientation.shaped_as`). None when no screenshot was read: the screen
     #: described.

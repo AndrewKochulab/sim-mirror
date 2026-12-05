@@ -301,3 +301,21 @@ def test_an_evaluation_s_value_or_what_it_threw_is_read_as_each_engine_says() ->
         evaluated(None)
     assert ConsoleMessage("log", "hi").line(5) == "log: hi"
     assert PageInfo("p", "App", "", None, "", "").line() == "page p: App"
+
+
+async def test_a_watch_whose_page_went_with_a_relaunched_app_is_started_again_on_the_page_it_has_now() -> None:
+    fake = shop(console=[{"level": "log", "text": "hello", "timestamp": 1_800_000_000.0}])
+    content, _ = simulator(fake)
+    first = await content.console(SIM, None)
+    assert first[0].id == "PID:34/1" and first[3] is True
+    # The app relaunched: its old page is gone from the listing, and a new process holds the page.
+    fake.apps = {"PID:56": wir_app("Shop", bundle="com.example.shop")}
+    fake.listings = {"PID:56": {"1": wir_page(1)}}
+    again = await content.console(SIM, None)
+    assert again[0].id == "PID:56/1" and again[3] is True
+    # Nothing inspectable now: the old watch goes, and why is said.
+    fake.apps, fake.listings = {}, {}
+    with pytest.raises(WebInspectorError):
+        await content.console(SIM, None)
+    assert content.watches == {}
+    await content.close()

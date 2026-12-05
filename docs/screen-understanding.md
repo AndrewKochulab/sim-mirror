@@ -146,7 +146,12 @@ idb connector asks it about two points at once; that adds about 10 to 20 ms to a
 turned both ways in Safari, Photos, Calendar, Maps, Files, Messages, Contacts and an app that turns itself, every read
 told left from right. When nothing tells within half a second -- a permission alert can answer no point at all -- the
 way the last read found is kept, and only without one is the likelier way taken; [a system
-alert](#a-system-alert-over-a-turned-app) is then read the way it is drawn. [Text read from the screen's
+alert](#a-system-alert-over-a-turned-app) is then read the way it is drawn. A screen whose accessibility holds nothing
+smaller than the screen -- a web view, a home screen read from its pixels -- has no element to ask about, so the native
+helper cannot tell left from right there and says it guessed (`orientation_guessed` in its document): the side
+SimMirror last turned the device to with `sim_device rotate` is taken instead, and without one the snapshot says the
+side is a guess. Before 3.14 such a screen turned `landscape_left` was read `landscape_right`, its text and taps
+mirrored. [Text read from the screen's
 pixels](#read-from-pixels) is read from a screenshot turned upright first, so it reads as the app shows it and merges
 in at the app's points, and the focused field's row a settle wait leaves out is the app's row, wherever it lies on the
 screen.

@@ -66,10 +66,10 @@ final class AccessibilityReader: NSObject, @unchecked Sendable {
         guard let root else { throw HelperFailure("the simulator has no frontmost application to read yet", status: 503) }
         var budget = Self.maxElements
         let tree = try ObjC.guarded("reading the accessibility tree") { node(root, token: token, depth: 0, budget: &budget) }
-        let orientation = try ObjC.guarded("finding which way the interface is turned") {
-            InterfaceOrientation.find(tree, screen: screen) { x, y in hit(x: x, y: y, token: token) }
+        let turned = try ObjC.guarded("finding which way the interface is turned") {
+            InterfaceOrientation.found(tree, screen: screen) { x, y in hit(x: x, y: y, token: token) }
         }
-        return AXTree(root: tree, orientation: orientation)
+        return AXTree(root: tree, orientation: turned.orientation, orientationGuessed: !turned.told)
     }
 
     /// What is at each point of the screen, in its portrait points: the element there, in the interface's points and

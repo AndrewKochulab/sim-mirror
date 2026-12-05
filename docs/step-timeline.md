@@ -32,8 +32,11 @@ step until the answer. `+ms` is from the step's start.
 - **Crash reports** a simulator's app leaves on the Mac (`~/Library/Logs/DiagnosticReports`): when the log shows a
   crash, the timeline waits a few seconds for the report, which the crash reporter writes after the app has ended,
   and names its file. Only the report's header is read, never its stack.
-- **A web console**: where a reader of the device's web views is attached, its console lines. Nothing fills this
-  by default; it is a seam for one.
+- **A web console**: the console of the inspectable web view's page in front, on an iOS simulator or Android
+  ([Web content](web-content.md)). A timeline starts watching it before the steps play -- or keeps the watch
+  `sim_web console` started -- and each line is placed by the time the inspector gave it, else by when SimMirror
+  heard it. With no inspectable page in front there is no console line, and nothing is said of it. A host fills
+  this through `DeviceInstance.web_console` (`core.timeline.WebConsole`) for a console of its own.
 
 A source that cannot be read is said after the steps (`timeline: the log could not be read: ...`); the steps were
 played either way.

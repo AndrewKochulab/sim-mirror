@@ -21,6 +21,7 @@ from sim_mirror.tools import web as web_tool
 from sim_mirror.tools.context import ToolContext
 from sim_mirror.tools.registry import ToolRegistry
 from sim_mirror.tools.results import Result, ToolRefused
+from sim_mirror.web.console import WatchedConsole
 from sim_mirror.web.content import NOT_INSPECTABLE, UNREACHED
 from sim_mirror.web.geometry import Layout
 from sim_mirror.web.page import ConsoleMessage, PageInfo, ScriptFailed, WebInspectorError
@@ -304,7 +305,9 @@ async def test_the_console_of_an_already_watched_page_says_how_long_it_was_watch
     web = CannedWeb([FRONT])
     device = web_tool.Device("SIM", "simulator")
     await web.console(device, None)
-    result = await web_tool._console(web, device, None, 10, 1012.5)
+    instance = SimpleNamespace(udid="SIM", web_console=None)
+    result = await web_tool._console(web, device, instance, None, 10, 1012.5)  # type: ignore[arg-type]
+    assert isinstance(instance.web_console, WatchedConsole) and instance.web_console.content is web
     assert "its console watched for 12.5s" in said(result) and said(result).endswith("no messages in the last 10s")
 
 

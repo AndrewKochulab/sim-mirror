@@ -23,8 +23,10 @@ setting the device refuses ends the sweep, since every later cell would need it.
 The evidence -- each cell's picture, a contact sheet of them all and the report as JSON -- is kept in a folder of its
 own in the recording folder's ``matrix`` folder, for its owner alone; the newest ``recording.keep`` sweeps are kept.
 
-Each cell can be checked further by a `CellCheck` -- a seam for checks that read the screen as it is in every cell, an
-audit say -- whose answers join the cell's report under their name.
+Each cell can be checked further by a `CellCheck` -- a seam for checks that read the screen as it is in every cell --
+whose answers join the cell's report under their name. ``audit: true`` adds `AuditCheck`: `sim_audit`'s native and web
+checks of the screen as each cell left it, counted by severity and kind, the first few listed. Findings are reported,
+never a failed cell: a sweep says where a layout breaks, and the cells say how.
 """
 
 from __future__ import annotations
@@ -55,6 +57,7 @@ from sim_mirror.perception.wait import parse_wait
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.simctl import CONTENT_SIZES
 from sim_mirror.storage.private import ensure_private_dir, write_atomic
+from sim_mirror.tools.audit import SEVERITIES, audit
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require, whole_arg
 from sim_mirror.tools.results import Result, ToolRefused, text
 from sim_mirror.tools.schemas import (
@@ -87,8 +90,35 @@ class CellCheck(Protocol):
     async def check(self, ctx: ToolContext, instance: DeviceInstance) -> dict[str, Any]: ...
 
 
+#: How many of a cell's audit findings its report lists, beyond their counts.
+AUDIT_LISTED = 5
+#: The most findings one cell's audit reads.
+AUDIT_MOST = 50
+
+
+class AuditCheck:
+    """`sim_audit` in every cell (``audit: true``): its findings counted by severity and kind, the first few listed."""
+
+    name = "audit"
+
+    async def check(self, ctx: ToolContext, instance: DeviceInstance) -> dict[str, Any]:
+        audited = await audit(ctx, instance, most=AUDIT_MOST)
+        kinds: dict[str, int] = {}
+        for finding in audited.findings:
+            kinds[finding.kind] = kinds.get(finding.kind, 0) + 1
+        return {
+            "line": audited.head(),
+            **audited.counts(),
+            "kinds": kinds,
+            "listed": [finding.line(number) for number, finding in enumerate(audited.findings[:AUDIT_LISTED], 1)],
+            "notes": audited.notes,
+        }
+
+
 #: The checks every sweep runs in each cell. None yet: a seam for a check that reads the screen as it is.
 CELL_CHECKS: tuple[CellCheck, ...] = ()
+#: The checks a sweep runs in each cell when its argument of the same name is true.
+OPTIONAL_CHECKS: dict[str, CellCheck] = {"audit": AuditCheck()}
 
 
 @dataclass(frozen=True)
@@ -289,6 +319,7 @@ def make_run(checks: Sequence[CellCheck]) -> Callable[[dict[str, Any], ToolConte
 
 async def _run(args: dict[str, Any], ctx: ToolContext, checks: Sequence[CellCheck]) -> Result:
     sweep = _sweep(args, ctx)
+    checks = [*checks, *(check for name, check in OPTIONAL_CHECKS.items() if flag_arg(args.get(name), name))]
     began = ctx.clock()
     outcomes: list[Outcome] = []
     restored: list[str] = []
@@ -573,7 +604,7 @@ def _keep(ctx: ToolContext, sweep: _Sweep, outcomes: Sequence[Outcome], report: 
         Tile(
             outcome.jpeg,
             f"{outcome.cell.number}. {outcome.name}",
-            _note(outcome, sweep.base),
+            _note(outcome, sweep.base) + _audited(outcome),
             failed=outcome.failed or outcome.skipped is not None,
         )
         for outcome in outcomes
@@ -601,6 +632,15 @@ def _folder(root: Path, outcomes: Sequence[Outcome], label: str) -> Path:
 
 def _slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60]
+
+
+def _audited(outcome: Outcome) -> str:
+    """A cell's audit, as its caption on the sheet says it."""
+    said = outcome.checks.get("audit")
+    if not isinstance(said, dict) or "line" not in said:
+        return ""
+    found = sum(int(said.get(severity) or 0) for severity in SEVERITIES)
+    return f" · {found} finding{'s' if found != 1 else ''}" if found else " · no findings"
 
 
 def _note(outcome: Outcome, base: int) -> str:
@@ -640,7 +680,11 @@ def summary(report: Mapping[str, Any]) -> list[str]:
             state = f"{'FAILED ' if cell['failed'] else ''}{steps} · {digest} · {diff}"
         lines.append(f"{cell['cell']:>2}. {cell['name']}: {state}")
         for name, answer in cell["checks"].items():
-            lines.append(f"    {name}: {json.dumps(answer)[:200]}")
+            if isinstance(answer, dict) and isinstance(answer.get("line"), str):
+                lines.append(f"    {name}: {answer['line']}")
+                lines += [f"      {listed}" for listed in answer.get("listed") or []]
+            else:
+                lines.append(f"    {name}: {json.dumps(answer)[:200]}")
     if report["restored"]:
         lines.append("restored: " + "; ".join(report["restored"]))
     evidence = report.get("evidence")
