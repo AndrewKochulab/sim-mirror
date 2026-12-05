@@ -92,6 +92,16 @@ All notable changes to SimMirror are documented here. The format follows
   pass, 1 on a difference and 2 when it could not compare, with `--mask`, `--scale`, `--tolerance`, `--threshold`,
   `--diff` and `--json`.
 - `sim_mirror.api.compare_images` compares two encoded pictures for a host and answers the report and the evidence.
+- A step timeline reads the web console: `timeline` on `sim_act` and `sim_motion` starts watching the console of the
+  inspectable web view's page in front before the steps play, or keeps the watch `sim_web console` started, and
+  places each of its lines under the step it came during (docs/step-timeline.md).
+- `web_timings: true` on `sim_motion` measures the inspectable web view's page in front (or `app`'s) as a frame timing
+  source, `web`: its `requestAnimationFrame` intervals and janky frames, and its long tasks and layout shifts where its
+  engine reports them. WebKit reports neither, so a WKWebView's timings say so (`unmeasured`) and
+  `max_long_task_ms` and `{"no_layout_shift": true}` are not judged from them; Chrome's WebView on Android reports
+  both. Any timing source may now list what it could not see under `unmeasured` (docs/web-content.md).
+- `audit: true` on `sim_matrix` runs `sim_audit` in every cell: each cell's findings counted by severity and kind and
+  the first five listed, and the count on the contact sheet. Findings never fail a cell (docs/visual-checks.md).
 
 ### Fixed
 

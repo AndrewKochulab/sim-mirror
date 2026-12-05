@@ -5,6 +5,7 @@ it, and the device put back to it -- with what could not be put back said."""
 from __future__ import annotations
 
 import dataclasses
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -18,9 +19,11 @@ from sim_mirror.platform.xcrun import XcrunResult
 from sim_mirror.seams import Caller
 from sim_mirror.testing.fakes import fixture_json, made, no_wait
 from sim_mirror.testing.rig import DeviceRig, scope
+from sim_mirror.testing.web import CannedWeb
 from sim_mirror.tools.context import ToolContext
 from sim_mirror.tools.registry import ToolRegistry
 from sim_mirror.tools.results import Result
+from sim_mirror.web.page import ConsoleMessage, PageInfo
 
 CALLER = Caller(scope("tp-1"), key="agent-1", title="Claude · notes")
 OTHER = Caller(scope("tp-1"), key="agent-2", title="Claude · other")
@@ -234,3 +237,19 @@ async def test_sim_act_with_a_timeline_says_each_steps_log_lines_and_refuses_a_w
     ]
     refused = await REGISTRY.call("sim_act", {"steps": [], "timeline": 3}, ctx)
     assert refused["isError"] is True and said(refused).startswith("no step was played: timeline is true")
+
+
+async def test_sim_act_with_a_timeline_watches_the_page_in_front_and_says_what_it_logged(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SIM_MIRROR_CRASH_REPORTS_DIR", str(tmp_path / "reports"))
+    rig = DeviceRig(tmp_path)
+    baselines = Baselines()
+    await use(rig, baselines, {"action": "boot"})
+    rig.xcrun.on("simctl", "spawn", made(1), "log", "show", out="Timestamp\n")
+    web = CannedWeb([PageInfo("PID:34/1", "Shop", "com.example.shop", 34, "Cart", "about:blank", True)])
+    web.messages = [ConsoleMessage("error", "boom", heard=time.time())]
+    actions = AgentActions(rig.manager, rig.config, clock=rig.clock, sleep=no_wait, web=web)
+    ctx = context(rig, baselines, actions=actions)
+    acted = said(await REGISTRY.call("sim_act", {"steps": [{"pause": 10}], "timeline": True}, ctx))
+    assert "step 1: 1" in acted and "console: error: boom" in acted, acted

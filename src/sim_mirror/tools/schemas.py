@@ -492,7 +492,8 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         '{"no_jump": true} or {"no_jump": "header"}, {"responds_within_ms": 100, "region": "button"}, '
         '{"moves_with": ["header", "list"], "tolerance_pt": 2}, {"monotonic": "list", "axis": "y"}, {"returns": '
         '"header"}, {"stays": "bar"}, {"still": "bar", "max_changed_pct": 1}, {"no_layout_shift": "label"} (moved '
-        'with no gesture), and from frame timings {"jank_pct": 5}, {"max_frame_ms": 32}, {"max_long_task_ms": 50}. '
+        'with no gesture), and from frame timings {"jank_pct": 5}, {"max_frame_ms": 32}, {"max_long_task_ms": 50} '
+        "(an Android app's own; web_timings: true measures an inspectable web view's page). "
         "A failed step or a check that failed or was not judged makes the answer an error. A contact sheet and the "
         "report are kept in the recording folder's motion folder; return_image shows the sheet. Pictures come as fast "
         "as the device's screenshots: the answer says how many a second it got. timeline: true adds what the app "
@@ -520,6 +521,13 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "maxLength": 200,
                     "description": "the app whose own frame timings to read (an Android package; default: the one in "
                     "front)",
+                },
+                "web_timings": {
+                    "type": "boolean",
+                    "description": "also measure the frames of the web view's page in front (or the app's, with "
+                    "app) through its inspector: requestAnimationFrame intervals, and long tasks and layout shifts "
+                    "where its engine reports them (Chrome's WebView does; WebKit does not); the page must be "
+                    "inspectable, as sim_web says",
                 },
                 "ignore": {
                     "type": "array",
@@ -708,8 +716,9 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
         "much of the picture differs from the base cell's (cell 1 unless base says; another shape is not compared). "
         f"At most {MATRIX_CELLS_MAX} cells and max_s seconds (default 300); a cell not started in time is skipped. "
         "Every setting is put back as the device had it, however the sweep ends; a setting the device refuses (a "
-        "simulator's reduce_motion) ends it. A contact sheet of every cell and the report are kept in the "
-        "recording folder's matrix folder; return_image shows the sheet.",
+        "simulator's reduce_motion) ends it. audit: true also runs sim_audit in every cell and counts its findings. "
+        "A contact sheet of every cell and the report are kept in the recording folder's matrix folder; "
+        "return_image shows the sheet.",
         schema(
             {
                 "orientation": {
@@ -780,6 +789,11 @@ SCHEMAS: dict[str, tuple[str, dict[str, Any]]] = {
                     "description": "joined into the evidence folder's name, as letters, digits and dashes",
                 },
                 "return_image": {"type": "boolean", "description": "also show the contact sheet"},
+                "audit": {
+                    "type": "boolean",
+                    "description": "also run sim_audit's native and web checks in every cell: each cell's findings "
+                    "counted by severity and kind, the first few listed; findings never fail a cell",
+                },
                 "confirm": {
                     "type": "boolean",
                     "description": "this call's steps may touch what observe mode keeps agents off (agent.observe)",

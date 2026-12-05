@@ -425,3 +425,27 @@ def test_a_summary_without_evidence_says_so() -> None:
     }
     assert summary(report)[-1] == "note: the evidence could not be kept: disk full"
     assert summary({**report, "evidence_error": None})[-1].startswith("swept 0 of 0")
+
+
+async def test_audit_runs_sim_audit_in_every_cell_and_counts_without_failing_a_cell(tmp_path: Path) -> None:
+    r = await rigged(tmp_path)
+    # The probe's Play button is 40 points tall: under the 44 a control should be.
+    result = await use(r, {"appearance": ["light", "dark"], "audit": True})
+    assert not result.get("isError")
+    cells = result["structuredContent"]["cells"]
+    audit = cells[0]["checks"]["audit"]
+    assert audit["line"] == "1 findings: 0 errors, 1 warnings, 0 info (min_target 44)"
+    assert audit["kinds"] == {"small_target": 1} and audit["warning"] + audit["error"] + audit["info"] == 1
+    assert audit["listed"][0].startswith("#1 ") and "small_target" in audit["listed"][0]
+    assert any(note.startswith("web checks not run") for note in audit["notes"])
+    lines = said(result).splitlines()
+    assert any(line.startswith("    audit: 1 findings") for line in lines)
+    assert any(line.startswith("      #1 ") for line in lines)
+    sheet_note = matrix._audited(Outcome(Cell(1, None, {}), checks={"audit": audit}))
+    assert sheet_note == " · 1 finding"
+    clean = {**audit, "error": 0, "warning": 0, "info": 0}
+    assert matrix._audited(Outcome(Cell(1, None, {}), checks={"audit": clean})) == " · no findings"
+    assert matrix._audited(Outcome(Cell(1, None, {}), checks={"audit": {"error": "x"}})) == ""
+    # Without audit, no cell is audited.
+    plain = await use(r, {"appearance": ["light"]})
+    assert plain["structuredContent"]["cells"][0]["checks"] == {}

@@ -45,8 +45,8 @@ MS_MAX = 60_000
 GRACE_MS = 500
 #: Where the app's own frames are measured, said when no source did.
 NO_TIMINGS = (
-    "no frame timings were measured: they are read from an Android app's own statistics, or given by a host "
-    "(sim_mirror.api); an iOS simulator has none of its own"
+    "no frame timings were measured: they are read from an Android app's own statistics, from an inspectable web "
+    "view's page (web_timings), or given by a host (sim_mirror.api); an iOS simulator has none of its own"
 )
 
 
@@ -430,15 +430,24 @@ def _max_frame(motion: Motion, check: Check) -> Verdict:
     return Verdict(check, longest <= check.value, said)
 
 
-def _hosted(motion: Motion) -> list[FrameTimings]:
-    """The sources that measure inside the app -- a host's -- and so would have seen long tasks and layout shifts."""
-    return [timings for timings in motion.timings if timings.source != "android-gfxinfo" and timings.measured]
+def _hosted(motion: Motion, what: str) -> list[FrameTimings]:
+    """The sources that measure inside the app -- a host's, a page's -- and saw `what`: long tasks or layout shifts."""
+    return [timings for timings in motion.timings if timings.source != "android-gfxinfo" and timings.sees(what)]
+
+
+def _unseen(motion: Motion, what: str) -> str:
+    """Why nothing judged `what`: no source measured it, or the ones that measured frames said they could not."""
+    blind = [timings for timings in motion.timings if timings.measured and what in timings.unmeasured]
+    words = what.replace("_", " ")
+    if blind:
+        return f"{', '.join(timings.source for timings in blind)} could not see {words}: " + (blind[0].note or "")
+    return NO_TIMINGS.replace("frame timings", words)
 
 
 def _max_long_task(motion: Motion, check: Check) -> Verdict:
-    sources = _hosted(motion)
+    sources = _hosted(motion, "long_tasks")
     if not sources:
-        return _unjudged(check, NO_TIMINGS.replace("frame timings", "long tasks"))
+        return _unjudged(check, _unseen(motion, "long_tasks"))
     tasks = sorted(((at, task, timings.source) for timings in sources for at, task in timings.long_tasks))
     over = next((entry for entry in tasks if entry[1] > check.value), None)
     if over is None:
@@ -475,9 +484,9 @@ def _layout_shift(motion: Motion, check: Check) -> Verdict:
 
 
 def _scored_shift(motion: Motion, check: Check) -> Verdict:
-    sources = _hosted(motion)
+    sources = _hosted(motion, "layout_shifts")
     if not sources:
-        return _unjudged(check, NO_TIMINGS.replace("frame timings", "layout shifts"))
+        return _unjudged(check, _unseen(motion, "layout_shifts"))
     limit = check.options.get("max_score", 0.0)
     shifts = sorted((at, score, timings.source) for timings in sources for at, score in timings.layout_shifts)
     total = 0.0

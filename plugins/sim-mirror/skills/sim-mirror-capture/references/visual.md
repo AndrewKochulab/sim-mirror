@@ -16,7 +16,8 @@ design says.
    was put back -- report any `could not put back` to the person. A `diff_pct` near 0 between cells that should
    differ, or a large one between cells that should match, is worth a look at the contact sheet (`return_image`).
 4. Inspect the sheet before claiming a layout is right: the diff only says that pictures differ, not that either is
-   correct.
+   correct. `audit: true` runs `sim_audit` in every cell and lists each cell's findings -- the quickest way to find
+   the one combination where text is cut or a control is covered; findings never fail a cell.
 
 ## A comparison
 

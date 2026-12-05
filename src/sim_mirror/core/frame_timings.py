@@ -5,6 +5,8 @@
 * **Android**: the app's statistics are cleared as the capture begins and read once it has settled, through the
   device's control (`AndroidControl.frame_stats`) -- the app the agent named, else the one in front.
 * **A host**: its `seams.FrameTimingSource`, asked to begin and to end at the same moments.
+* **A web view's page**, when the agent asks (``web_timings``): `web.frames.WebFrameTimings`, a source like a host's
+  that measures inside the page through its inspector.
 
 A source that cannot be read is said in the answer -- a note on its timings -- and never fails the capture, which has
 its pictures either way. Times a host gives from when it began are moved to the first picture's clock.
@@ -49,14 +51,17 @@ class Timing:
         host: FrameTimingSource | None = None,
         app: str | None = None,
         clock: Callable[[], float] = time.monotonic,
+        web: FrameTimingSource | None = None,
     ) -> None:
         self._instance = instance
         self._control = control if isinstance(control, FrameStats) and instance.kind == "android" else None
-        self._host = host
+        #: The sources asked to begin and end, by the name their failures are said under.
+        self._sources = [(name, source) for name, source in (("host", host), ("web", web)) if source is not None]
         self._app = app
         self._clock = clock
         self._package: str | None = None
-        self._host_began: float | None = None
+        #: When each source that began did, on the capture's clock.
+        self._began: dict[str, float] = {}
         #: Sources that could not begin, said as timings with a note.
         self._troubles: list[FrameTimings] = []
 
@@ -73,12 +78,12 @@ class Timing:
                 self._troubles.append(
                     FrameTimings(ANDROID, app=self._app or "", note=f"could not be cleared: {exc}", measured=False)
                 )
-        if self._host is not None:
+        for name, source in self._sources:
             try:
-                await self._host.begin(self._instance, self._app)
-                self._host_began = self._clock()
+                await source.begin(self._instance, self._app)
+                self._began[name] = self._clock()
             except Exception as exc:
-                self._troubles.append(FrameTimings("host", note=f"could not begin: {exc}", measured=False))
+                self._troubles.append(FrameTimings(name, note=f"could not begin: {exc}", measured=False))
 
     async def end(self, first_picture: float | None = None) -> list[FrameTimings]:
         """Every source's timings; `first_picture` is the first picture's time on the capture's clock, so a host's
@@ -89,13 +94,16 @@ class Timing:
                 found.append(await self._control.frame_stats(self._instance.udid, self._package))
             except _TROUBLE as exc:
                 found.append(FrameTimings(ANDROID, app=self._package, note=f"could not be read: {exc}", measured=False))
-        if self._host is not None and self._host_began is not None:
+        for name, source in self._sources:
+            began = self._began.get(name)
+            if began is None:
+                continue
             try:
-                said = await self._host.end(self._instance, self._app)
+                said = await source.end(self._instance, self._app)
                 if said is not None:
-                    timings = read(said)
-                    offset = self._host_began - first_picture if first_picture is not None else 0.0
+                    timings = read(said, source=name)
+                    offset = began - first_picture if first_picture is not None else 0.0
                     found.append(shifted(timings, offset))
             except Exception as exc:
-                found.append(FrameTimings("host", note=f"could not be read: {exc}", measured=False))
+                found.append(FrameTimings(name, note=f"could not be read: {exc}", measured=False))
         return found

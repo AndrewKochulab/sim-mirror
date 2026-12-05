@@ -23,7 +23,7 @@ from PIL import Image, ImageDraw
 
 from sim_mirror.connectors.base import Crop, ScreenSource, Shot
 from sim_mirror.perception.orientation import Interface
-from sim_mirror.web import scripts
+from sim_mirror.web import frames, scripts
 from sim_mirror.web.content import Device, WebContent
 from sim_mirror.web.geometry import Layout, Viewport
 from sim_mirror.web.page import ConsoleMessage, PageInfo, WebPage
@@ -419,6 +419,8 @@ SCRIPT_NAMES = {
     scripts.BOX: "box",
     scripts.ELEMENTS: "elements",
     scripts.AUDIT: "audit",
+    frames.BEGIN: "frames_begin",
+    frames.END: "frames_end",
 }
 
 

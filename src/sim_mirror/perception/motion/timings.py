@@ -9,6 +9,8 @@ pictured either side of it. Frame timings come from the app's side instead, and 
   frames, the 50th to 99th percentile frame times, missed vsyncs, and each recent frame's own time.
 * **A host** -- whatever measures inside the app pushes them through `seams.FrameTimingSource`, or passes them to
   `analyse_motion`, as a mapping (`read`): a page's requestAnimationFrame intervals, long tasks, layout shifts.
+* **A web view's page**, through its inspector (`web.frames`): its requestAnimationFrame intervals, and the long tasks
+  and layout shifts its engine reports -- WebKit reports neither, and says so (`unmeasured`).
 
 An iOS simulator has no source of its own: Instruments' Animation Hitches and SwiftUI instruments refuse the
 simulator (``Hitches is not supported on this platform``), so its frames are known only from a host.
@@ -28,6 +30,8 @@ PERCENTILES = ("p50", "p90", "p95", "p99")
 #: The most entries of each list a host may give, and the longest name of its source.
 ENTRIES_MAX = 10_000
 SOURCE_MAX = 40
+#: What a source may say it could not measure, so a check of it is not judged rather than passed on nothing.
+UNMEASURABLE = ("long_tasks", "layout_shifts")
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,13 @@ class FrameTimings:
     note: str = ""
     #: False for a source that could not be read at all: its note says why, and nothing else it holds is measured.
     measured: bool = True
+    #: What of `UNMEASURABLE` the source could not see -- a page whose engine reports no long tasks -- so none of it is
+    #: not the same as none seen.
+    unmeasured: frozenset[str] = frozenset()
+
+    def sees(self, what: str) -> bool:
+        """Whether the source measured `what` (one of `UNMEASURABLE`): it was read, and did not say it could not."""
+        return self.measured and what not in self.unmeasured
 
     @property
     def jank_pct(self) -> float | None:
@@ -92,6 +103,7 @@ class FrameTimings:
             ],
             "note": self.note,
             "measured": self.measured,
+            "unmeasured": sorted(self.unmeasured),
         }
 
 
@@ -123,6 +135,7 @@ def shifted(timings: FrameTimings, by: float) -> FrameTimings:
         layout_shifts=tuple((at + by, score) for at, score in timings.layout_shifts),
         note=timings.note,
         measured=timings.measured,
+        unmeasured=timings.unmeasured,
     )
 
 
@@ -172,6 +185,7 @@ def read(said: Mapping[str, Any], *, source: str = "host") -> FrameTimings:
         "long_tasks",
         "layout_shifts",
         "note",
+        "unmeasured",
     }
     extra = sorted(set(said) - known)
     if extra:
@@ -191,6 +205,9 @@ def read(said: Mapping[str, Any], *, source: str = "host") -> FrameTimings:
     app, note = said.get("app", ""), said.get("note", "")
     if not isinstance(app, str) or not isinstance(note, str):
         raise ValueError("app and note are text")
+    unmeasured = said.get("unmeasured") or []
+    if not isinstance(unmeasured, list) or any(what not in UNMEASURABLE for what in unmeasured):
+        raise ValueError(f"unmeasured lists what the source could not see: of {', '.join(UNMEASURABLE)}")
     return FrameTimings(
         source=named,
         app=app[:200],
@@ -201,4 +218,5 @@ def read(said: Mapping[str, Any], *, source: str = "host") -> FrameTimings:
         long_tasks=_entries(said.get("long_tasks"), "long_tasks", "ms"),
         layout_shifts=_entries(said.get("layout_shifts"), "layout_shifts", "score"),
         note=note[:300],
+        unmeasured=frozenset(unmeasured),
     )

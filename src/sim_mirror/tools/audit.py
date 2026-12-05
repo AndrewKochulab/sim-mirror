@@ -9,6 +9,7 @@ finding listed, numbered as the list is.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import Any
 
 from sim_mirror.connectors.base import Capability
@@ -28,6 +29,7 @@ MIN_TARGET = {"android": 48}
 MIN_TARGET_DEFAULT = 44
 #: How wide a marked screenshot is.
 MARKED_WIDTH = 600
+SEVERITIES = ("error", "warning", "info")
 
 
 async def _web(
@@ -80,6 +82,55 @@ async def _web(
     return findings, notes
 
 
+@dataclass(frozen=True)
+class Audited:
+    """What one audit of the screen found, in order of severity, and how it was read."""
+
+    findings: list[Finding]
+    notes: list[str]
+    min_target: int
+
+    def counts(self) -> dict[str, int]:
+        return {severity: sum(1 for f in self.findings if f.severity == severity) for severity in SEVERITIES}
+
+    def head(self) -> str:
+        counts = self.counts()
+        if not self.findings:
+            return f"no findings (min_target {self.min_target})"
+        return (
+            f"{len(self.findings)} findings: {counts['error']} errors, {counts['warning']} warnings, "
+            f"{counts['info']} info (min_target {self.min_target})"
+        )
+
+
+async def audit(
+    ctx: ToolContext,
+    instance: DeviceInstance,
+    *,
+    checks: str = "all",
+    wanted: str | None = None,
+    min_target: int | None = None,
+    most: int = 50,
+) -> Audited:
+    """Audit the screen of a ready device now: the page in front's web checks and the snapshot's native ones, as
+    `checks` asks. `sim_matrix` audits each cell with it too."""
+    target = MIN_TARGET.get(instance.kind, MIN_TARGET_DEFAULT) if min_target is None else min_target
+    findings: list[Finding] = []
+    notes: list[str] = []
+    web: list[Finding] = []
+    if checks in ("all", "web"):
+        web, said = await _web(ctx, instance, wanted, target, most)
+        notes += said
+    if checks in ("all", "native"):
+        snapshot = await ctx.actions.read(instance, ctx.caller, ctx.config.snapshot_max_elements)
+        assert instance.screen is not None
+        interface = Interface(instance.screen, instance.orientation).screen
+        native = native_findings(snapshot, interface.width_pt, interface.height_pt, target)
+        findings += without_repeats(native, web)
+        notes.append(f"native: {len(snapshot.elements)} elements of the snapshot checked")
+    return Audited(ordered([*findings, *web]), notes, target)
+
+
 async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     checks = args.get("checks", "all")
     if checks not in AUDIT_CHECKS:
@@ -92,29 +143,10 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     instance = await ready_device(ctx)
     default = MIN_TARGET.get(instance.kind, MIN_TARGET_DEFAULT)
     min_target = whole_arg(args.get("min_target"), default, AUDIT_MIN_TARGET, "min_target")
-    findings: list[Finding] = []
-    notes: list[str] = []
-    web: list[Finding] = []
-    if checks in ("all", "web"):
-        web, said = await _web(ctx, instance, wanted, min_target, most)
-        notes += said
-    if checks in ("all", "native"):
-        snapshot = await ctx.actions.read(instance, ctx.caller, ctx.config.snapshot_max_elements)
-        assert instance.screen is not None
-        interface = Interface(instance.screen, instance.orientation).screen
-        native = native_findings(snapshot, interface.width_pt, interface.height_pt, min_target)
-        findings += without_repeats(native, web)
-        notes.append(f"native: {len(snapshot.elements)} elements of the snapshot checked")
-    findings = ordered([*findings, *web])
+    audited = await audit(ctx, instance, checks=checks, wanted=wanted, min_target=min_target, most=most)
+    findings, notes = audited.findings, audited.notes
     shown = findings[:most]
-    counts = {severity: sum(1 for f in findings if f.severity == severity) for severity in ("error", "warning", "info")}
-    head = (
-        f"{len(findings)} findings: {counts['error']} errors, {counts['warning']} warnings, {counts['info']} info "
-        f"(min_target {min_target})"
-        if findings
-        else f"no findings (min_target {min_target})"
-    )
-    lines = [head, *(finding.line(number) for number, finding in enumerate(shown, 1)), *notes]
+    lines = [audited.head(), *(finding.line(number) for number, finding in enumerate(shown, 1)), *notes]
     if len(findings) > len(shown):
         lines.insert(len(shown) + 1, f"… {len(findings) - len(shown)} more not shown")
     data = {"findings": [finding.data() for finding in shown], "min_target": min_target, "notes": notes}

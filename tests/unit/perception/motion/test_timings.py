@@ -56,6 +56,7 @@ def test_to_json_says_everything_rounded() -> None:
         "layout_shifts": [{"at_ms": 500, "score": 0.1235}],
         "note": "seen",
         "measured": True,
+        "unmeasured": [],
     }
     empty = FrameTimings("host", measured=False).to_json()
     assert empty["jank_pct"] is None and empty["frame_ms"]["max"] is None and empty["measured"] is False
@@ -66,6 +67,21 @@ def test_shifting_moves_every_time_and_nothing_else() -> None:
     assert shifted(timings, 0.0) is timings
     moved = shifted(timings, 0.5)
     assert moved.long_tasks == ((0.6, 60.0),) and moved.layout_shifts == ((0.7, 0.1),) and moved.frames == 2
+    blind = FrameTimings("web", unmeasured=frozenset({"long_tasks"}))
+    assert shifted(blind, 0.5).unmeasured == blind.unmeasured
+
+
+def test_a_source_says_what_it_could_not_see() -> None:
+    said = read({"source": "web", "frame_ms": [16.7], "unmeasured": ["long_tasks", "layout_shifts"]})
+    assert said.unmeasured == {"long_tasks", "layout_shifts"} and said.to_json()["unmeasured"] == [
+        "layout_shifts",
+        "long_tasks",
+    ]
+    assert not said.sees("long_tasks") and FrameTimings("host").sees("long_tasks")
+    assert not FrameTimings("host", measured=False).sees("layout_shifts")
+    for wrong in ("long_tasks", ["frames"], [1]):
+        with pytest.raises(ValueError, match="unmeasured lists"):
+            read({"unmeasured": wrong})
 
 
 def test_a_host_s_account_is_read() -> None:

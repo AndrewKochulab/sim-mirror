@@ -20,6 +20,7 @@ import itertools
 import json
 import plistlib
 import struct
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -287,6 +288,7 @@ class WirPage:
                 text=str(said.get("text") or "")[:1000],
                 at=float(at) if isinstance(at, int | float) and at > 1e9 else None,
                 source=str(said.get("source") or ""),
+                heard=time.time(),
             )
         )
         del self._console[:-CONSOLE_MAX]

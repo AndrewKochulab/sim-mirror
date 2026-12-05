@@ -55,6 +55,8 @@ from sim_mirror.tools.schemas import (
     MOTION_TRACK_MAX,
     MOTION_WIDTH,
 )
+from sim_mirror.web.console import watch_console
+from sim_mirror.web.frames import WebFrameTimings
 
 DEFAULTS = {"fps": 60, "width": 240, "before_ms": 200, "settle_ms": 500, "max_ms": 5000}
 NAME = re.compile(r"^[a-z][a-z0-9_-]{0,23}$")
@@ -129,7 +131,12 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     if app is not None and (not isinstance(app, str) or not APP.match(app)):
         raise ToolRefused("app is a bundle id or an Android package, such as com.example.app")
     wanted = timeline_arg(args.get("timeline"))
+    web_timings = flag_arg(args.get("web_timings"), "web_timings")
+    if web_timings and ctx.actions.web is None:
+        raise ToolRefused("web_timings measures a web view's page through its inspector, and this SimMirror reads none")
     instance = await ready_device(ctx)
+    if wanted is not None:
+        await watch_console(ctx.actions.web, instance)
     if steps is not None:
         require(ctx, instance, (Capability.INPUT_TOUCH,), "sim_motion's steps")
     limit = ctx.config.snapshot_max_elements
@@ -175,7 +182,10 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         sleep=ctx.sleep,
         bounds=bounds,
     )
-    timing = Timing(instance, control=ctx.manager.control(instance), host=ctx.frame_timings, app=app, clock=ctx.clock)
+    page = WebFrameTimings(ctx.actions.web) if web_timings and ctx.actions.web is not None else None
+    timing = Timing(
+        instance, control=ctx.manager.control(instance), host=ctx.frame_timings, app=app, clock=ctx.clock, web=page
+    )
     await timing.begin()
     measured = time.time()
     captured = await capture.run(
