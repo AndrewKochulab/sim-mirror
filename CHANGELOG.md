@@ -19,6 +19,9 @@ All notable changes to SimMirror are documented here. The format follows
   a web console's lines that came while each step played, bounded (`max_lines`), filtered (`filter`) and for the app
   named (`bundle_id`) or launched last (docs/step-timeline.md). The app-sdk example crashes on purpose when launched
   with `-timelineDemo`, to try it.
+- A daily Release smoke workflow, and after every release: it installs SimMirror from PyPI with fresh dependency
+  resolution, starts its daemon in a home of its own and checks `/healthz`, `doctor --json` and the MCP server's tools,
+  failing loudly when a dependency's new release breaks an install (`scripts/release_smoke.py`).
 
 ## [3.13.1] - 2026-12-05
 
