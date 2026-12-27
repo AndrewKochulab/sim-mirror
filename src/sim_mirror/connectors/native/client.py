@@ -20,10 +20,10 @@ from __future__ import annotations
 import asyncio
 import contextlib
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from sim_mirror.connectors.base import ConnectorError, Crop, HidEvent, Screen, Shot
+from sim_mirror.connectors.base import ConnectorError, Crop, HidEvent, Screen, Shot, let_up
 from sim_mirror.connectors.native import wire
 
 if TYPE_CHECKING:
@@ -236,20 +236,12 @@ class HelperClient:
         return [each if isinstance(each, dict) else None for each in [*listed, *[None] * len(points)][: len(points)]]
 
     async def hid(self, events: AsyncIterable[HidEvent]) -> None:
-        """Send events as they come. A finger still down when they stop early -- the call cancelled or failed mid-drag
-        -- is lifted where it was: a simulator ignores every other touch, a person's in Simulator.app too, while one
-        stays down."""
-        down: HidEvent | None = None
         with _failures("sending input"):
-            try:
-                async for event in events:
-                    await self._send_input(event)
-                    if event.kind == "touch":
-                        down = event if event.phase == "down" else None
-            finally:
-                if down is not None:
-                    with contextlib.suppress(Exception):
-                        await asyncio.shield(self._send_input(replace(down, phase="up")))
+            await let_up(events, self._send_all)
+
+    async def _send_all(self, events: AsyncIterable[HidEvent]) -> None:
+        async for event in events:
+            await self._send_input(event)
 
     async def _send_input(self, event: HidEvent) -> None:
         async with self._input_lock:

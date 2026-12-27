@@ -54,11 +54,12 @@ An editor that knows JSON schemas checks a file while it is written. Put this on
 name that ends in `…` begins so. `near` says what it stands beside, and `nth` which of several.
 
 **A secret is a name:** `{ secret: PASSWORD }`. Its value is never in a file, and a file that would hold something that
-looks like one is not written.
+looks like one is not written. It is typed, and never put into a link.
 
 ## How it is read
 
-- **A file with a fault is not played, not even up to the fault.** Every fault is said, each with its line.
+- **A file with a fault is not played, not even up to the fault.** Every fault is said, each with its line -- of a file with
+  more than 100, the first 100. A file has at most 100,000 letters.
 - **A file of a newer version is refused whole.**
 - **Every value is text.** `on: phone` is a word and never the YAML flag, and `010` is `010`. Anchors, tags and a second
   document in one file are refused.

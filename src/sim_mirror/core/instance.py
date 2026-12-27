@@ -65,6 +65,8 @@ class Driver:
     calls: int = 0
     #: Whether a person drives it, for a check of theirs that takes a while: no agent takes the device from them.
     person: bool = False
+    #: Whether one long piece of work has it to itself -- a walkthrough -- so that even this agent's other calls wait.
+    sole: bool = False
 
 
 class RecordingUnderWay(Protocol):
@@ -175,6 +177,24 @@ class DeviceInstance:
     #: What reads a web view's console on the device, for a timeline (`core.timeline.WebConsole`): set by a reader of
     #: the web view's inspector while it is attached; None where nothing reads one.
     web_console: Any = None
+
+    def touched(self, now: float) -> None:
+        """A person put a hand on it: an agent's next gesture waits for them, and one long piece of work that had it to
+        itself has it no longer."""
+        self.person_touch_at = now
+        if self.driver is not None and self.driver.sole:
+            self.driver = None
+
+    def carry(self, before: DeviceInstance) -> None:
+        """Go on from this device as it was before its session was made anew, as a macOS app's is with each start: who
+        drives it still does, unless somebody took it in between, and a person's hand on it is not forgotten."""
+        touch = self.person_touch_at
+        if self.driver is None:
+            self.driver = before.driver
+        if touch > before.person_touch_at:
+            self.touched(touch)
+        else:
+            self.person_touch_at = before.person_touch_at
 
     def __post_init__(self) -> None:
         self.members.setdefault(self.owner.id, self.owner)
