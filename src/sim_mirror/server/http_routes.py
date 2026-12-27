@@ -122,10 +122,18 @@ def create_http_router(runtime: RuntimeSource, auth: Authenticator, *, scope_par
         """Bring the scope's simulator -- or the one of its devices named -- up if it is not, and mint a ticket for its
         screen."""
         current, scope, udid = await on_device(request, udid)
+        ran = current.manager.instance(scope, udid) is not None
         try:
             instance = await current.manager.ensure(scope, udid)
         except SimulatorUnavailable as exc:
             return unavailable(exc)
+        try:
+            # It may have taken a while, and who asked may be let in no more: nor is there a device up for them.
+            await person(request)
+        except HTTPException:
+            if not ran:
+                await current.manager.stop(scope, udid=udid)
+            raise
         ticket = current.manager.mint_ticket(instance, origin=origin_of(request.headers.get("origin")))
         return ok({**(await current.manager.status(scope, udid)), "ticket": ticket})
 

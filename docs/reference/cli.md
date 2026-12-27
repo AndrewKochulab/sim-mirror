@@ -378,6 +378,7 @@ Give a host recordings that are not its own yet.
 |---|---|
 | `ID` | the host's id |
 | `--from ID` | the id of a revoked host, for what it kept; or shared, to see those of when all hosts had one folder |
+| `--yes` | also when the two hosts have different namespaces |
 
 ## `sim-mirror token revoke`
 

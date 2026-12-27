@@ -60,7 +60,9 @@ class HostFolders:
         mine = next((host for within, host in hosts.items() if folder.parts[-2:] == within.parts), None)
         if mine is not None:
             since = self._tokens.apart_since
-            return (Beside(folder.parent.parent, before=since),) if mine.shared_folder and since is not None else ()
+            if mine.shared == "given":
+                return (Beside(folder.parent.parent, looked_at=True),)
+            return (Beside(folder.parent.parent, True, since),) if mine.shared == "then" and since is not None else ()
         return tuple(Beside(one) for one in kept_by(folder) if one.relative_to(folder) not in hosts)
 
 
@@ -68,12 +70,12 @@ def _folder_of(host: TokenRecord) -> Path:
     return host_folder(host.namespaces[0], host.id)
 
 
-def hand_over(folder: Path, earlier: str, host: TokenRecord) -> int | None:
-    """Give a host what an earlier one kept, by the earlier one's id: how many files and folders went, or None when it
-    kept nothing. What the host has under the same name stays its own, and the other stays where it was."""
+def hand_over(folder: Path, earlier: str, host: TokenRecord) -> int:
+    """Give a host what an earlier one kept, by the earlier one's id: how many files and folders went. What the host has
+    under the same name stays its own, and the other stays where it was."""
     left = next((one for one in kept_by(folder) if (named := host_named(one)) and named[1] == earlier), None)
     if left is None:
-        return None
+        return 0
     mine = ensure_private_dir(folder / _folder_of(host))
     moved = [one.rename(mine / one.name) for one in sorted(left.iterdir()) if not (mine / one.name).exists()]
     with contextlib.suppress(OSError):

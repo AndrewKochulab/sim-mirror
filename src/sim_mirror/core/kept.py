@@ -34,6 +34,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, cast
 
+from sim_mirror.core.host_folders import in_a_hosts
 from sim_mirror.protocol import Recording, RecordingFile
 from sim_mirror.storage.private import write_atomic
 
@@ -83,8 +84,11 @@ class Kept:
         found = [film for note in self._here(f"*{NOTE}") if (film := _film(note)) is not None]
         return sorted(found, key=lambda film: film["started_at"], reverse=True)
 
-    def films_before(self, moment: float) -> list[Recording]:
-        """The films that began before this moment, in seconds since 1970, newest first."""
+    def films_before(self, moment: float | None) -> list[Recording]:
+        """The films that began before this moment, in seconds since 1970, newest first. For None, those an older
+        SimMirror kept: its notes do not say what kind of recording they are of, as every one written since does."""
+        if moment is None:
+            return [film for film in self.films() if "kind" not in _said(self.folder / f"{film['id']}{NOTE}")]
         return [film for film in self.films() if _began(film) < moment]
 
     def pictures(self, devices: Iterable[str] = ()) -> list[Recording]:
@@ -108,15 +112,17 @@ class Kept:
         path = self.folder / name
         return path if FILE_NAME.match(name) and self._inside(path) else None
 
-    def file_before(self, name: str, moment: float) -> Path | None:
-        """A file of one of the films that began before this moment, or None."""
+    def file_before(self, name: str, moment: float | None) -> Path | None:
+        """A file of one of `films_before` this moment, or None."""
         path = self.file(name)
         owned = (path in self._files(film["id"]) for film in self.films_before(moment)) if path is not None else ()
         return path if any(owned) else None
 
-    def picture_before(self, path: Path, moment: float) -> bool:
-        """Whether a path with every link followed is a file anywhere in the folder, there before this moment and not
-        written since."""
+    def picture_before(self, path: Path, moment: float | None) -> bool:
+        """Whether a path with every link followed is a file anywhere in the folder but in a host's, there before this
+        moment and not written since. A picture has no note: nothing is known of it without a moment."""
+        if moment is None or in_a_hosts(path):
+            return False
         with contextlib.suppress(OSError):
             return path.is_relative_to(self.folder.resolve()) and path.is_file() and path.stat().st_mtime < moment
         return False
