@@ -129,6 +129,10 @@
 
 .smv-settings-pages button[aria-selected="true"] {
   color: var(--smv-text);
+  background: color-mix(in srgb, var(--smv-text) 3.8%, var(--smv-surface));
+}
+
+.smv[data-look="light"] .smv-settings-pages button[aria-selected="true"] {
   background: color-mix(in srgb, var(--smv-text) 7%, var(--smv-surface));
 }
 
@@ -208,22 +212,6 @@
   height: 34px;
   min-height: 0;
   padding: 0 16px;
-  border-radius: 8px;
-}
-
-.smv-settings .smv-btn-main {
-  color: var(--smv-on-accent);
-  background: linear-gradient(color-mix(in oklab, var(--smv-accent) 90%, white), var(--smv-accent));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(0 0 0 / 0.25);
-}
-
-.smv-settings .smv-btn:hover:not(:disabled) {
-  filter: brightness(1.1);
-}
-
-.smv-settings .smv-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 /* -- A setting: what it is, and its value at the end of the row. */
@@ -430,7 +418,8 @@
   cursor: default;
 }
 
-/* As wide as what it says: the words stand under the field too, unseen. */
+/* As wide as what it says: the words stand under the field too, unseen. The field's own width does not count: a browser
+   gives one about twenty letters, which on a phone leaves the setting's words no room. */
 .smv-number-value {
   display: inline-grid;
   min-width: 86px;
@@ -446,8 +435,8 @@
 
 .smv-number-value input {
   grid-area: 1 / 1;
-  width: 100%;
-  min-width: 0;
+  width: 0;
+  min-width: 100%;
   padding: 0;
   border-radius: 6px;
   background: none;
@@ -720,13 +709,7 @@
 }
 
 /* Under a finger. */
-.smv[data-touch] .smv-settings .smv-btn {
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 18px;
-  font-size: 14px;
-  font-weight: var(--smv-weight-strong);
-}
+.smv[data-touch] .smv-settings .smv-btn { height: 36px; }
 
 .smv[data-touch] :is(.smv-settings, .smv-number) .smv-icon {
   width: 40px;

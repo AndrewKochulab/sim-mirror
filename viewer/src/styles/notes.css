@@ -15,15 +15,6 @@
   text-decoration: none;
 }
 
-.smv-btn[data-look="main"] {
-  color: var(--smv-on-accent);
-  background: var(--smv-accent);
-}
-
-.smv-btn[data-look="main"]:hover {
-  background: color-mix(in oklab, var(--smv-accent) 90%, white);
-}
-
 /* -- The note (note.ts). It stands over the device and takes its room there, so it covers nothing. A long word -- a path,
    an identifier -- wraps rather than running out of it. In a note taller than half the stage the words scroll, with the
    buttons and the cross still in reach. */
@@ -178,6 +169,13 @@
   flex-wrap: wrap;
   justify-content: center;
   margin-top: calc(16px * var(--s));
+}
+
+.smv[data-touch] .smv-say .smv-btn {
+  min-height: calc(36px * var(--s));
+  padding: 0 calc(16px * var(--s));
+  border-radius: calc(18px * var(--s));
+  font-size: max(11px, calc(14px * var(--s)));
 }
 
 .smv-say .smv-btn:not([data-look="main"]) {

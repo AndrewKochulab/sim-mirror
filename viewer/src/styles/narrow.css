@@ -37,7 +37,6 @@
 .smv:not([data-room="wide"]) .smv-note > p { flex-basis: calc(100% - 70px); }
 .smv:not([data-room="wide"]) .smv-note:has(> .smv-ways):has(> .smv-note-close) > .smv-ways { order: 1; }
 .smv:not([data-room="wide"]) .smv-note > .smv-ways { flex: 1 1 100%; }
-.smv:not([data-room="wide"]) .smv-note .smv-btn { flex: 1; }
 
 /* -- A phone: the foot stands above the device, and what is pressed is large and near the hand. */
 .smv[data-room="phone"] .smv-top {
