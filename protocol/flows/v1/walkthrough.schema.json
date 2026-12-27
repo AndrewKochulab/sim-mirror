@@ -1,0 +1,2096 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/AndrewKochulab/sim-mirror/main/protocol/flows/v1/walkthrough.schema.json",
+  "title": "Walkthrough",
+  "description": "A walkthrough: a file with steps and what must be seen, played with no AI.",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 1,
+      "description": "The format's version: 1, which is also what a file without it is"
+    },
+    "id": {
+      "type": "string",
+      "maxLength": 120,
+      "description": "What it is known by for ever, also when its name changes"
+    },
+    "name": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ],
+      "description": "What it is called, in a sentence"
+    },
+    "title": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ],
+      "description": "The same as name"
+    },
+    "app": {
+      "type": "string",
+      "description": "The app it is played in: a bundle identifier, or an Android package"
+    },
+    "on": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      ],
+      "description": "The places it is played on"
+    },
+    "needs": {
+      "$ref": "#/$defs/Needs",
+      "description": "How the device must be before the first step. It is put back afterwards"
+    },
+    "data": {
+      "$ref": "#/$defs/Data",
+      "description": "Words by name: {title} in a step is filled from here"
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Data"
+      },
+      "minItems": 1,
+      "description": "Sets of data. It is played once with each"
+    },
+    "steps": {
+      "$ref": "#/$defs/Steps",
+      "description": "What is done, and what must be seen"
+    },
+    "always": {
+      "oneOf": [
+        {
+          "enum": [
+            "no-crash",
+            "no-error-in-log",
+            "no-layout-fault",
+            "not-blank",
+            "not-stuck"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "enum": [
+              "no-crash",
+              "no-error-in-log",
+              "no-layout-fault",
+              "not-blank",
+              "not-stuck"
+            ]
+          },
+          "minItems": 1
+        }
+      ],
+      "description": "What is true after every step"
+    },
+    "tags": {
+      "oneOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          },
+          "minItems": 1
+        }
+      ],
+      "description": "Words to choose it by"
+    },
+    "retry": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 5,
+      "description": "How often it is tried again after it failed, up to 5. A pass after that is flaky"
+    },
+    "parts": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Part"
+      },
+      "description": "Steps with a name, for use"
+    },
+    "why": {
+      "type": [
+        "string",
+        "number",
+        "boolean"
+      ],
+      "description": "Why it is there, for whoever reads the file"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "steps"
+  ],
+  "oneOf": [
+    {
+      "required": [
+        "name"
+      ]
+    },
+    {
+      "required": [
+        "title"
+      ]
+    }
+  ],
+  "$defs": {
+    "Thing": {
+      "oneOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "button": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A button. true for the only one"
+            },
+            "field": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Something one writes in. true for the only one"
+            },
+            "textbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The same as field. true for the only one"
+            },
+            "text": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Words that are read. true for the only one"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A thing by its accessibility identifier. true for the only one"
+            },
+            "link": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A link. true for the only one"
+            },
+            "switch": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A switch. true for the only one"
+            },
+            "checkbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A box to tick. true for the only one"
+            },
+            "radio": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "One of several choices. true for the only one"
+            },
+            "tab": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A tab. true for the only one"
+            },
+            "option": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a picker. true for the only one"
+            },
+            "menuitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry. true for the only one"
+            },
+            "menuitemcheckbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry that can be on. true for the only one"
+            },
+            "menuitemradio": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry, one of several. true for the only one"
+            },
+            "listitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a list. true for the only one"
+            },
+            "treeitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a tree. true for the only one"
+            },
+            "row": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a table. true for the only one"
+            },
+            "cell": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A cell of a table. true for the only one"
+            },
+            "heading": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A heading. true for the only one"
+            },
+            "image": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A picture. true for the only one"
+            },
+            "slider": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A slider. true for the only one"
+            },
+            "combobox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A picker. true for the only one"
+            },
+            "dialog": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A dialog or a sheet. true for the only one"
+            },
+            "alert": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "An alert. true for the only one"
+            },
+            "menu": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu. true for the only one"
+            },
+            "list": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A list. true for the only one"
+            },
+            "tree": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A tree. true for the only one"
+            },
+            "table": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A table. true for the only one"
+            },
+            "group": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Things that belong together. true for the only one"
+            },
+            "region": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A part of the screen with a name. true for the only one"
+            },
+            "main": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The main part of the screen. true for the only one"
+            },
+            "navigation": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The bar one gets about with. true for the only one"
+            },
+            "toolbar": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A toolbar. true for the only one"
+            },
+            "tabpanel": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "What a tab shows. true for the only one"
+            },
+            "beside": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Outside this small window, which puts it away. true for the only one"
+            },
+            "near": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Words it stands beside"
+            },
+            "nth": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "button"
+              ]
+            },
+            {
+              "required": [
+                "field"
+              ]
+            },
+            {
+              "required": [
+                "textbox"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            },
+            {
+              "required": [
+                "id"
+              ]
+            },
+            {
+              "required": [
+                "link"
+              ]
+            },
+            {
+              "required": [
+                "switch"
+              ]
+            },
+            {
+              "required": [
+                "checkbox"
+              ]
+            },
+            {
+              "required": [
+                "radio"
+              ]
+            },
+            {
+              "required": [
+                "tab"
+              ]
+            },
+            {
+              "required": [
+                "option"
+              ]
+            },
+            {
+              "required": [
+                "menuitem"
+              ]
+            },
+            {
+              "required": [
+                "menuitemcheckbox"
+              ]
+            },
+            {
+              "required": [
+                "menuitemradio"
+              ]
+            },
+            {
+              "required": [
+                "listitem"
+              ]
+            },
+            {
+              "required": [
+                "treeitem"
+              ]
+            },
+            {
+              "required": [
+                "row"
+              ]
+            },
+            {
+              "required": [
+                "cell"
+              ]
+            },
+            {
+              "required": [
+                "heading"
+              ]
+            },
+            {
+              "required": [
+                "image"
+              ]
+            },
+            {
+              "required": [
+                "slider"
+              ]
+            },
+            {
+              "required": [
+                "combobox"
+              ]
+            },
+            {
+              "required": [
+                "dialog"
+              ]
+            },
+            {
+              "required": [
+                "alert"
+              ]
+            },
+            {
+              "required": [
+                "menu"
+              ]
+            },
+            {
+              "required": [
+                "list"
+              ]
+            },
+            {
+              "required": [
+                "tree"
+              ]
+            },
+            {
+              "required": [
+                "table"
+              ]
+            },
+            {
+              "required": [
+                "group"
+              ]
+            },
+            {
+              "required": [
+                "region"
+              ]
+            },
+            {
+              "required": [
+                "main"
+              ]
+            },
+            {
+              "required": [
+                "navigation"
+              ]
+            },
+            {
+              "required": [
+                "toolbar"
+              ]
+            },
+            {
+              "required": [
+                "tabpanel"
+              ]
+            },
+            {
+              "required": [
+                "beside"
+              ]
+            }
+          ]
+        }
+      ],
+      "description": "One thing on the screen, by its whole name and its kind. “New…” begins so"
+    },
+    "Pressed": {
+      "oneOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "button": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A button. true for the only one"
+            },
+            "field": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Something one writes in. true for the only one"
+            },
+            "textbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The same as field. true for the only one"
+            },
+            "text": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Words that are read. true for the only one"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A thing by its accessibility identifier. true for the only one"
+            },
+            "link": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A link. true for the only one"
+            },
+            "switch": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A switch. true for the only one"
+            },
+            "checkbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A box to tick. true for the only one"
+            },
+            "radio": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "One of several choices. true for the only one"
+            },
+            "tab": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A tab. true for the only one"
+            },
+            "option": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a picker. true for the only one"
+            },
+            "menuitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry. true for the only one"
+            },
+            "menuitemcheckbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry that can be on. true for the only one"
+            },
+            "menuitemradio": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry, one of several. true for the only one"
+            },
+            "listitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a list. true for the only one"
+            },
+            "treeitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a tree. true for the only one"
+            },
+            "row": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a table. true for the only one"
+            },
+            "cell": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A cell of a table. true for the only one"
+            },
+            "heading": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A heading. true for the only one"
+            },
+            "image": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A picture. true for the only one"
+            },
+            "slider": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A slider. true for the only one"
+            },
+            "combobox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A picker. true for the only one"
+            },
+            "dialog": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A dialog or a sheet. true for the only one"
+            },
+            "alert": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "An alert. true for the only one"
+            },
+            "menu": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu. true for the only one"
+            },
+            "list": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A list. true for the only one"
+            },
+            "tree": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A tree. true for the only one"
+            },
+            "table": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A table. true for the only one"
+            },
+            "group": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Things that belong together. true for the only one"
+            },
+            "region": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A part of the screen with a name. true for the only one"
+            },
+            "main": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The main part of the screen. true for the only one"
+            },
+            "navigation": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The bar one gets about with. true for the only one"
+            },
+            "toolbar": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A toolbar. true for the only one"
+            },
+            "tabpanel": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "What a tab shows. true for the only one"
+            },
+            "beside": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Outside this small window, which puts it away. true for the only one"
+            },
+            "near": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Words it stands beside"
+            },
+            "nth": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "holding": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A key held meanwhile, or right for the other mouse button"
+            }
+          },
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "button"
+              ]
+            },
+            {
+              "required": [
+                "field"
+              ]
+            },
+            {
+              "required": [
+                "textbox"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            },
+            {
+              "required": [
+                "id"
+              ]
+            },
+            {
+              "required": [
+                "link"
+              ]
+            },
+            {
+              "required": [
+                "switch"
+              ]
+            },
+            {
+              "required": [
+                "checkbox"
+              ]
+            },
+            {
+              "required": [
+                "radio"
+              ]
+            },
+            {
+              "required": [
+                "tab"
+              ]
+            },
+            {
+              "required": [
+                "option"
+              ]
+            },
+            {
+              "required": [
+                "menuitem"
+              ]
+            },
+            {
+              "required": [
+                "menuitemcheckbox"
+              ]
+            },
+            {
+              "required": [
+                "menuitemradio"
+              ]
+            },
+            {
+              "required": [
+                "listitem"
+              ]
+            },
+            {
+              "required": [
+                "treeitem"
+              ]
+            },
+            {
+              "required": [
+                "row"
+              ]
+            },
+            {
+              "required": [
+                "cell"
+              ]
+            },
+            {
+              "required": [
+                "heading"
+              ]
+            },
+            {
+              "required": [
+                "image"
+              ]
+            },
+            {
+              "required": [
+                "slider"
+              ]
+            },
+            {
+              "required": [
+                "combobox"
+              ]
+            },
+            {
+              "required": [
+                "dialog"
+              ]
+            },
+            {
+              "required": [
+                "alert"
+              ]
+            },
+            {
+              "required": [
+                "menu"
+              ]
+            },
+            {
+              "required": [
+                "list"
+              ]
+            },
+            {
+              "required": [
+                "tree"
+              ]
+            },
+            {
+              "required": [
+                "table"
+              ]
+            },
+            {
+              "required": [
+                "group"
+              ]
+            },
+            {
+              "required": [
+                "region"
+              ]
+            },
+            {
+              "required": [
+                "main"
+              ]
+            },
+            {
+              "required": [
+                "navigation"
+              ]
+            },
+            {
+              "required": [
+                "toolbar"
+              ]
+            },
+            {
+              "required": [
+                "tabpanel"
+              ]
+            },
+            {
+              "required": [
+                "beside"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Checked": {
+      "oneOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "button": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A button. true for the only one"
+            },
+            "field": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Something one writes in. true for the only one"
+            },
+            "textbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The same as field. true for the only one"
+            },
+            "text": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Words that are read. true for the only one"
+            },
+            "id": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A thing by its accessibility identifier. true for the only one"
+            },
+            "link": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A link. true for the only one"
+            },
+            "switch": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A switch. true for the only one"
+            },
+            "checkbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A box to tick. true for the only one"
+            },
+            "radio": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "One of several choices. true for the only one"
+            },
+            "tab": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A tab. true for the only one"
+            },
+            "option": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a picker. true for the only one"
+            },
+            "menuitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry. true for the only one"
+            },
+            "menuitemcheckbox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry that can be on. true for the only one"
+            },
+            "menuitemradio": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu's entry, one of several. true for the only one"
+            },
+            "listitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a list. true for the only one"
+            },
+            "treeitem": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a tree. true for the only one"
+            },
+            "row": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A row of a table. true for the only one"
+            },
+            "cell": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A cell of a table. true for the only one"
+            },
+            "heading": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A heading. true for the only one"
+            },
+            "image": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A picture. true for the only one"
+            },
+            "slider": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A slider. true for the only one"
+            },
+            "combobox": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A picker. true for the only one"
+            },
+            "dialog": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A dialog or a sheet. true for the only one"
+            },
+            "alert": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "An alert. true for the only one"
+            },
+            "menu": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A menu. true for the only one"
+            },
+            "list": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A list. true for the only one"
+            },
+            "tree": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A tree. true for the only one"
+            },
+            "table": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A table. true for the only one"
+            },
+            "group": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Things that belong together. true for the only one"
+            },
+            "region": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A part of the screen with a name. true for the only one"
+            },
+            "main": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The main part of the screen. true for the only one"
+            },
+            "navigation": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "The bar one gets about with. true for the only one"
+            },
+            "toolbar": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "A toolbar. true for the only one"
+            },
+            "tabpanel": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "What a tab shows. true for the only one"
+            },
+            "beside": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Outside this small window, which puts it away. true for the only one"
+            },
+            "near": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "Words it stands beside"
+            },
+            "nth": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "is": {
+              "enum": [
+                "on",
+                "off",
+                "chosen",
+                "held",
+                "free",
+                true,
+                false
+              ]
+            },
+            "count": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "value": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "oneOf": [
+            {
+              "required": [
+                "button"
+              ]
+            },
+            {
+              "required": [
+                "field"
+              ]
+            },
+            {
+              "required": [
+                "textbox"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            },
+            {
+              "required": [
+                "id"
+              ]
+            },
+            {
+              "required": [
+                "link"
+              ]
+            },
+            {
+              "required": [
+                "switch"
+              ]
+            },
+            {
+              "required": [
+                "checkbox"
+              ]
+            },
+            {
+              "required": [
+                "radio"
+              ]
+            },
+            {
+              "required": [
+                "tab"
+              ]
+            },
+            {
+              "required": [
+                "option"
+              ]
+            },
+            {
+              "required": [
+                "menuitem"
+              ]
+            },
+            {
+              "required": [
+                "menuitemcheckbox"
+              ]
+            },
+            {
+              "required": [
+                "menuitemradio"
+              ]
+            },
+            {
+              "required": [
+                "listitem"
+              ]
+            },
+            {
+              "required": [
+                "treeitem"
+              ]
+            },
+            {
+              "required": [
+                "row"
+              ]
+            },
+            {
+              "required": [
+                "cell"
+              ]
+            },
+            {
+              "required": [
+                "heading"
+              ]
+            },
+            {
+              "required": [
+                "image"
+              ]
+            },
+            {
+              "required": [
+                "slider"
+              ]
+            },
+            {
+              "required": [
+                "combobox"
+              ]
+            },
+            {
+              "required": [
+                "dialog"
+              ]
+            },
+            {
+              "required": [
+                "alert"
+              ]
+            },
+            {
+              "required": [
+                "menu"
+              ]
+            },
+            {
+              "required": [
+                "list"
+              ]
+            },
+            {
+              "required": [
+                "tree"
+              ]
+            },
+            {
+              "required": [
+                "table"
+              ]
+            },
+            {
+              "required": [
+                "group"
+              ]
+            },
+            {
+              "required": [
+                "region"
+              ]
+            },
+            {
+              "required": [
+                "main"
+              ]
+            },
+            {
+              "required": [
+                "navigation"
+              ]
+            },
+            {
+              "required": [
+                "toolbar"
+              ]
+            },
+            {
+              "required": [
+                "tabpanel"
+              ]
+            },
+            {
+              "required": [
+                "beside"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Words": {
+      "oneOf": [
+        {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "secret": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "secret"
+          ]
+        }
+      ]
+    },
+    "Data": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Words"
+      }
+    },
+    "Step": {
+      "oneOf": [
+        {
+          "enum": [
+            "relaunch"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "press": {
+              "$ref": "#/$defs/Pressed",
+              "description": "presses it once"
+            },
+            "hold": {
+              "$ref": "#/$defs/Thing",
+              "description": "holds a finger on it, for its menu"
+            },
+            "hover": {
+              "$ref": "#/$defs/Thing",
+              "description": "points at it and presses nothing"
+            },
+            "scroll_to": {
+              "$ref": "#/$defs/Thing",
+              "description": "scrolls until it is seen"
+            },
+            "open": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "goes to a page or a link, as a link does"
+            },
+            "use": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "plays the part of this name"
+            },
+            "type": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Words"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "into": {
+                      "$ref": "#/$defs/Thing"
+                    },
+                    "text": {
+                      "$ref": "#/$defs/Words"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "text"
+                  ]
+                }
+              ],
+              "description": "writes words, into a field or where the keyboard is"
+            },
+            "keys": {
+              "oneOf": [
+                {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  "minItems": 1
+                }
+              ],
+              "description": "presses keys, one after another: Enter, Meta+k"
+            },
+            "drag": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "$ref": "#/$defs/Thing"
+                },
+                "to": {
+                  "$ref": "#/$defs/Thing"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "from",
+                "to"
+              ],
+              "description": "drags from the middle of one thing to the middle of another"
+            },
+            "swipe": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "left",
+                    "right",
+                    "up",
+                    "down",
+                    "back"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "$ref": "#/$defs/Thing"
+                    },
+                    "to": {
+                      "enum": [
+                        "left",
+                        "right",
+                        "up",
+                        "down",
+                        "back"
+                      ]
+                    }
+                  },
+                  "additionalProperties": false,
+                  "required": [
+                    "from",
+                    "to"
+                  ]
+                }
+              ],
+              "description": "swipes left, right, up or down, or back from the left edge"
+            },
+            "relaunch": {
+              "type": "null",
+              "description": "closes the app and starts it again"
+            },
+            "see": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Checked"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Checked"
+                  },
+                  "minItems": 1
+                }
+              ],
+              "description": "waits until it is there"
+            },
+            "gone": {
+              "oneOf": [
+                {
+                  "$ref": "#/$defs/Checked"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/Checked"
+                  },
+                  "minItems": 1
+                }
+              ],
+              "description": "waits until it is not there"
+            },
+            "in": {
+              "$ref": "#/$defs/Thing",
+              "description": "where it is: a dialog, a row, a part of the screen"
+            },
+            "within": {
+              "type": [
+                "string",
+                "integer"
+              ],
+              "pattern": "^\\d{1,7}(ms|s|m)?$",
+              "description": "how long what must be seen may take: 5s, 500ms"
+            },
+            "if": {
+              "$ref": "#/$defs/Thing",
+              "description": "true: only when its own thing is there. Or what must be there"
+            },
+            "only": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1
+                }
+              ],
+              "description": "the places it is played on"
+            },
+            "why": {
+              "type": [
+                "string",
+                "number",
+                "boolean"
+              ],
+              "description": "why it is so, for whoever reads the file"
+            },
+            "data": {
+              "$ref": "#/$defs/Data",
+              "description": "what the part it uses is given"
+            }
+          },
+          "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "press"
+              ]
+            },
+            {
+              "required": [
+                "hold"
+              ]
+            },
+            {
+              "required": [
+                "hover"
+              ]
+            },
+            {
+              "required": [
+                "scroll_to"
+              ]
+            },
+            {
+              "required": [
+                "open"
+              ]
+            },
+            {
+              "required": [
+                "use"
+              ]
+            },
+            {
+              "required": [
+                "type"
+              ]
+            },
+            {
+              "required": [
+                "keys"
+              ]
+            },
+            {
+              "required": [
+                "drag"
+              ]
+            },
+            {
+              "required": [
+                "swipe"
+              ]
+            },
+            {
+              "required": [
+                "relaunch"
+              ]
+            },
+            {
+              "required": [
+                "see"
+              ]
+            },
+            {
+              "required": [
+                "gone"
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "Steps": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Step"
+      },
+      "minItems": 1
+    },
+    "Part": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/Steps"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "steps": {
+              "$ref": "#/$defs/Steps"
+            },
+            "data": {
+              "type": "object"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "steps"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "file": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ]
+        }
+      ]
+    },
+    "Needs": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "clean, as just installed; keep, as it is; or the name of a state that was kept"
+        },
+        "permissions": {
+          "type": "object",
+          "additionalProperties": {
+            "enum": [
+              "allow",
+              "refuse"
+            ]
+          },
+          "description": "What the app may use: allow or refuse, for each"
+        },
+        "language": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "The device's language, such as de or pt-BR"
+        },
+        "region": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "The device's region, such as AT"
+        },
+        "place": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "Where it is: latitude, longitude"
+        },
+        "photos": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "Pictures in its library, as files from this one's folder"
+        },
+        "appearance": {
+          "enum": [
+            "dark",
+            "light"
+          ]
+        },
+        "text_size": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "The device's text size, such as extra-large"
+        },
+        "network": {
+          "enum": [
+            "none",
+            "slow"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

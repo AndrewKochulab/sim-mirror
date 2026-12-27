@@ -35,6 +35,8 @@ dependencies = [
     # Round-trip TOML for `sim-mirror config set`: the configuration file keeps a person's comments.
     "tomlkit>=0.13",
     "tomli>=2; python_version < '3.11'",
+    # A walkthrough's file, read as text only (flows/read.py).
+    "pyyaml>=6,<7",
     # A screenshot's pixels, decoded: a settle wait compares a coarse grid of their brightness (perception.imagehash).
     "pillow>=11.1,<13",
     # Below 1.46: FastAPI 0.165's built-in telemetry calls `opentelemetry._logs.get_logger` with the arguments 1.45
@@ -122,6 +124,11 @@ warn_unreachable = true
 [[tool.mypy.overrides]]
 # The wheel's build hook (scripts/hatch_build.py) runs inside hatchling's build environment, not the project's.
 module = ["hatchling.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# PyYAML carries no types. Only flows/read.py and flows/write.py see its nodes.
+module = ["yaml.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]

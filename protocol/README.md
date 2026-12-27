@@ -6,6 +6,8 @@ it or tested against it:
 
 - `src/sim_mirror/protocol/_generated.py` and `viewer/src/protocol.generated.ts` are written by
   `scripts/gen_protocol.py` (`make generate`), and CI fails when either is stale.
+- [`flows/`](flows/README.md) is the format of a walkthrough's file. Its JSON schema is written from
+  `src/sim_mirror/flows/schema.py` by the same command.
 - The contract tests in `tests/contract/` validate every message the server builds against these schemas.
 
 Human-readable reference: [`docs/reference/protocol.md`](../docs/reference/protocol.md).
