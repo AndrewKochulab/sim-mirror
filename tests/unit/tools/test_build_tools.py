@@ -46,7 +46,7 @@ from sim_mirror.testing.rig import DeviceRig, scope
 from sim_mirror.tools.context import ToolContext
 from sim_mirror.tools.registry import ToolRegistry
 from sim_mirror.tools.results import Result
-from sim_mirror.tools.schemas import BUILD_WAIT_BOUNDS
+from sim_mirror.tools.schemas import BUILD_WAIT_BOUNDS, SCHEMAS
 
 CALLER = Caller(scope("tp-1"), key="agent-1", title="Claude · notes")
 APP = "/Users/dev/probe-out/dd/Build/Products/Debug-iphonesimulator/NotesProbe.app"
@@ -949,3 +949,14 @@ async def test_a_test_run_waits_its_turn_at_the_settings_lock_file_and_notes_its
     done = await rig.call("sim_test", {"build_id": "b1", "wait_s": 5}, config=config, caller=laned)
     assert re.search(r"\nwaited \d+s for its turn \(test\.lock_file\)\nlog ", said(done))
     assert not holder_path(lock).exists() and lock.exists()
+
+
+async def test_a_test_run_takes_what_xcode_offers_beside_its_tests_and_a_build_none_of_it(tmp_path: Path) -> None:
+    rig = BuildRig(tmp_path)
+    await rig.call("sim_test", {"wait_s": 0, "coverage": True, "until_failure": 5, "language": "de"})
+    argv = rig.started[-1]
+    assert argv[argv.index("-enableCodeCoverage") + 1] == "YES" and argv[argv.index("-testLanguage") + 1] == "de"
+    assert argv[argv.index("-test-iterations") + 1] == "5"
+    refused = await rig.call("sim_test", {"checker": "speed"})
+    assert refused["isError"] and "checker is one of memory, threads" in said(refused)
+    assert "coverage" not in SCHEMAS["sim_build_run"][1]["properties"]

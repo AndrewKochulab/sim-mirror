@@ -24,6 +24,7 @@ from sim_mirror.config import schema
 from sim_mirror.config.model import SimConfig
 from sim_mirror.config.provenance import DEFAULT, SettingOrigin
 from sim_mirror.connectors.base import (
+    SERVED,
     SIMULATORS,
     Capability,
     ConnectorReport,
@@ -705,7 +706,7 @@ class FakeKeyboard:
 
 
 #: Everything a device can do, as the idb connector offers it: all but turning it, which the native connector adds.
-FULL_CONTROL = frozenset(Capability) - {Capability.BUILD_PREVIEW, Capability.ROTATE}
+FULL_CONTROL = frozenset(Capability) - SERVED - {Capability.BUILD_PREVIEW, Capability.ROTATE}
 
 
 class FakeConnector:
@@ -855,6 +856,10 @@ class FakeControl:
     async def app_info(self, udid: str, bundle_id: str) -> InstalledApp | None:
         self._did("app_info", udid, bundle_id)
         return self.apps.get(bundle_id)
+
+    async def installed(self, udid: str) -> list[InstalledApp]:
+        self._did("installed", udid)
+        return list(self.apps.values())
 
     async def launch(
         self, udid: str, bundle_id: str, args: Sequence[str] = (), *, terminate_running: bool = False

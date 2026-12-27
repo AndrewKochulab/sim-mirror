@@ -41,6 +41,10 @@ one that failed was not tried and is not listed.
 
 What an agent is told before the answer, such as who else works on the device, is in `told`.
 
+`tests` of a test run is its counts, `failures`, `flaky` and `seconds`, with `coverage` and `checked` when they were
+asked for and `null` when they were not. `coverage` is `{"lines", "ran", "share", "was", "targets"}`: `was` is the share
+the same tests had before, or `null`. `checked` lists what the checker reported.
+
 ## When it was not done
 
 A refusal has `isError` and `{"refused": {"code": "...", "message": "..."}}`. The message is the sentence an agent reads
@@ -59,6 +63,7 @@ and may be worded anew in any release. The code stays:
 | `not_chosen` | Nobody has chosen a device, and `device.unchosen` is `ask`: the message names those there are |
 | `not_ready` | The device is still starting: the same call works in a moment |
 | `not_found` | What the call names is not there: a ref, a page, a file, a build, a baseline |
+| `not_met` | A step was played, and what its `expect` asks for did not come. The message says what was there instead |
 | `several` | What a step names is on the screen more than once. `alike` lists each, with where it is |
 | `changed` | The screen changed since the snapshot the ref is from: look again |
 | `covered` | Something is in front of it |

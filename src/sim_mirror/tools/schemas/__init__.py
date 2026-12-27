@@ -25,7 +25,7 @@ from sim_mirror.tools.schemas import (
     test,
     web,
 )
-from sim_mirror.tools.schemas.app import LAUNCH_ARGS_MAX, LOG_LINES, LOG_SINCE_S
+from sim_mirror.tools.schemas.app import APP_ACTIONS, CRASH_SINCE_S, LAUNCH_ARGS_MAX, LOG_LINES, LOG_SINCE_S, LOG_SKIP
 from sim_mirror.tools.schemas.audit import AUDIT_CHECKS, AUDIT_FINDINGS, AUDIT_MIN_TARGET
 from sim_mirror.tools.schemas.build import BUILD_WAIT_BOUNDS, BUILD_WAIT_S
 from sim_mirror.tools.schemas.common import Schema, schema
@@ -61,6 +61,7 @@ from sim_mirror.tools.schemas.web import (
 )
 
 __all__ = [
+    "APP_ACTIONS",
     "AUDIT_CHECKS",
     "AUDIT_FINDINGS",
     "AUDIT_MIN_TARGET",
@@ -71,10 +72,12 @@ __all__ = [
     "COMPARE_MASKS_MAX",
     "COMPARE_SCALE",
     "COMPARE_WIDTH",
+    "CRASH_SINCE_S",
     "DEVICE_ACTIONS",
     "LAUNCH_ARGS_MAX",
     "LOG_LINES",
     "LOG_SINCE_S",
+    "LOG_SKIP",
     "LOOK_AND_ACT",
     "MATRIX_AXIS_MAX",
     "MATRIX_CELLS_MAX",

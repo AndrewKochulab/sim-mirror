@@ -236,6 +236,41 @@ first.
 
 Every step that takes a ref takes a name.
 
+`{"scroll_to": {"row": "Berlin"}}` scrolls until the one thing named is on the screen and nothing covers it: down until
+the screen no longer changes, then up. `"way"` (`down`, `up`, `left`, `right`) says where to look first, and `"in"` which
+list to scroll; without it the swipe is in the middle of the screen. A place that a swipe down closes, or a list that
+loads anew when it is pulled, does so here too.
+
+## Checks in a step
+
+A step may say what must come of it, so that a batch does not go on from a screen that never came:
+
+```json
+{"tap": {"button": "Save"}, "expect": [{"see": "Saved", "within": "3s"}, {"gone": {"dialog": "Rename"}}]}
+```
+
+| Check | Holds when |
+| --- | --- |
+| `{"see": N}` | it is on the screen |
+| `{"gone": N}` | it is not |
+| `{"on": N}`, `{"off": N}` | the switch, tab or box is on, or off |
+| `{"disabled": N}` | it cannot be pressed |
+| `{"count": 3, "of": N}` | there are that many |
+| `{"value": "Milk", "of": N}` | that is what it holds |
+
+`N` is a whole name or value (`"Saved"`), or a kind and a name as in [Names](#names). It is never a ref: a ref is good
+only until the screen changes. `within` is written as `"3s"`, `"500ms"` or a number of milliseconds, from 100 ms to two
+minutes; without it a check has 5 seconds. `{"expect": ...}` alone is a step that only looks.
+
+- **All of them must hold in one look**, and the step goes on as soon as they do. Nothing waits longer than it must.
+- **A check that does not come fails the step**, with the code `not_met`, and says what was on the screen instead. The
+  step itself was played, and the message says so: do not play it again without looking.
+- **A screen that cannot be read is read again** until the time is up. One that never could be read is no pass, for
+  `gone` neither: the code is `unreadable`.
+- A walkthrough's [`see` and `gone`](walkthroughs.md) are the same checks.
+
+The call's `wait` stays what it was: one thing to wait for after all the steps, with other agents free to act meanwhile.
+
 ## Diffs
 
 `sim_snapshot` with `mode: "diff"` (the default) gives only what changed since this agent last looked:

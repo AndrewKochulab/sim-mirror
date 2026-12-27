@@ -454,3 +454,13 @@ async def test_probe_of_a_home_screen_says_no_app_and_no_dialog(rig: Rig) -> Non
     rig.server.on("settings get system user_rotation", out="null\n")
     probed = await rig.control.probe(UDID, [])
     assert (probed.front_app, probed.system_alert, probed.permissions, probed.rotation) == (None, None, (), "portrait")
+
+
+async def test_the_apps_beside_the_systems_own_are_listed_by_package(rig: Rig) -> None:
+    said = "package:dev.simmirror.example versionCode:36\npackage:com.example.notes versionCode:4\nnot a package\n"
+    rig.server.on("pm list packages -3 --show-versioncode", out=said)
+    listed = await rig.control.installed(UDID)
+    assert [(found.bundle_id, found.name, found.version) for found in listed] == [
+        ("com.example.notes", "notes", "4"),
+        ("dev.simmirror.example", "example", "36"),
+    ]

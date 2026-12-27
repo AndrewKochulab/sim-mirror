@@ -41,6 +41,18 @@ def device_data_dir(udid: str, *, env: Mapping[str, str], home: Path | None = No
     return devices_dir(env, home) / udid / "data"
 
 
+#: Where a simulator keeps the apps installed on it, each bundle in a folder of its own beside what says whose it is.
+APPS = Path("Containers") / "Bundle" / "Application"
+#: The most installed apps read.
+APPS_MAX = 200
+
+
+def installed_apps(data_dir: Path) -> list[Path]:
+    """The bundles of the apps installed on the simulator whose data folder this is: those a person, a build or an
+    agent put there, never the system's own, which are kept with its runtime."""
+    return sorted((data_dir / APPS).glob("*/*.app"), key=lambda bundle: bundle.name.casefold())[:APPS_MAX]
+
+
 #: The permissions a simulator keeps in its TCC database, by TCC's name for each, named as ``simctl privacy`` names
 #: them. Location is kept by locationd instead (`LOCATION_CLIENTS`).
 TCC_SERVICES = {

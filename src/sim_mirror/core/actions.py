@@ -74,7 +74,7 @@ from sim_mirror.connectors.base import (
     button_refusal,
     one_finger_only,
 )
-from sim_mirror.core import activity, find, gestures, pressed
+from sim_mirror.core import activity, checks, find, gestures, pressed
 from sim_mirror.core.codes import Code
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.manager import DeviceManager
@@ -83,7 +83,7 @@ from sim_mirror.core.refusals import ObserveGuard, touch_refusal
 from sim_mirror.core.text_entry import paste_refused, text_entry
 from sim_mirror.core.text_overlay import STILL
 from sim_mirror.core.things import Spot, things
-from sim_mirror.flows.driver import FlowThing
+from sim_mirror.flows.driver import FlowLook, FlowThing
 from sim_mirror.flows.model import Target
 from sim_mirror.flows.schema import KINDS, NAME_MAX
 from sim_mirror.host_copy import HostCopy
@@ -117,7 +117,7 @@ from sim_mirror.protocol import (
 from sim_mirror.seams import Caller, ConfigSource, HeldDevice, InputPause
 from sim_mirror.validation import Invalid, is_number, whole
 from sim_mirror.web.content import WEB_KINDS, Device, WebContent
-from sim_mirror.web.reader import WebContentReader
+from sim_mirror.web.reader import NO_PAGE, WebContentReader
 
 T = TypeVar("T")
 
@@ -135,6 +135,8 @@ STEP_KINDS = (
     "scroll",
     "keys",
     "menu",
+    "scroll_to",
+    "expect",
 )
 #: What else each kind of step may say. Anything more is refused, never ignored: a key no step reads was once dropped
 #: silently, and `{"type": "text", "text": "Groceries"}` typed the word "text".
@@ -152,7 +154,11 @@ STEP_OPTIONS: dict[str, tuple[str, ...]] = {
     "type": ("into", "clear", "submit"),
     "press": ("modifiers", "hold_ms", "capture"),
     "pause": (),
+    "scroll_to": ("way",),
+    "expect": (),
 }
+#: What may stand beside any step: the checks it must bring about (`core.checks`).
+EXPECT = "expect"
 #: The buttons a tap may click with, by every name a step may give them.
 TAP_BUTTONS = {
     "primary": "primary", "left": "primary", "secondary": "secondary", "right": "secondary", "middle": "middle",
@@ -212,6 +218,10 @@ QUIET_S = 0.3
 PERSON_WAIT_S = 2.0
 PERSON_POLL_S = 0.05
 PRESSABLE = (*gestures.KEYS, *PANEL_BUTTONS)
+#: How many screenfuls ``scroll_to`` goes each way at most.
+SCROLLS_MAX = 40
+#: The ways ``scroll_to`` looks, each with the swipe that goes there, and which it takes when one is not asked for.
+SCROLL_WAYS = {"down": "up", "up": "down", "right": "left", "left": "right"}
 DIRECTIONS = {"up": (0.0, -1.0), "down": (0.0, 1.0), "left": (-1.0, 0.0), "right": (1.0, 0.0)}
 SCREENSHOT_WIDTH = (160, 1200)
 SCREENSHOT_QUALITY = 70
@@ -417,11 +427,14 @@ def check_steps(steps: Any) -> list[tuple[str, Any, dict[str, Any]]]:
     checked = []
     for number, step in enumerate(steps, start=1):
         kinds = [kind for kind in STEP_KINDS if isinstance(step, dict) and kind in step]
+        if len(kinds) == 2 and EXPECT in kinds:
+            # Beside another kind it is that step's check; alone it is a step that only looks.
+            kinds.remove(EXPECT)
         if len(kinds) != 1:
             raise ActionError(f'step {number}: a step is one of {", ".join(STEP_KINDS)}, e.g. {{"tap": "e4"}}')
         kind = kinds[0]
         options = STEP_OPTIONS[kind]
-        extra = sorted(key for key in step if key != kind and key not in options)
+        extra = sorted(key for key in step if key not in (kind, EXPECT) and key not in options)
         if extra:
             refused = f"step {number}: {kind} does not take {', '.join(json.dumps(key) for key in extra)}"
             if options:
@@ -441,6 +454,8 @@ def check_steps(steps: Any) -> list[tuple[str, Any, dict[str, Any]]]:
                 raise ActionError(f'step {number}: "{flag}" is true or false')
         _check_inner(number, kind, step[kind])
         try:
+            if EXPECT in step:
+                _expected(step)
             _check_values(kind, step[kind], step)
         except ActionError as exc:
             raise ActionError(f"step {number}: {exc}") from None
@@ -489,6 +504,14 @@ def by_name(value: Mapping[str, Any]) -> tuple[Target, Target | None]:
     return Target("" if name is True else name, kinds[0], near or "", nth), place
 
 
+def _expected(step: Mapping[str, Any]) -> tuple[checks.Expected, ...]:
+    """The checks a step brings, each target read as a step's own is."""
+    try:
+        return checks.expected(step[EXPECT], by_name)
+    except Invalid as exc:
+        raise ActionError(str(exc), "bad_arguments") from None
+
+
 def _check_values(kind: str, what: Any, step: dict[str, Any]) -> None:
     """Refuse what a step names that it could never play, whatever is on the screen: before any step plays."""
     if kind in ("tap", "long_press", "right_click", "hover"):
@@ -512,6 +535,14 @@ def _check_values(kind: str, what: Any, step: dict[str, Any]) -> None:
         ):
             raise ActionError("scroll needs at, dx and dy (finite, within 10000 points)")
         _check_target(what["at"])
+    elif kind == "scroll_to":
+        if not isinstance(what, dict):
+            raise ActionError('scroll_to names what to look for by its kind and name, like {"button": "Delete"}')
+        by_name(what)
+        if step.get("way", "down") not in SCROLL_WAYS:
+            raise ActionError(f"way is one of {', '.join(SCROLL_WAYS)}")
+    elif kind == EXPECT:
+        return
     elif kind == "keys":
         if not isinstance(what, str) or not 0 < len(what) <= 100 or "\x00" in what:
             raise ActionError("keys takes a chord of 1 to 100 characters")
@@ -847,6 +878,9 @@ class AgentActions:
         """
         if gesture.kind not in STILL:
             instance.text.hide()
+        if caller.person:
+            # The person pressed it themselves: no agent's pointer is drawn for it.
+            return ""
         event_id = f"a{next(self._remembered(instance, caller).ids)}"
         duration_ms = round(gestures.duration(gesture.events) * 1000)
         interface = instance.interface
@@ -968,7 +1002,8 @@ class AgentActions:
             self._tell_working(caller, ongoing=False, udid=udid)
 
     def _done(self, instance: DeviceInstance, event_id: str, ok: bool) -> None:
-        self._publish(instance, agent_done(event_id, ok))
+        if event_id:
+            self._publish(instance, agent_done(event_id, ok))
 
     async def announced(
         self, instance: DeviceInstance, caller: Caller, kind: str, caption: str, work: Awaitable[T]
@@ -1397,6 +1432,89 @@ class AgentActions:
         look = await self._looked(instance, caller, max_elements)
         return self._kept(guard, named, guard.submitted(look.elements, field), guard.submit_refusal)
 
+    async def _bring_about(
+        self,
+        instance: DeviceInstance,
+        caller: Caller,
+        gesture: Gesture,
+        step: dict[str, Any],
+        max_elements: int,
+        until: float,
+    ) -> str:
+        """Look until what a step must bring about is so, and say it; a step that did not is an error, though it was
+        played, and the error says that first."""
+        memory = self._remembered(instance, caller)
+
+        async def look() -> FlowLook:
+            await self._read(instance, caller, max_elements)
+            return FlowLook(tuple(memory.things()))
+
+        asked = _expected(step)
+        self._tell_working(caller, ongoing=True, said=activity.of_checks(asked[0].said()))
+        checker = checks.Checker(look=look, clock=self._clock, sleep=self._sleep, unreadable=(ActionError,))
+        found = await checker.run(asked, until=until)
+        if found.code is not None:
+            played = "" if gesture.kind == EXPECT else f"the step was played ({gesture.summary}), and "
+            raise ActionError(f"{played}{found.said}", found.code)
+        return f" · {found.said}"
+
+    async def _scrolled_to(
+        self,
+        instance: DeviceInstance,
+        caller: Caller,
+        what: Mapping[str, Any],
+        way: str,
+        max_elements: int,
+        guard: ObserveGuard | None,
+        lead_ms: int,
+        until: float,
+    ) -> Gesture:
+        """Scroll, one swipe at a time, until the one thing named can be touched: the way asked for until the screen no
+        longer changes, then back until it does not either. Swiped in the middle of what it stands in, when the step
+        says, else of the screen."""
+        target, inside = by_name(what)
+        memory = self._remembered(instance, caller)
+        await self._looked(instance, caller, max_elements)
+        swipes = 0
+        for swiped in (SCROLL_WAYS[way], way):
+            for _ in range(SCROLLS_MAX):
+                things = memory.things()
+                try:
+                    thing = find.one(things, target, inside)
+                except find.NotFound as missing:
+                    if missing.why == "several":
+                        raise ActionError(str(missing), "several", missing.alike) from None
+                else:
+                    if isinstance(thing.key, Spot):
+                        times = "is on the screen" if not swipes else f"found after {swipes} swipes"
+                        return Gesture("scroll_to", f"scroll to {find.named(thing)}: {times}", label=thing.name)
+                if self._clock() >= until:
+                    break
+                start = self._middle(instance, things, inside)
+                step = {"swipe": {"from": start, "direction": swiped}}
+                gesture = await self._gesture(instance, caller, "swipe", step["swipe"], step, max_elements, guard)
+                await self._play(instance, caller, gesture, lead_ms)
+                swipes += 1
+                memory.stale = True
+                await self._wait(instance, caller, MOVED_SETTLE, max_elements, until=until)
+                await self._looked(instance, caller, max_elements)
+                if memory.things() == things:
+                    break
+        shown = checks.saw(FlowLook(tuple(memory.things())))
+        raise ActionError(f"there is no {find.said(target, inside)}, scrolled to both ends{shown}", "not_found")
+
+    @staticmethod
+    def _middle(instance: DeviceInstance, things: Sequence[FlowThing], inside: Target | None) -> list[float]:
+        """Where a swipe that scrolls begins: the middle of the place named, or of the screen."""
+        assert instance.interface is not None
+        screen = instance.interface.screen
+        if inside is not None:
+            with contextlib.suppress(find.NotFound):
+                key = find.place(things, inside).key
+                if isinstance(key, Spot):
+                    return [key.x, key.y]
+        return [screen.width_pt / 2, screen.height_pt / 2]
+
     async def _by_ref(
         self, instance: DeviceInstance, caller: Caller, kind: str, what: Any, step: dict[str, Any], max_elements: int
     ) -> tuple[Any, dict[str, Any]]:
@@ -1444,6 +1562,9 @@ class AgentActions:
                 "several": 'say which with "in" or "near", or with "nth"',
                 "covered": "scroll it clear, or put away what is in front",
             }[code]
+            if code == "not_found" and NO_PAGE in look.notes:
+                # A page nobody may inspect shows no more than its picture: what would open it is what helps.
+                hint = f"{hint}; {NO_PAGE}"
             raise ActionError(f"{missing} (#{look.digest[:4]}); {hint}", code, missing.alike) from None
 
     @staticmethod
@@ -1774,9 +1895,12 @@ class AgentActions:
             )
         return Gesture("type", summary, tuple(events), points, caption=what[:CAPTION_MAX], text=entry.pasted)
 
-    async def _wait_for_person(self, instance: DeviceInstance) -> None:
+    async def _wait_for_person(self, instance: DeviceInstance, caller: Caller) -> None:
         """Wait for a viewer's input to have been still for `QUIET_S` and for any pause to lift, `PERSON_WAIT_S` at
-        most. Only a viewer's input is seen here: a finger on a real phone is not, unless the host pauses for it."""
+        most; a person's own steps wait for nobody. Only a viewer's input is seen here: a finger on a real phone is
+        not, unless the host pauses for it."""
+        if caller.person:
+            return
         deadline = self._clock() + PERSON_WAIT_S
         while (touched := self._clock() - instance.person_touch_at < QUIET_S) or self._pause.paused(instance):
             if self._clock() >= deadline:
@@ -1914,7 +2038,7 @@ class AgentActions:
             return round((self._clock() - began) * 1000)
 
         async with instance.input_lock:
-            await self._wait_for_person(instance)
+            await self._wait_for_person(instance, caller)
             memory.began, memory.allow_stale = began, allow_stale
             try:
                 before = memory.snapshot or await self._read(instance, caller, max_elements)
@@ -1925,8 +2049,19 @@ class AgentActions:
                             raise ActionError(
                                 f"the call has run {CALL_S:g}s, as long as one may; call again for the rest"
                             )
-                        gesture = await self._gesture(instance, caller, kind, what, step, max_elements, guard)
-                        said = await self._play(instance, caller, gesture, lead_ms if cursor else 0, shown)
+                        lead = lead_ms if cursor else 0
+                        if kind == "scroll_to":
+                            gesture = await self._scrolled_to(
+                                instance, caller, what, step.get("way", "down"), max_elements, guard, lead, deadline
+                            )
+                            said = ""
+                        elif kind == EXPECT:
+                            gesture, said = Gesture(EXPECT, "looked"), ""
+                        else:
+                            gesture = await self._gesture(instance, caller, kind, what, step, max_elements, guard)
+                            said = await self._play(instance, caller, gesture, lead, shown)
+                        if EXPECT in step:
+                            said += await self._bring_about(instance, caller, gesture, step, max_elements, deadline)
                     except ActionError as exc:
                         lines.append(f"error step {number}: {exc}")
                         played.append(Played(number, kind, str(exc), since(), exc.code, exc.alike))
@@ -1936,7 +2071,7 @@ class AgentActions:
                     if gesture.kind == "pause":
                         # The screen went on without this agent watching it: a ref is checked against it before a touch.
                         memory.unseen = True
-                    else:
+                    elif gesture.kind != EXPECT:
                         # A ref in a later step is where the screen now has it: a step can open a keyboard over it, or
                         # take it away, and a ref touched where it was would touch whatever is there now.
                         memory.stale = True
@@ -2000,7 +2135,7 @@ class AgentActions:
         if instance.busy:
             raise ActionError(f"the device is busy: {instance.busy}", "busy")
         async with instance.input_lock:
-            await self._wait_for_person(instance)
+            await self._wait_for_person(instance, caller)
             before = self._remembered(instance, caller).snapshot
             try:
                 # Where the device's tool can put back how it lay, that is remembered before it is turned.

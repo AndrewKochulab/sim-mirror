@@ -63,6 +63,8 @@ class Driver:
     since_wall: float
     last_call: float
     calls: int = 0
+    #: Whether a person drives it, for a check of theirs that takes a while: no agent takes the device from them.
+    person: bool = False
 
 
 class RecordingUnderWay(Protocol):
