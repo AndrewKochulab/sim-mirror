@@ -116,6 +116,8 @@ SHUT_DOWN_REASON = "the simulator was shut down"
 #: The states in which a device has been up, so that its device not being booted means it went away.
 UP = frozenset({READY, STALLED})
 RESTARTING_REASON = "the simulator is restarting"
+#: What a picker says of a device that would have to be started to be used.
+OFF = frozenset({"Shutdown", "Shutting Down"})
 #: How soon a device whose screen keeps failing is asked again whether it was shut down outside SimMirror.
 GONE_CHECK_S = 10.0
 #: What a session attached beside a device's own, to reach it better, must still do to take its place: be touched and
@@ -425,6 +427,18 @@ class DeviceManager:
         await self._revived(instance)
         return instance if instance.live and self.is_current(instance) else None
 
+    async def switched_off(self, scope: Scope, udid: str | None = None) -> DeviceChoice | None:
+        """The scope's device -- or the one with this UDID -- when it is known to be switched off, so that `ensure`
+        would start it. None while it runs, none is chosen, or nobody can tell: `ensure` says then what is wrong."""
+        wanted = udid or self.default_udid(scope)
+        if wanted is None:
+            return None
+        try:
+            found = await self.backend(self.kind(scope, udid)).lookup(wanted, self._config.get(scope))
+        except DeviceControlError:
+            return None
+        return found if found is not None and found["state"] in OFF else None
+
     async def _unchosen(self, scope: Scope) -> DeviceUnchosen:
         """The refusal of a call for want of a chosen device: how to choose one, and which there are -- those running
         first, and none that cannot be used now."""
@@ -627,7 +641,10 @@ class DeviceManager:
         )
 
     def in_use(self, instance: DeviceInstance) -> bool:
-        """Whether an agent holds the device now (`UsageProbe`), for a scope it is held for (`_holding`)."""
+        """Whether an agent holds the device now (`UsageProbe`), for a scope it is held for (`_holding`) -- or one long
+        piece of work has it to itself (`Drivers.take`), which makes no calls that would say so."""
+        if instance.driver is not None and instance.driver.sole:
+            return True
         held = self._holding(instance, tuple(instance.scopes))
         if len(held) == len(instance.scopes):
             # Held for every scope on it: the probe is asked about the device itself, as it always was.
@@ -1151,8 +1168,9 @@ class DeviceManager:
         instance.last_used = self._clock()
 
     def person_touched(self, instance: DeviceInstance) -> None:
-        """A person put a finger (or a key) on the screen: an agent's next gesture waits for them."""
-        instance.person_touch_at = instance.last_used = self._clock()
+        """A person put a finger (or a key) on the screen (`DeviceInstance.touched`)."""
+        instance.last_used = self._clock()
+        instance.touched(instance.last_used)
 
     async def holder(self, udid: str) -> Claim | None:
         """The live claim another process on this Mac has on a device, or None."""

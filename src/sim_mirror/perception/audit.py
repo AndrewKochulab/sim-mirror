@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from sim_mirror.perception.model import Frame
 from sim_mirror.perception.snapshot import Element, Snapshot
-from sim_mirror.web.page import mapping, one_line
+from sim_mirror.web.page import mapping, one_line, sound
 
 #: The kinds of line a person acts on: what must be big enough, apart and labeled.
 CONTROLS = frozenset({"button", "link", "switch", "field", "secure", "search", "tab", "slider", "stepper", "segments",
@@ -218,6 +218,7 @@ def web_findings(raw: Iterable[Any], place: Any) -> list[Finding]:
         if not isinstance(item, dict):
             continue
         placed = place.rect(item.get("rect")) if place is not None else None
+        measured = mapping(item.get("measured"))
         severity = item.get("severity") if item.get("severity") in SEVERITIES else "warning"
         found.append(
             Finding(
@@ -227,7 +228,8 @@ def web_findings(raw: Iterable[Any], place: Any) -> list[Finding]:
                 one_line(item.get("name") or "", PATH_MAX),
                 one_line(item.get("message") or "", PATH_MAX),
                 Frame(*placed) if placed is not None else None,
-                mapping(item.get("measured")),
+                # A page can answer numbers nothing measures, which nobody could write down.
+                measured if sound(measured) else {},
                 "web",
             )
         )

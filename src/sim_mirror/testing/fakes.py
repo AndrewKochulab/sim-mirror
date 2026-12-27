@@ -34,6 +34,7 @@ from sim_mirror.connectors.base import (
     HidEvent,
     Screen,
     Shot,
+    let_up,
 )
 from sim_mirror.connectors.idb.companion import Companion
 from sim_mirror.connectors.iphone.connector import DRIVEN
@@ -592,6 +593,9 @@ class FakeEngine:
         return self._stream()
 
     async def hid(self, events: AsyncIterable[HidEvent]) -> None:
+        await let_up(events, self._send_all)
+
+    async def _send_all(self, events: AsyncIterable[HidEvent]) -> None:
         async for event in events:
             self.hid_events.append(event)
 
@@ -993,6 +997,8 @@ class FakeAndroidBackend:
             EMULATOR_UDID: ("Pixel 9", None),
             ANDROID_PHONE_UDID: ("Pixel 8", "usb"),
         }
+        #: The emulators a picker is told run already.
+        self.running: set[str] = set()
         self.control_for = FakeControl()
         self.prepared: list[str] = []
         self.released: list[tuple[str, bool]] = []
@@ -1009,7 +1015,7 @@ class FakeAndroidBackend:
             "udid": udid,
             "name": name,
             "runtime": "Android 16 (API 36)",
-            "state": "Shutdown" if connection is None else "Connected",
+            "state": "Connected" if connection is not None else "Booted" if udid in self.running else "Shutdown",
             "created": False,
             "kind": "android",
             "connection": connection,

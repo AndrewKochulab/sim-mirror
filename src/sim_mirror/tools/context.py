@@ -21,7 +21,7 @@ from __future__ import annotations
 import asyncio
 import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -123,6 +123,13 @@ class ToolContext:
     fields: bool = False
     #: The device a person's call names; None for the one its agent works on (`udid`).
     named: str | None = None
+    #: Whether the call may start a device that does not run. A person starts one with *Start*, and a walkthrough none.
+    starts: bool = True
+
+    def alone_on(self, udid: str) -> ToolContext:
+        """This context for what an agent did not ask for -- a person's press, a walkthrough's step: on that one device,
+        answered in fields, moving no agent to it and starting nothing."""
+        return replace(self, fields=True, named=udid, per_agent=False, selections=None, starts=False)
 
     @property
     def scope(self) -> Scope:
@@ -175,28 +182,32 @@ def flag_arg(value: object, name: str) -> bool:
 
 
 async def _running(ctx: ToolContext, udid: str | None) -> DeviceInstance:
-    """The device a person's call is for, as it runs. One that was stopped since they pressed stays stopped: only
-    *Start* starts a device for a person."""
+    """The device of a call that starts none (`ToolContext.starts`), as it runs. One stopped since stays stopped."""
     instance = await ctx.manager.as_it_runs(ctx.scope, udid)
     if instance is None:
         raise ToolRefused(NOT_RUNNING, "unavailable")
     return instance
 
 
-async def ready_device(ctx: ToolContext, udid: str | None = None, *, reopen: bool = False) -> DeviceInstance:
+async def ready_device(
+    ctx: ToolContext, udid: str | None = None, *, reopen: DeviceInstance | None = None
+) -> DeviceInstance:
     """The calling agent's device, brought up if it is not, waited for, and able to do what the tool needs. An agent
     that works on no device yet works on this one from now on (`core.selections`). With `udid`, that device instead --
     one a tool works on for this call only, beside the agent's own -- which the agent is not moved to.
 
-    A person's call brings nothing up (`_running`), unless the tool itself let the device go to `reopen` it."""
+    A call that starts nothing (`ToolContext.starts`) finds it as it runs -- unless the tool itself let the device go to
+    `reopen` it: the device as it was, whose driver still drives it."""
     wanted = udid if udid is not None else ctx.udid
-    if ctx.caller.person and not reopen:
+    if not ctx.starts and reopen is None:
         instance = await _running(ctx, wanted)
     else:
         try:
             instance = await ctx.manager.ensure(ctx.scope, wanted)
         except SimulatorUnavailable as exc:
             raise ToolRefused(str(exc), exc.code) from exc
+    if reopen is not None:
+        instance.carry(reopen)
     if udid is None and ctx.selections is not None and ctx.per_agent:
         ctx.selections.bind(ctx.caller, instance.udid)
     waited, limit = 0.0, READY_WAIT_S

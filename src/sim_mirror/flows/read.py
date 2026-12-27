@@ -17,7 +17,8 @@ This is the only module that imports yaml.
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
+from contextlib import suppress
 from difflib import get_close_matches
 from typing import TypeVar
 
@@ -41,9 +42,13 @@ from sim_mirror.flows.model import (
 )
 
 #: A walkthrough is written by hand: a file longer than this is something else.
-CHARS_MAX = 1_000_000
+CHARS_MAX = 100_000
 #: How deep a file nests. A step in a part is six deep; a host's own keys may go further.
 DEPTH_MAX = 24
+#: The most faults said of one file. A file with more is something else, and is read no further.
+FAULTS_MAX = 100
+#: How many words that are not known a nearest one is looked for, and how many of the known ones are named.
+NEAR_MAX, NAMED_MAX = 20, 24
 #: Values the player gives every walkthrough: ``{n}`` is the number of this play, for a name nobody used before.
 GIVEN = frozenset({"n"})
 
@@ -132,7 +137,7 @@ def compose(text: str) -> yaml.MappingNode:
         raise WalkthroughFault((Fault(1, f"This is longer than {CHARS_MAX:,} letters: too long for a walkthrough"),))
     tabs = [number for number, line in enumerate(re.split(r"\r\n?|\n", text), 1) if _INDENTED_BY_TAB.match(line)]
     if tabs:
-        raise WalkthroughFault(tuple(Fault(line, "This begins with a tab. Use spaces") for line in tabs))
+        raise WalkthroughFault(tuple(Fault(line, "This begins with a tab. Use spaces") for line in tabs[:FAULTS_MAX]))
     try:
         node = Letters(text).get_single_node()
     except yaml.YAMLError as error:
@@ -144,9 +149,13 @@ def compose(text: str) -> yaml.MappingNode:
     return node
 
 
+class _Enough(Exception):
+    """So much is wrong with a file that the rest is not read."""
+
+
 def one_of(words: Iterable[str]) -> str:
-    """``open, press or type``."""
-    *most, last = words
+    """``open, press or type`` -- the first of them, where there are very many."""
+    *most, last = list(words)[:NAMED_MAX]
     return f"{', '.join(most)} or {last}" if most else last
 
 
@@ -180,15 +189,21 @@ class _Reader:
         self.host = frozenset(host)
         self.gives = GIVEN | frozenset(gives)
         self.faults: list[Fault] = []
+        self._near = NEAR_MAX
 
     # -- Small things ------------------------------------------------------------------------------------------------
 
     def fault(self, at: yaml.Node | int, message: str) -> None:
-        self.faults.append(Fault(at if isinstance(at, int) else line_of(at), message))
+        line = at if isinstance(at, int) else line_of(at)
+        if len(self.faults) >= FAULTS_MAX:
+            self.faults.append(Fault(line, "There is more wrong from here on. Mend what is said first"))
+            raise _Enough
+        self.faults.append(Fault(line, message))
 
     def unknown(self, at: yaml.Node, word: str, what: str, known: Collection[str]) -> None:
         """A word that is not one of those known: the nearest of them when it looks like a slip, else all."""
-        near = get_close_matches(word, known, n=1)
+        self._near -= 1
+        near = get_close_matches(word, known, n=1) if self._near >= 0 and len(word) <= schema.NAME_MAX else []
         self.fault(at, f"“{word}” is not {what}. " + (f"Did you mean {near[0]}?" if near else f"Try {one_of(known)}"))
 
     def no_step(self, at: yaml.Node, word: str) -> None:
@@ -200,13 +215,15 @@ class _Reader:
             self.fault(node, f"{what} is written as words with their values, such as “name: value”")
             return []
         found: list[tuple[str, yaml.Node, yaml.Node]] = []
+        said: set[str] = set()
         for key, value in node.value:
             word = _text(key)
             if word is None or not word:
                 self.fault(key, "A word stands before “:”")
-            elif any(word == other for other, _, _ in found):
+            elif word in said:
                 self.fault(key, f"“{word}” is said twice")
             else:
+                said.add(word)
                 found.append((word, key, value))
         return found
 
@@ -497,13 +514,15 @@ class _Reader:
             self.fault(node, "There are no rows. Each begins with “- ”, such as “- {title: Groceries}”")
             return ()
         found: list[Row] = []
+        names: set[str] = set()
         for item in node.value:
             name = ""
             for word, _, value in self.pairs(item, "A row") if isinstance(item, yaml.MappingNode) else ():
                 if word == "name":
                     name = self.word(value, "The row's name")
-            if name and any(name == row.name for row in found):
+            if name and name in names:
                 self.fault(item, f"Two rows are called “{name}”")
+            names.add(name)
             found.append(Row(name, self.data(item, skip="name")))
         return tuple(found)
 
@@ -630,21 +649,24 @@ class _Reader:
         rows = walkthrough.rows
         by_row = {name for row in rows for name in row.data}
         filled = self.gives | set(walkthrough.data) | by_row
-        used = self._filled(walkthrough.steps, filled)
-        for name in walkthrough.parts:
-            part = walkthrough.parts[name]
-            used |= self._filled(part.steps, filled | set(part.data)) - set(part.data)
+        used = self._filled(walkthrough.steps, filled, {})
+        for part in walkthrough.parts.values():
+            used |= self._filled(part.steps, filled, part.data)
+        asked = (used & by_row) - set(walkthrough.data) - self.gives
         places_of_rows = [line_of(item) for key, value in node.value if _text(key) == "rows" for item in value.value]
         for number, (row, line) in enumerate(zip(rows, places_of_rows, strict=True), 1):
-            for name in sorted((used & by_row) - set(row.data) - set(walkthrough.data) - self.gives):
+            for name in sorted(asked - set(row.data)):
                 self.fault(line, f"The row “{row.name or number}” does not say what “{name}” is")
         self._parts(walkthrough)
 
-    def _filled(self, steps: Iterable[Step], filled: Collection[str]) -> set[str]:
-        """The names these steps are filled from, each that nothing fills said with its line."""
+    def _filled(self, steps: Iterable[Step], filled: Collection[str], given: Collection[str]) -> set[str]:
+        """The names these steps are filled from besides those they are `given`, each that nothing fills said with its
+        line."""
         used: set[str] = set()
         for step in steps:
             for name in words_in(step):
+                if name in given:
+                    continue
                 if name not in filled and name not in used:
                     self.fault(step.line, f"Nothing says what “{{{name}}}” is. Put it into “data:”")
                 used.add(name)
@@ -652,26 +674,28 @@ class _Reader:
 
     def _parts(self, walkthrough: Walkthrough) -> None:
         parts = walkthrough.parts
+        must = {name: [asked for asked, usual in part.data.items() if usual is None] for name, part in parts.items()}
         for step in (*walkthrough.steps, *(step for part in parts.values() for step in part.steps)):
             name = _uses(step)
             if name is None:
                 continue
             if name not in parts:
                 if parts:
-                    self.fault(step.line, f"There is no part “{name}”. There is {one_of(parts)}")
+                    self.fault(step.line, f"There is no part “{_short(name)}”. There is {one_of(parts)}")
                 else:
-                    self.fault(step.line, f"There is no part “{name}”. Parts stand under “parts:”")
+                    self.fault(step.line, f"There is no part “{_short(name)}”. Parts stand under “parts:”")
             elif not parts[name].file:
                 takes = parts[name].data
                 for given in step.data:
                     if given not in takes:
                         self.fault(step.line, f"The part “{name}” takes no “{given}”")
-                for asked, usual in takes.items():
-                    if usual is None and asked not in step.data:
+                for asked in must[name]:
+                    if asked not in step.data:
                         self.fault(step.line, f"Say what “{asked}” is for the part “{name}”, under “data:”")
+        circle = _circles({name: [use for step in part.steps if (use := _uses(step))] for name, part in parts.items()})
         for name, part in parts.items():
             for step in part.steps:
-                if _uses(step) is not None and name in _reached(parts, str(_uses(step))):
+                if circle.get(_uses(step) or "") == circle[name]:
                     self.fault(step.line, f"The part “{name}” uses itself, and would never end")
 
 
@@ -679,15 +703,40 @@ def _uses(step: Step) -> str | None:
     return str(step.act.words) if step.act is not None and step.act.verb == "use" and step.act.words else None
 
 
-def _reached(parts: Mapping[str, Part], start: str) -> set[str]:
-    """Every part that playing this one plays, itself included."""
-    found, ahead = set[str](), [start]
-    while ahead:
-        name = ahead.pop()
-        if name in found or name not in parts:
+def _short(name: str) -> str:
+    return name if len(name) <= schema.NAME_MAX else f"{name[: schema.NAME_MAX]}…"
+
+
+def _circles(uses: Mapping[str, Sequence[str]]) -> dict[str, int]:
+    """Each part's circle, as a number: parts that lead back to one another have the same one, and a part in no circle
+    has one of its own. A part that uses one of its own circle -- itself, too -- would never end. Looked for in one
+    walk over them all (Tarjan's), and not by calling itself: a file can have thousands of parts in a row."""
+    found: dict[str, int] = {}
+    seen: dict[str, int] = {}
+    lowest: dict[str, int] = {}
+    open_: list[str] = []
+    for start in uses:
+        if start in seen:
             continue
-        found.add(name)
-        ahead.extend(use for step in parts[name].steps if (use := _uses(step)) is not None)
+        walk = [(start, iter(uses[start]))]
+        seen[start] = lowest[start] = len(seen)
+        open_.append(start)
+        while walk:
+            name, ahead = walk[-1]
+            after = next((use for use in ahead if use in uses and use not in found), None)
+            if after is None:
+                walk.pop()
+                if walk:
+                    lowest[walk[-1][0]] = min(lowest[walk[-1][0]], lowest[name])
+                if lowest[name] == seen[name]:
+                    while name not in found:
+                        found[open_.pop()] = seen[name]
+            elif after in seen:
+                lowest[name] = min(lowest[name], seen[after])
+            else:
+                seen[after] = lowest[after] = len(seen)
+                open_.append(after)
+                walk.append((after, iter(uses[after])))
     return found
 
 
@@ -763,7 +812,9 @@ def read_walkthrough(text: str | bytes, *, host: Collection[str] = (), gives: Co
         raise fault
     _version(node)
     reader = _Reader(host, gives)
-    walkthrough = reader.walkthrough(node)
-    if reader.faults:
+    walkthrough: Walkthrough | None = None
+    with suppress(_Enough):
+        walkthrough = reader.walkthrough(node)
+    if walkthrough is None or reader.faults:
         raise WalkthroughFault(tuple(sorted(set(reader.faults))))
     return walkthrough

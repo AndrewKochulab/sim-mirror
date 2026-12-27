@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 from sim_mirror.connectors.base import Capability, DeviceSession
-from sim_mirror.core.instance import BOOTING, READY, STOPPED, DeviceInstance
+from sim_mirror.core.instance import BOOTING, READY, STOPPED, DeviceInstance, Driver
 from sim_mirror.scope import Scope
 from sim_mirror.testing.fakes import SCREEN, FakeEngine
 
@@ -68,3 +68,20 @@ def test_a_device_describes_its_state_and_screen_as_the_protocol_does() -> None:
 def test_only_what_simmirror_booted_or_made_may_be_shut_down() -> None:
     assert not instance().may_shut_down
     assert instance(booted_by_us=True).may_shut_down and instance(created=True).may_shut_down
+
+
+def test_a_hand_on_it_ends_what_has_it_to_itself_also_while_its_session_is_made_anew() -> None:
+    def driver(*, sole: bool) -> Driver:
+        return Driver("demo", "agent-1", "Agent", 5.0, 5.0, 5.0, 1, sole=sole)
+
+    for sole in (True, False):
+        here = instance(driver=driver(sole=sole))
+        here.touched(20.0)
+        assert here.person_touch_at == 20.0 and (here.driver is None) is sole
+        # The hand came to the new one before it was told what the old one was.
+        before, after = instance(driver=driver(sole=sole), person_touch_at=3.0), instance(person_touch_at=20.0)
+        after.carry(before)
+        assert after.person_touch_at == 20.0 and (after.driver is None) is sole
+        untouched = instance()
+        untouched.carry(before)
+        assert untouched.person_touch_at == 3.0 and untouched.driver is before.driver
