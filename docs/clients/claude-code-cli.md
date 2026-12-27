@@ -126,6 +126,8 @@ but each `sim-mirror mcp` is its own agent connection, and each works on **a dev
   follows, only while it is the only live agent of the project, or when it passes `default: true`. The device it
   leaves is let go when nobody else works on it, nothing builds on it and it is not the project's own. A person
   picking a device in the viewer moves the project's own device, and the agents working on the old one with it.
+- With `device.unchosen = "ask"`, an agent that has chosen nothing is given nothing: until somebody chooses a device,
+  its call is refused and names those there are. Use it where a simulator started unasked would be in the way.
 - With `device.agent_default = "free"`, an agent that has chosen nothing is given a simulator nobody uses while another
   agent works on the project's own, rather than sharing it. Only a simulator or an emulator already on this Mac is
   given -- none is created -- and each one booted takes 2-3 GB of memory (`device.max_booted`, 2, bounds how many run).

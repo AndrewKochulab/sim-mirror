@@ -6,8 +6,9 @@ from __future__ import annotations
 from typing import Any
 
 from sim_mirror.connectors.base import Capability
-from sim_mirror.tools.context import ToolContext, make_tool, ready_device
-from sim_mirror.tools.results import Result, ToolRefused, text
+from sim_mirror.tools.answers import device_fields, screen_fields
+from sim_mirror.tools.context import ToolContext, answer, make_tool, ready_device
+from sim_mirror.tools.results import Result, ToolRefused
 
 #: The fewest and the most lines a call may ask for: the most is `agent.snapshot_max_elements`' own.
 MAX_ELEMENTS = (1, 400)
@@ -28,7 +29,13 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         raise ToolRefused("mode is diff or full")
     max_elements = _max_elements(args, ctx.config.snapshot_max_elements)
     instance = await ready_device(ctx)
-    return text(await ctx.actions.snapshot(instance, ctx.caller, mode=mode, max_elements=max_elements))
+    before = ctx.actions.seen(instance, ctx.caller)
+    said = await ctx.actions.snapshot(instance, ctx.caller, mode=mode, max_elements=max_elements)
+    now = ctx.actions.seen(instance, ctx.caller)
+    assert now is not None, "a snapshot is remembered as the agent's last look"
+    # The whole screen, whatever the mode: a script compares what it wants of it.
+    changed = before is None or before.digest != now.digest
+    return answer(ctx, said, {"device": device_fields(instance), "changed": changed, "screen": screen_fields(now)})
 
 
 TOOL = make_tool("sim_snapshot", (Capability.ELEMENT_TREE,), run)

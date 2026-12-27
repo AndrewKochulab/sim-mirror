@@ -34,6 +34,8 @@ from typing import Any, Protocol
 
 from sim_mirror.build.queue import Queue, Turn, describe_holder, duration
 from sim_mirror.build.source import Source, SourceReader, read_source
+from sim_mirror.build.xcresult import BuildSummary, SuiteSummary
+from sim_mirror.core.codes import Code
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.platform.process import signal_group as signal_process_group
 from sim_mirror.protocol import DeviceKind
@@ -51,7 +53,12 @@ RECENT_LISTED = 5
 
 
 class BuildRefused(Exception):
-    """A build that will not be started or read, said so the agent knows what to do instead."""
+    """A build that will not be started or read, said so the agent knows what to do instead, with a code a script can
+    act on (`core.codes`)."""
+
+    def __init__(self, message: str, code: Code = "build_refused") -> None:
+        super().__init__(message)
+        self.code: Code = code
 
 
 def _is_test_id(value: object) -> bool:
@@ -164,6 +171,8 @@ class Build:
     process: Any = None
     state: str = "running"
     answer: str = ""
+    #: What its results say, once it ended with some to read: a build's errors, or the tests' counts and failures.
+    found: BuildSummary | SuiteSummary | None = None
     #: What the build made to install: an app bundle, or an APK.
     app: Path | None = None
     #: The installed app's id: its bundle id, or its package name.
@@ -174,6 +183,8 @@ class Build:
     #: Installation and launch are separate from successful compilation.
     installed: bool = False
     launched: bool = False
+    #: Why a build that succeeded was not installed or launched; None when it was, or was not to be.
+    undelivered: str | None = None
     #: The DerivedData folder the run holds while it runs: one run at a time builds in each.
     lane: Path | None = None
     #: Its place at the lock file it waits its turn at, while it waits or holds it (`queue`); None for none.
@@ -406,13 +417,16 @@ class Runner:
                     else ""
                 )
                 raise BuildRefused(
-                    f"{current.kind} {current.id} is still running here; wait for it with build_id {current.id}{beside}"
+                    f"{current.kind} {current.id} is still running here; wait for it with build_id {current.id}"
+                    f"{beside}",
+                    "busy",
                 )
             same = next((run for run in self.runs() if run.scope.id == scope.id and run.udid == udid), None)
             if same is not None:
                 raise BuildRefused(
                     f"{same.kind} {same.id} of {same.folder} is still running on this device; wait for it with "
-                    f"build_id {same.id}"
+                    f"build_id {same.id}",
+                    "busy",
                 )
             build_id = f"b{next(self._ids)}"
             stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(self._wall()))
@@ -484,6 +498,7 @@ class Runner:
                 try:
                     lines += await after(build)
                 except BuildRefused as exc:
+                    build.undelivered = str(exc)
                     lines.append(f"not launched: {exc}")
             build.answer = "\n".join([*lines, *_closing(build)])
         except asyncio.CancelledError:
@@ -551,7 +566,7 @@ class Runner:
         if build is None or build.scope.id != scope_id:
             recent = [known.id for known in self._builds.values() if known.scope.id == scope_id][-RECENT_LISTED:]
             there = f"; recent runs here are {', '.join(recent)}" if recent else "; leave build_id out to start a run"
-            raise BuildRefused(f"there is no build {build_id!r}{there}")
+            raise BuildRefused(f"there is no build {build_id!r}{there}", "not_found")
         if build.task is not None and not build.task.done():
             await asyncio.wait({build.task}, timeout=wait_s)
         if build.task is not None and not build.task.done():
@@ -567,6 +582,10 @@ class Runner:
                 f"call again with build_id {build.id}"
             )
         return build.answer
+
+    def known(self, build_id: str) -> Build:
+        """A run `report` has answered for, whose scope was checked then."""
+        return self._builds[build_id]
 
     async def report(self, scope_id: str, build_id: object, wait_s: float) -> tuple[str, dict[str, Any]]:
         """The existing text result plus explicit stages; result() checks scope ownership before data is read."""

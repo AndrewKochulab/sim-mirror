@@ -44,6 +44,7 @@ from sim_mirror.perception.motion.frames import PictureUnreadable, Rect
 from sim_mirror.perception.motion.sheet import contact_sheet, pick
 from sim_mirror.storage.private import ensure_private_dir, write_atomic
 from sim_mirror.tools.act import pressed_blocks, timeline_arg
+from sim_mirror.tools.answers import acted_fields
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require, whole_arg
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
 from sim_mirror.tools.schemas import (
@@ -133,7 +134,9 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     wanted = timeline_arg(args.get("timeline"))
     web_timings = flag_arg(args.get("web_timings"), "web_timings")
     if web_timings and ctx.actions.web is None:
-        raise ToolRefused("web_timings measures a web view's page through its inspector, and this SimMirror reads none")
+        raise ToolRefused(
+            "web_timings measures a web view's page through its inspector, and this SimMirror reads none", "unsupported"
+        )
     instance = await ready_device(ctx)
     if wanted is not None:
         await watch_console(ctx.actions.web, instance)
@@ -147,7 +150,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         try:
             bounds = await ctx.actions.bounds(instance, ctx.caller, sorted(set(refs.values())), limit)
         except ActionError as exc:
-            raise ToolRefused(f"nothing was played: {exc}") from None
+            raise ToolRefused(f"nothing was played: {exc}", exc.code) from None
     track = {
         name: _rect(
             await ctx.actions.area(instance, ctx.caller, {"view": refs[name]} if name in refs else where, limit)
@@ -244,6 +247,8 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     if acted is not None and acted.failed and await ctx.manager.gone(ctx.scope, ctx.udid):
         lines.append(SHUT_DOWN)
     error = (acted is not None and acted.failed) or said["passed"] is False
+    if ctx.fields and acted is not None:
+        said |= acted_fields(acted)
     if acted is not None and acted.pressed:
         said["pressed"] = [held.to_json() for held in acted.pressed]
     result = text("\n".join(lines), error=error, data=said)

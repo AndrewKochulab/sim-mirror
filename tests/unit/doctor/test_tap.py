@@ -129,6 +129,16 @@ async def test_the_device_named_is_tapped_and_without_a_booted_one_the_doctor_us
     assert ("simctl", "launch", "--terminate-running-process", made(1), "com.apple.Preferences") in own.rig.argv()
 
 
+async def test_the_doctor_makes_no_device_of_its_own_where_one_must_be_chosen(tmp_path: Path) -> None:
+    here = Tapping(tmp_path, engine=Settings())
+    here.rig.config.set(device_unchosen="ask")
+    for devices in here.rig.devices["devices"].values():
+        for device in devices:
+            device["state"] = "Shutdown"
+    result = await here.tap()
+    assert result.status == "skip" and result.detail.startswith("No device is chosen") and "--device" in result.fix
+
+
 async def test_a_tap_that_cannot_be_tried_says_why(tmp_path: Path) -> None:
     assert (await check_tap(None, None, asyncio.sleep)).detail == "skipped (--no-tap)"
     view_only = await Tapping(tmp_path / "view-only", available=False).tap()

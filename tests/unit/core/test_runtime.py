@@ -419,6 +419,24 @@ async def test_a_host_serves_the_tools_from_its_own_mcp_server_with_manifest_and
     assert off["tools"] == [] and off["instructions"]
 
 
+async def test_a_call_that_asks_for_fields_is_answered_in_them_and_a_refusal_with_its_code(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    runtime = runtime_over(rig)
+    plain = await runtime.call(CALLER, "sim_snapshot", {"mode": "full"})
+    assert "structuredContent" not in plain, "an agent's client is given the text alone, as ever"
+    asked = await runtime.call(CALLER, "sim_snapshot", {"mode": "full"}, fields=True)
+    assert asked["content"] == plain["content"] and asked["structuredContent"]["screen"]["elements"]
+
+    async def code(name: str, arguments: object) -> str:
+        found = (await runtime.call(CALLER, name, arguments, fields=True))["structuredContent"]["refused"]
+        return str(found["code"])
+
+    assert await code("sim_act", {"steps": [{"press": "home"}], "steal": "yes"}) == "bad_arguments"
+    assert await code("sim_snapshot", {"lane": 7}) == "bad_arguments"
+    rig.config.set(agent_tools=False)
+    assert await code("sim_device", {}) == "not_allowed"
+
+
 # -- a device of each agent's own -----------------------------------------------------------------------------------
 
 A = Caller(scope("tp-1"), key="agent-a", title="Claude Code #aaaa")
@@ -467,6 +485,19 @@ async def test_one_agent_choosing_a_device_leaves_another_agent_of_its_scope_on_
     listed = said(await runtime.call(A, "sim_device", {"action": "list"}))
     assert "udid " + PRO_MAX + " · in use here" in listed
     assert f"udid {BOOTED_UDID} · used by Claude Code #bbbb, last call 0 s ago · the project's own device" in listed
+
+
+async def test_what_an_agent_is_told_first_is_in_the_fields_too_and_a_held_device_has_its_code(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    runtime = runtime_over(rig)
+    rig.memory.choose(A.scope, False, BOOTED_UDID)
+    await runtime.call(B, "sim_snapshot", {})
+    first = await runtime.call(A, "sim_snapshot", {}, fields=True)
+    assert first["structuredContent"]["told"][0].startswith("Claude Code #bbbb works on this device")
+    rig.config.set(device_exclusive="always")
+    await runtime.call(B, "sim_app", LAUNCH)
+    held = await runtime.call(A, "sim_app", LAUNCH, fields=True)
+    assert held["isError"] is True and held["structuredContent"]["refused"]["code"] == "held"
 
 
 async def test_an_agent_alone_in_its_scope_moves_its_device_as_before_and_a_person_s_pick_moves_it_too(
@@ -554,6 +585,21 @@ async def test_a_free_device_is_not_given_when_none_is_free_or_none_can_be_liste
     runtime.selections.forget("agent-a")
     rig.config.set(enabled=False)
     assert await runtime._settle(A) == [], "a scope that can have no device lists none"
+
+
+async def test_an_agent_is_asked_to_choose_and_given_nothing_when_only_a_choice_starts_a_device(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    rig.config.set(device_unchosen="ask", agent_default="free")
+    runtime = runtime_over(rig)
+    refused = await runtime.call(A, "sim_snapshot", {}, fields=True)
+    assert refused["isError"] and BOOTED_UDID in said(refused) and "sim_device choose" in said(refused)
+    assert refused["structuredContent"]["refused"]["code"] == "not_chosen" and runtime.manager.instances() == []
+    assert not (await runtime.call(A, "sim_device", {"action": "list"}))["isError"], "looking needs no device"
+    assert not (await runtime.call(A, "sim_device", {"action": "choose", "udid": PRO_MAX}))["isError"]
+    assert not (await runtime.call(A, "sim_snapshot", {}))["isError"] and runtime.selections.of(A) == PRO_MAX
+    # Another agent of the scope works on the scope's own, and is not moved to a free one nobody chose.
+    second = await runtime.call(B, "sim_snapshot", {})
+    assert "a device nobody uses" not in said(second)
 
 
 async def test_an_agents_connection_ending_forgets_its_device_and_the_device_idles_out_for_the_rest(

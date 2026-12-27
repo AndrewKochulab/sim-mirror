@@ -65,4 +65,5 @@ looks like one is not written.
 - **A host can have words of its own.** It names them when it reads a file; they are carried as they are, and not judged.
 - **Writing one back changes only what changed.** Comments, blank lines, order and line ends stay.
 
-`sim_mirror.flows` is the reader and the writer. It needs neither a device nor a Mac.
+`sim_mirror.api` has the reader, the writer and the player. None of them needs a device or a Mac:
+[Walkthroughs](../../docs/walkthroughs.md) says how one is played.

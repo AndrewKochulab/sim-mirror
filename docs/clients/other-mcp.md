@@ -6,7 +6,7 @@ SimMirror is an MCP server over stdio. Any client that starts one and lists its 
 |---|---|
 | Command | `uvx` (or `sim-mirror` if it is installed on `PATH`) |
 | Arguments | `--from sim-mirror==3.14.0 sim-mirror mcp` (or just `mcp`) |
-| Optional arguments | `--scope NAME` for a scope other than the folder's; `--root DIR`, repeatable, for the folders installs and builds may reach |
+| Optional arguments | `--scope NAME` for a scope other than the folder's; `--root DIR`, repeatable, for the folders installs and builds may reach; `--fields` for a script, never for an agent ([answers in fields](../answers-in-fields.md)) |
 | Environment | None needed |
 | Transport | stdio, newline-delimited JSON-RPC |
 

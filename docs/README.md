@@ -13,6 +13,7 @@
 - [Cursor](clients/cursor.md)
 - [Any other MCP client](clients/other-mcp.md)
 - [Agent skills](clients/skills.md) -- workflows, portable installation and updates
+- [Answers in fields](answers-in-fields.md) -- every tool's answer for a script to read, and the code of a refusal
 
 ## Use it with a real device or Android, and record
 
@@ -26,6 +27,9 @@
   hitches, jumps, settling and how regions moved, without a person watching
 - [Visual checks](visual-checks.md) -- `sim_matrix`: one screen across orientations, text sizes, appearances and
   devices; `sim_compare` and `sim-mirror compare`: a screen against its baseline or a design, in a session or in CI
+
+- [Walkthroughs](walkthroughs.md) -- a file with steps and what must be seen, played with no AI by a program that brings
+  its own driver
 
 ## Change its settings
 

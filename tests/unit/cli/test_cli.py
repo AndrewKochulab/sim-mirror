@@ -263,6 +263,10 @@ def test_mcp_serves_this_projects_tools_through_the_daemon(tmp_path: Path) -> No
     assert named("mcp", "--scope", "demo") == 0
     (minted,) = named.daemon.made("POST", "/api/v1/admin/tokens")
     assert minted["scopes"] == ["demo"] and minted["roots"] == [str(named.cwd.resolve())]
+    assert all("fields" not in sent for sent in here.daemon.made("POST", "/api/v1/agent/call"))
+    script = Terminal(tmp_path / "script", stdin="".join(json.dumps(message) + "\n" for message in messages))
+    assert script("mcp", "--fields") == 0
+    assert [sent["fields"] for sent in script.daemon.made("POST", "/api/v1/agent/call")] == [True]
 
 
 def test_open_starts_the_daemon_and_opens_the_viewer_without_printing_the_code(tmp_path: Path) -> None:

@@ -26,6 +26,7 @@ from sim_mirror.build.xcodebuild import (
     signing,
     source_paths,
 )
+from sim_mirror.build.xcresult import BuildSummary, SuiteSummary
 from sim_mirror.testing.fakes import BOOTED_UDID, PHONE_UDID, FakeProcess, FakeXcrun, MemoryStateStore, fixture
 from sim_mirror.testing.rig import scope
 
@@ -322,6 +323,7 @@ async def test_a_broken_build_lists_its_errors_and_neither_reads_settings_nor_la
         "specified type 'Int'",
     ]
     assert build.state == "failed" and build.app is None
+    assert isinstance(build.found, BuildSummary) and [issue.line for issue in build.found.errors] == [39]
     assert not any(call.args[1] == "-showBuildSettings" for call in rig.xcrun.calls)
 
 
@@ -688,6 +690,8 @@ async def test_a_test_run_passes_its_selection_on_and_answers_with_its_failures(
         "fail NotesProbeTests/NotesTests/testDeliberatelyFails NotesProbeTests/NotesTests.swift:10 XCTAssertEqual"
     )
     assert build.state == "failed"
+    assert isinstance(build.found, SuiteSummary)
+    assert (build.found.passed_count, [failure.line for failure in build.found.failures]) == (2, [10])
 
 
 def test_a_failures_file_is_found_in_the_project_only_when_one_file_has_its_name(tmp_path: Path) -> None:
@@ -726,6 +730,7 @@ async def test_a_test_run_whose_tests_did_not_build_answers_with_the_compile_err
         "'Int'"
     )
     assert build.state == "failed" and not any("tests" in args for args in rig.xcrun.argv())
+    assert isinstance(build.found, BuildSummary), "no test ran: what is wrong is the build"
     # No test ran and nothing failed to build -- a scheme with no tests: the run is answered as a run.
     rig.xcrun.on("xcresulttool", "get", "build-results", out=fixture("xcresult-build-ok.json"))
     second = await rig.begin("test")

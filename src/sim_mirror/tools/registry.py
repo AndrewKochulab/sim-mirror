@@ -22,10 +22,11 @@ from sim_mirror.build.provider import BuildToolProvider
 from sim_mirror.build.xcodebuild import BuildRefused
 from sim_mirror.config.model import SimConfig
 from sim_mirror.core.actions import ActionError
+from sim_mirror.core.codes import code_of
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.tools import act, app, audit, compare, device, matrix, motion, record, screenshot, snapshot, web
 from sim_mirror.tools.context import Tool, ToolContext
-from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
+from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, refused
 from sim_mirror.tools.schemas import LOOK_AND_ACT
 
 
@@ -88,16 +89,16 @@ class ToolRegistry:
         """Run one tool call, answering with its result -- or with why not, as an error result."""
         tool = self._tools.get(name) if isinstance(name, str) else None
         if tool is None:
-            return text(f"there is no tool named {name!r}", error=True)
+            return refused(f"there is no tool named {name!r}", "no_such_tool", fields=ctx.fields)
         if not isinstance(arguments, dict):
-            return text("arguments must be an object", error=True)
+            return refused("arguments must be an object", "bad_arguments", fields=ctx.fields)
         try:
             return await tool.handler(arguments, dataclasses.replace(ctx, tool=tool))
         except (ActionError, DeviceControlError) as exc:
             # Only what the device's connector or its tool failed at can mean the device has gone, so only that asks.
             from_device = isinstance(exc, DeviceControlError) or exc.__cause__ is not None
-            return text(
-                SHUT_DOWN if from_device and await ctx.manager.gone(ctx.scope, ctx.udid) else str(exc), error=True
-            )
+            if from_device and await ctx.manager.gone(ctx.scope, ctx.udid):
+                return refused(SHUT_DOWN, "shut_down", fields=ctx.fields)
+            return refused(str(exc), code_of(exc, "failed"), fields=ctx.fields)
         except (ToolRefused, BuildRefused) as exc:
-            return text(str(exc), error=True)
+            return refused(str(exc), code_of(exc), fields=ctx.fields)
