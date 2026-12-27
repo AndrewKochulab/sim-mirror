@@ -57,9 +57,9 @@ import itertools
 import json
 import math
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Collection
+from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field, replace
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import (
@@ -69,11 +69,12 @@ from sim_mirror.connectors.base import (
     InputSink,
     PointerSink,
     Presence,
+    Screen,
     Shot,
     button_refusal,
     one_finger_only,
 )
-from sim_mirror.core import activity, gestures, pressed
+from sim_mirror.core import activity, find, gestures, pressed
 from sim_mirror.core.codes import Code
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.manager import DeviceManager
@@ -81,6 +82,10 @@ from sim_mirror.core.pressed import Held, Pressed
 from sim_mirror.core.refusals import ObserveGuard, touch_refusal
 from sim_mirror.core.text_entry import paste_refused, text_entry
 from sim_mirror.core.text_overlay import STILL
+from sim_mirror.core.things import Spot, things
+from sim_mirror.flows.driver import FlowThing
+from sim_mirror.flows.model import Target
+from sim_mirror.flows.schema import KINDS, NAME_MAX
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.perception import capture, in_front
 from sim_mirror.perception.model import ScreenTree
@@ -152,6 +157,10 @@ STEP_OPTIONS: dict[str, tuple[str, ...]] = {
 TAP_BUTTONS = {
     "primary": "primary", "left": "primary", "secondary": "secondary", "right": "secondary", "middle": "middle",
 }  # fmt: skip
+#: What it is to a script when the one thing a target names is not found.
+_MISSING: dict[find.Missing, Literal["not_found", "several", "covered"]] = {
+    "none": "not_found", "no_place": "not_found", "held": "not_found", "several": "several", "covered": "covered",
+}  # fmt: skip
 #: How a step's line names a click or a tap made several times over.
 TIMES = {1: "", 2: "double ", 3: "triple "}
 #: Where SimMirror's own app adapter that plays the clicks below -- held modifiers, click counts, the middle button --
@@ -164,6 +173,11 @@ INNER_OPTIONS: dict[str, tuple[str, ...]] = {
     "drag": ("path", "ms"),
 }
 MAX_STEPS = 20
+#: The kinds a target may be named by, and what may stand beside its name.
+TARGET_KINDS = tuple(kind for kind in KINDS if kind != "beside")
+TARGET_OPTIONS = ("in", "near", "nth")
+TARGET_SHAPES = 'a target is a ref like "e4", a point like [201, 319] or a whole name like {"button": "Save"}'
+NTH_MAX = 99
 TYPE_MAX = 2000
 CAPTION_MAX = 80
 DRAG_POINTS_MAX = 50
@@ -245,9 +259,11 @@ class ActionError(Exception):
     """What an agent asked for that cannot be done, said so the agent knows what to do next, with a code a script can
     act on (`core.codes`)."""
 
-    def __init__(self, message: str, code: Code = "refused") -> None:
+    def __init__(self, message: str, code: Code = "refused", alike: Sequence[FlowThing] = ()) -> None:
         super().__init__(message)
         self.code: Code = code
+        #: The things that match a name, when it is on the screen more than once.
+        self.alike = tuple(alike)
 
 
 #: The most context-menu items a step's line repeats.
@@ -307,6 +323,9 @@ class Turned:
 @dataclass
 class _Memory:
     snapshot: Snapshot | None = None
+    #: What `snapshot` was made from: a name is looked for in all of it.
+    tree: ScreenTree = field(default_factory=ScreenTree)
+    screen: Screen | None = None
     #: Whether a step of this agent's played since the snapshot was taken, so what it shows may have moved or gone --
     #: a keyboard opened over it, a screen pushed -- and a ref is read again before it is touched, where it now is.
     stale: bool = False
@@ -323,6 +342,10 @@ class _Memory:
     allow_stale: bool = False
     ids: itertools.count[int] = field(default_factory=lambda: itertools.count(1))
 
+    def things(self) -> list[FlowThing]:
+        """Everything on the screen as this agent last saw it."""
+        return [] if self.screen is None else things(self.tree, self.screen)
+
 
 @dataclass(frozen=True)
 class Played:
@@ -334,12 +357,20 @@ class Played:
     said: str
     at_ms: int
     code: Code | None = None
+    alike: tuple[FlowThing, ...] = ()
 
     def to_json(self) -> dict[str, Any]:
         found: dict[str, Any] = {"step": self.step, "kind": self.kind, "ok": self.code is None, "at_ms": self.at_ms}
         if self.code is None:
             return {**found, "did": self.said}
-        return {**found, "refused": {"code": self.code, "message": self.said}}
+        refused: dict[str, Any] = {"code": self.code, "message": self.said}
+        if self.alike:
+            refused["alike"] = [
+                {"kind": thing.kind, "name": thing.name, "x": round(thing.key.x, 1), "y": round(thing.key.y, 1)}
+                for thing in self.alike
+                if isinstance(thing.key, Spot)
+            ]
+        return {**found, "refused": refused}
 
 
 @dataclass(frozen=True)
@@ -423,10 +454,39 @@ def check_steps(steps: Any) -> list[tuple[str, Any, dict[str, Any]]]:
 
 
 def _check_target(value: Any) -> None:
-    """Refuse a target that is neither a ref nor a point; where a point is on the screen is checked as it plays."""
+    """Refuse a target that is no ref, no point and no name; whether it is on the screen is checked as it plays."""
+    if isinstance(value, dict):
+        by_name(value)
+        return
     if isinstance(value, str) or (isinstance(value, list) and len(value) == 2 and all(is_number(v) for v in value)):
         return
-    raise ActionError('a target is a ref like "e4" or a point like [201, 319]')
+    raise ActionError(TARGET_SHAPES)
+
+
+def by_name(value: Mapping[str, Any]) -> tuple[Target, Target | None]:
+    """A target by its kind and whole name -- ``{"button": "Save"}`` -- and what it stands in, when ``in`` says."""
+    kinds = [key for key in value if key in TARGET_KINDS]
+    extra = sorted(key for key in value if key not in TARGET_KINDS and key not in TARGET_OPTIONS)
+    if len(kinds) != 1 or extra:
+        wrong = f"{json.dumps(extra[0])} is not a kind" if extra else "it names one kind"
+        raise ActionError(
+            f"{TARGET_SHAPES}: {wrong}. Kinds: {', '.join(TARGET_KINDS)}; beside it: {', '.join(TARGET_OPTIONS)}"
+        )
+    name, near, nth, inside = value[kinds[0]], value.get("near"), value.get("nth"), value.get("in")
+    if name is not True and (not isinstance(name, str) or not name.strip() or len(name) > NAME_MAX):
+        raise ActionError(f"a {kinds[0]} is named by its whole name, or true for the only one on screen")
+    if near is not None and (not isinstance(near, str) or not near.strip()):
+        raise ActionError("near is words the target stands beside")
+    if nth is not None and (not isinstance(nth, int) or isinstance(nth, bool) or not 1 <= nth <= NTH_MAX):
+        raise ActionError(f"nth is which of several, from 1 to {NTH_MAX}")
+    place: Target | None = None
+    if isinstance(inside, str) and inside.strip():
+        place = Target(inside)
+    elif isinstance(inside, dict) and "in" not in inside:
+        place = by_name(inside)[0]
+    elif inside is not None:
+        raise ActionError('in is words the row or group holds, or its kind and name, like {"dialog": "Rename"}')
+    return Target("" if name is True else name, kinds[0], near or "", nth), place
 
 
 def _check_values(kind: str, what: Any, step: dict[str, Any]) -> None:
@@ -773,6 +833,7 @@ class AgentActions:
         memory.snapshot = build(
             tree, device=instance.runtime, screen=instance.screen, max_elements=max_elements, previous=memory.snapshot
         )
+        memory.tree, memory.screen = tree, instance.screen
         memory.stale = memory.unseen = False
         # As the read began, not as it ended: a gesture that landed while it ran may not be in what it read.
         memory.read_at, memory.generation = read_at, generation
@@ -1336,6 +1397,67 @@ class AgentActions:
         look = await self._looked(instance, caller, max_elements)
         return self._kept(guard, named, guard.submitted(look.elements, field), guard.submit_refusal)
 
+    async def _by_ref(
+        self, instance: DeviceInstance, caller: Caller, kind: str, what: Any, step: dict[str, Any], max_elements: int
+    ) -> tuple[Any, dict[str, Any]]:
+        """A step with each target it names found on the screen: a ref, or a point for what a snapshot gives none.
+        Everything after this knows refs and points alone, and holds a name to all that it holds a ref to."""
+
+        #: A swipe begins anywhere on a list; a tap means the thing itself.
+        pressed = kind not in ("scroll", "swipe", "drag", "pinch")
+
+        async def found(value: Any) -> Any:
+            if not isinstance(value, dict):
+                return value
+            return await self._named(instance, caller, value, max_elements, pressed=pressed)
+
+        if kind in ("scroll", "swipe"):
+            what = {key: await found(value) if key in ("at", "from", "to") else value for key, value in what.items()}
+        elif kind == "drag":
+            what = {**what, "path": [await found(point) for point in what["path"]]}
+        elif kind == "type":
+            step = {**step, "into": await found(step.get("into"))}
+        else:
+            what = await found(what)
+        return what, step
+
+    async def _named(
+        self, instance: DeviceInstance, caller: Caller, value: Mapping[str, Any], max_elements: int, *, pressed: bool
+    ) -> str | list[float]:
+        """The one thing on the screen a target names (`core.find`): its ref, or where a touch on it lands when the
+        snapshot gave it none. Looked for in this agent's last look and, when it is not the one thing there, in a new
+        one."""
+        target, inside = by_name(value)
+        memory = self._remembered(instance, caller)
+        last = memory.snapshot
+        look = await self._looked(instance, caller, max_elements)
+        if look is last:
+            with contextlib.suppress(find.NotFound):
+                return self._ref_of(look, find.one(memory.things(), target, inside), pressed)
+            look = await self._read(instance, caller, max_elements)
+        try:
+            return self._ref_of(look, find.one(memory.things(), target, inside), pressed)
+        except find.NotFound as missing:
+            code = _MISSING[missing.why]
+            hint = {
+                "not_found": "call sim_snapshot to see what is",
+                "several": 'say which with "in" or "near", or with "nth"',
+                "covered": "scroll it clear, or put away what is in front",
+            }[code]
+            raise ActionError(f"{missing} (#{look.digest[:4]}); {hint}", code, missing.alike) from None
+
+    @staticmethod
+    def _ref_of(look: Snapshot, thing: FlowThing, pressed: bool) -> str | list[float]:
+        """The ref the look gave this thing, or where a touch on it lands."""
+        spot = thing.key
+        if not isinstance(spot, Spot) or (spot.holds and pressed):
+            raise find.NotFound(f"{find.named(thing)} only holds other things: name one of them", "none")
+        for element in look.elements:
+            here = (element.x, element.y) == (spot.x, spot.y)
+            if element.ref is not None and here and find.is_named(element.name, thing.name):
+                return element.ref
+        return [spot.x, spot.y]
+
     async def _gesture(
         self,
         instance: DeviceInstance,
@@ -1346,6 +1468,7 @@ class AgentActions:
         max_elements: int,
         guard: ObserveGuard | None = None,
     ) -> Gesture:
+        what, step = await self._by_ref(instance, caller, kind, what, step, max_elements)
         held = gestures.modifiers(step["modifiers"]) if "modifiers" in step else ()
         if kind == "tap" and TAP_BUTTONS[step.get("button", "primary")] == "secondary":
             # A secondary click is a right click, whatever a step calls it.
@@ -1806,7 +1929,7 @@ class AgentActions:
                         said = await self._play(instance, caller, gesture, lead_ms if cursor else 0, shown)
                     except ActionError as exc:
                         lines.append(f"error step {number}: {exc}")
-                        played.append(Played(number, kind, str(exc), since(), exc.code))
+                        played.append(Played(number, kind, str(exc), since(), exc.code, exc.alike))
                         failed = True
                         failed_step = number
                         break
