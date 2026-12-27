@@ -24,7 +24,8 @@ settings screens mounts none of it.
 
 `FlowPlayer` plays a walkthrough -- a file `read_walkthrough` reads and `write_walkthrough` writes -- on a `FlowDriver`:
 one a host writes for whatever it can look at and touch. `FlowThing`, `FlowLook`, `FlowDeed`, `FlowJudged` and
-`FlowTrouble` are what the two say to each other; `sim_mirror.testing.flows.FakeDriver` is one to test with.
+`FlowTrouble` are what the two say to each other, and `DeviceDriver` is SimMirror's own, for the devices of a `Runtime`;
+`sim_mirror.testing.flows.FakeDriver` is one to test with.
 
 A host can also run no SimMirror of its own and share the local daemon with other hosts instead: `DaemonHost`, with a
 host token for its namespaces, answering `AgentAccess` for its agents and raising `DaemonRefused` or
@@ -42,6 +43,7 @@ from sim_mirror.config.provenance import SettingOrigin
 from sim_mirror.core.devices import JsonDeviceMemory
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.runtime import Runtime
+from sim_mirror.flows.device_driver import DeviceDriver
 from sim_mirror.flows.driver import FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble
 from sim_mirror.flows.model import Walkthrough, WalkthroughFault
 from sim_mirror.flows.player import FlowEvent, FlowPlayer, FlowResult
@@ -91,6 +93,7 @@ __all__ = [
     "DaemonHost",
     "DaemonRefused",
     "DaemonUnavailable",
+    "DeviceDriver",
     "DeviceMemory",
     "FlowDeed",
     "FlowDriver",

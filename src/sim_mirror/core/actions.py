@@ -218,6 +218,8 @@ QUIET_S = 0.3
 PERSON_WAIT_S = 2.0
 PERSON_POLL_S = 0.05
 PRESSABLE = (*gestures.KEYS, *PANEL_BUTTONS)
+#: What stands for a secret wherever what is typed is said or shown.
+HIDDEN = "•••"
 #: How many screenfuls ``scroll_to`` goes each way at most.
 SCROLLS_MAX = 40
 #: The ways ``scroll_to`` looks, each with the swipe that goes there, and which it takes when one is not asked for.
@@ -350,6 +352,8 @@ class _Memory:
     #: When this agent's call under way began, and whether it touches refs as its snapshot has them (``allow_stale``).
     began: float = -math.inf
     allow_stale: bool = False
+    #: Whether what that call types is a secret: typed, and neither shown to who watches nor said in its answer.
+    secret: bool = False
     ids: itertools.count[int] = field(default_factory=lambda: itertools.count(1))
 
     def things(self) -> list[FlowThing]:
@@ -841,6 +845,12 @@ class AgentActions:
     async def read(self, instance: DeviceInstance, caller: Caller, max_elements: int) -> Snapshot:
         """The screen as it is now, kept as this agent's last look -- for a caller that acts on elements itself."""
         return await self._read(instance, caller, max_elements)
+
+    async def things(self, instance: DeviceInstance, caller: Caller, max_elements: int) -> list[FlowThing]:
+        """Everything on the screen as it is now, each with its whole name (`core.things`): what a name is looked for
+        in. Kept as this agent's last look, as `read` keeps it."""
+        await self._read(instance, caller, max_elements)
+        return self._remembered(instance, caller).things()
 
     async def _read(self, instance: DeviceInstance, caller: Caller, max_elements: int) -> Snapshot:
         self._ready(instance)
@@ -1854,7 +1864,8 @@ class AgentActions:
     ) -> Gesture:
         events: list[gestures.Timed] = []
         points: tuple[Point, ...] = ()
-        summary, start = f'type "{what[:CAPTION_MAX]}"', 0.0
+        caption = HIDDEN if self._remembered(instance, caller).secret else what[:CAPTION_MAX]
+        summary, start = f'type "{caption}"', 0.0
         if step.get("into") is not None:
             x, y, _label, named = await self._target(instance, caller, step["into"], max_elements, guard=guard)
             events += gestures.tap(x, y)
@@ -1871,7 +1882,7 @@ class AgentActions:
             }
             if points:
                 command.update(x=points[0][0], y=points[0][1])
-            return Gesture("type", summary + submitted, points=points, caption=what[:CAPTION_MAX], command=command)
+            return Gesture("type", summary + submitted, points=points, caption=caption, command=command)
         if step.get("clear") is True:
             events += [(start + at, event) for at, event in gestures.select_all()]
             events += [(start + gestures.TAP_S * 2 + at, event) for at, event in gestures.key("delete")]
@@ -1880,7 +1891,7 @@ class AgentActions:
             # A device that types any text whole needs neither a key for each character nor the pasteboard.
             after = tuple(gestures.key("return")) if step.get("submit") is True else ()
             summary += f" and submit{submitted}" if after else ""
-            return Gesture("type", summary, tuple(events), points, caption=what[:CAPTION_MAX], typed=what, after=after)
+            return Gesture("type", summary, tuple(events), points, caption=caption, typed=what, after=after)
         entry = await text_entry(what, self._config.get(caller.scope).device_typing, self._manager.keyboard_is_us)
         events += [(start + at, event) for at, event in entry.events]
         start += gestures.duration(entry.events)
@@ -1893,7 +1904,7 @@ class AgentActions:
                 f" -- pasted, since {entry.why_pasted}, and {instance.runtime} refuses a paste without asking: check "
                 "the field"
             )
-        return Gesture("type", summary, tuple(events), points, caption=what[:CAPTION_MAX], text=entry.pasted)
+        return Gesture("type", summary, tuple(events), points, caption=caption, text=entry.pasted)
 
     async def _wait_for_person(self, instance: DeviceInstance, caller: Caller) -> None:
         """Wait for a viewer's input to have been still for `QUIET_S` and for any pause to lift, `PERSON_WAIT_S` at
@@ -1914,9 +1925,10 @@ class AgentActions:
         gesture: Gesture,
         lead_ms: int,
         shown: list[Pressed] | None = None,
+        ask_first: Callable[[], object] = lambda: None,
     ) -> str:
         """Play one gesture; what the app answered about it, when it said anything worth repeating. A held finger's
-        pictures are added to `shown`."""
+        pictures are added to `shown`, and `ask_first` is asked once nothing stands between it and the device."""
         if gesture.kind == "pause":
             await self._sleep(gesture.pause_s)
             return ""
@@ -1931,6 +1943,7 @@ class AgentActions:
             if lead_ms and (instance.viewers or self._presence(instance) is not None):
                 # Someone watches -- in a viewer, or the app itself on this Mac -- so the pointer arrives first.
                 await self._sleep(lead_ms / 1000)
+            ask_first()
             if gesture.command is not None:
                 if not isinstance(sink, PointerSink):
                     raise ActionError("this session does not support window input", "unsupported")
@@ -2000,11 +2013,15 @@ class AgentActions:
         max_elements: int = 120,
         guard: ObserveGuard | None = None,
         allow_stale: bool = False,
+        secret: bool = False,
+        ask_first: Callable[[], object] = lambda: None,
     ) -> Acted:
         """Play the steps in order, wait if asked, and say what happened and what the screen now shows -- and whether a
         step failed or the wait was not met. A tap, a long press, typing, a sideways swipe, a drag or return on what
         `guard` keeps agents off is refused, unless it is confirmed. `allow_stale` touches refs as this agent's
-        snapshot has them, without reading the screen again when it may have changed out of sight."""
+        snapshot has them, without reading the screen again when it may have changed out of sight. What is typed with
+        `secret` is said and shown as `HIDDEN`. `ask_first` is asked right before each thing is done, and what it raises
+        ends the call there: whoever plays may have lost the device while it waited its turn."""
         began = self._clock()
         deadline = began + CALL_S
         try:
@@ -2039,7 +2056,7 @@ class AgentActions:
 
         async with instance.input_lock:
             await self._wait_for_person(instance, caller)
-            memory.began, memory.allow_stale = began, allow_stale
+            memory.began, memory.allow_stale, memory.secret = began, allow_stale, secret
             try:
                 before = memory.snapshot or await self._read(instance, caller, max_elements)
                 for number, (kind, what, step) in enumerate(checked, start=1):
@@ -2059,7 +2076,7 @@ class AgentActions:
                             gesture, said = Gesture(EXPECT, "looked"), ""
                         else:
                             gesture = await self._gesture(instance, caller, kind, what, step, max_elements, guard)
-                            said = await self._play(instance, caller, gesture, lead, shown)
+                            said = await self._play(instance, caller, gesture, lead, shown, ask_first)
                         if EXPECT in step:
                             said += await self._bring_about(instance, caller, gesture, step, max_elements, deadline)
                     except ActionError as exc:
@@ -2085,7 +2102,7 @@ class AgentActions:
                     if gesture.kind in MOVING and read_next:
                         await self._wait(instance, caller, MOVED_SETTLE, max_elements, until=deadline)
             finally:
-                memory.began, memory.allow_stale = -math.inf, False
+                memory.began, memory.allow_stale, memory.secret = -math.inf, False, False
         # The steps above have been played by now: a screen that cannot be read afterwards is said after them, never
         # instead of them -- an agent told only the error would think nothing happened, and repeat a tap. The wait and
         # the read after it only look, so another agent's steps may play meanwhile.

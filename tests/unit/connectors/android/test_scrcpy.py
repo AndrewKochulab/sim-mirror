@@ -463,3 +463,21 @@ async def test_a_server_ends_by_itself_once_its_sockets_close_and_is_killed_only
     stubborn = await launcher.start(SERIAL, "9.9.9", scrcpy.CONTROL_OPTIONS)
     await stubborn.close()
     assert server.running == {} and server.commands()[-1] == f"kill {stubborn.stream.pid}"
+
+
+async def test_a_pinch_given_up_midway_lifts_both_fingers(server: FakeAdbServer) -> None:
+    fake = FakeScrcpy(server)
+    control = await control_of(server)
+
+    async def pinch() -> AsyncIterator[HidEvent]:
+        yield HidEvent.fingers("down", (100, 200), (300, 200))
+        raise ConnectorError("given up")
+
+    with pytest.raises(ConnectorError, match="given up"):
+        await ScrcpyInput(control, PIXEL, fixed()).hid(pinch())
+    await settled(fake, 4)
+    first, second = scrcpy.FINGER, scrcpy.SECOND_FINGER
+    assert [(message.fields[0], message.pointer) for message in fake.messages] == [
+        (0, first), (0, second), (1, second), (1, first),
+    ]  # fmt: skip
+    await control.close()

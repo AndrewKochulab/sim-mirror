@@ -30,7 +30,7 @@ from sim_mirror.connectors.android import scrcpy
 from sim_mirror.connectors.android.geometry import Rotation, on_display
 from sim_mirror.connectors.android.keys import BUTTON_KEYCODES, MODIFIERS, keycode_of
 from sim_mirror.connectors.android.screen import AdbScreen
-from sim_mirror.connectors.base import ConnectorError, Crop, HidEvent, Screen, Shot
+from sim_mirror.connectors.base import ConnectorError, Crop, HidEvent, Screen, Shot, let_up
 from sim_mirror.core.frames import is_sync_point
 
 #: How often a video stream checks whether its frames have gone too long without a key frame.
@@ -161,6 +161,9 @@ class ScrcpyInput:
         return (quarters, height, width) if quarters % 2 else (quarters, width, height)
 
     async def hid(self, events: AsyncIterable[HidEvent]) -> None:
+        await let_up(events, self._send_all)
+
+    async def _send_all(self, events: AsyncIterable[HidEvent]) -> None:
         down: set[int] = set()
         held: set[int] = set()
         async for event in events:

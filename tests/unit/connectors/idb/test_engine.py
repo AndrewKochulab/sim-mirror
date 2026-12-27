@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -467,3 +468,22 @@ async def test_a_companion_that_is_not_there_did_not_answer(tmp_path: Any) -> No
     with pytest.raises(ConnectorError, match="did not answer"):
         await engine.describe()
     await engine.close()
+
+
+async def test_a_drag_given_up_midway_lifts_its_finger(rig: tuple[FakeCompanion, IdbEngine]) -> None:
+    companion, engine = rig
+    moved = asyncio.Event()
+
+    async def drag() -> AsyncIterator[HidEvent]:
+        yield HidEvent.touch("down", 10, 20)
+        yield HidEvent.touch("down", 30, 40)
+        moved.set()
+        await asyncio.Event().wait()
+
+    sending = asyncio.create_task(engine.hid(drag()))
+    await moved.wait()
+    await asyncio.sleep(0.05)
+    sending.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await sending
+    assert companion.hid_events[-1] == to_proto(HidEvent.touch("up", 30, 40)) and len(companion.hid_events) == 3

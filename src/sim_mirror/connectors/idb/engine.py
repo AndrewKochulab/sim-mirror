@@ -22,7 +22,7 @@ from typing import Any
 from grpclib.client import Channel
 from grpclib.exceptions import GRPCError, StreamTerminatedError
 
-from sim_mirror.connectors.base import ConnectorError, Crop, HidEvent, Screen, Shot
+from sim_mirror.connectors.base import ConnectorError, Crop, HidEvent, Screen, Shot, let_up
 from sim_mirror.connectors.idb import orientation
 from sim_mirror.connectors.idb.proto import idb_pb2 as pb
 from sim_mirror.connectors.idb.proto.idb_grpc import CompanionServiceStub
@@ -151,11 +151,14 @@ class IdbEngine:
 
     async def hid(self, events: AsyncIterable[HidEvent]) -> None:
         with _failures("sending input"):
-            async with self._stub.hid.open() as stream:
-                async for event in events:
-                    await stream.send_message(to_proto(event))
-                await stream.end()
-                await stream.recv_message()
+            await let_up(events, self._send_all)
+
+    async def _send_all(self, events: AsyncIterable[HidEvent]) -> None:
+        async with self._stub.hid.open() as stream:
+            async for event in events:
+                await stream.send_message(to_proto(event))
+            await stream.end()
+            await stream.recv_message()
 
     async def accessibility(self) -> dict[str, Any]:
         request = _AX(format=_AX.COMPLETE, filter=_AX.FILTER_INTERACTABLE)

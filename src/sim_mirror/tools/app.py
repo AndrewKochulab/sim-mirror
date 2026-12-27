@@ -280,7 +280,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
             # A window, SDK listing and helper all belong to one process lifetime. Close them before returning,
             # rather than waiting for the old helper's process watcher to notice a relaunch.
             await ctx.manager.let_go(instance.udid)
-            instance = await ready_device(ctx, reopen=True)
+            instance = await ready_device(ctx, reopen=instance)
         if pid is not None:
             instance.launched[bundle] = pid
         said = f"{verb}ed {bundle}" + (f" (pid {pid})" if pid else "")
