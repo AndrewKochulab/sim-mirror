@@ -24,12 +24,16 @@ from sim_mirror.perception.orientation import PORTRAIT, Interface, Orientation
 from sim_mirror.web import scripts
 from sim_mirror.web.content import TEST_BUILD, Device, WebContent
 from sim_mirror.web.geometry import Layout, Viewport
-from sim_mirror.web.page import PageInfo, WebInspectorError, listed, mapping
+from sim_mirror.web.page import PageInfo, WebInspectorError, listed, mapping, one_line, reading
 
 #: The most elements a snapshot reads from a page.
 ELEMENTS_MAX = 150
 #: The most web views of the app in front that are read.
 PAGES_MAX = 4
+#: How deep a page's elements are kept in one another: one deeper is kept in the last that is not.
+DEPTH_MAX = 60
+#: The most of an element's identifier that is kept: it is matched, and never in a line.
+IDENTIFIER_MAX = 1000
 #: What covers an element that lies under another web view.
 OTHER_VIEW = "another web view"
 #: Said when accessibility says nothing and the app in front has no page to inspect.
@@ -40,8 +44,8 @@ def web_lines(count: int, app: str) -> str:
     """Said when a snapshot's lines were read from a page."""
     lines = "line was" if count == 1 else "lines were"
     return (
-        f"{count} {lines} read from the web content of {app} through its inspector, as accessibility said nothing: a "
-        "ref taps its middle; sim_web reads more of the page"
+        f"{count} {lines} read from the web content of {one_line(app)} through its inspector, as accessibility said "
+        "nothing: a ref taps its middle; sim_web reads more of the page"
     )
 
 
@@ -87,15 +91,15 @@ class WebContentReader:
             notes.append(f"the web content in front could not be read: {missed[0]}")
         elif missed:
             more = "1 more page" if len(missed) == 1 else f"{len(missed)} more pages"
-            notes.append(f"{more} of {front[0].app} could not be read: {missed[0]}")
+            notes.append(f"{more} of {one_line(front[0].app)} could not be read: {missed[0]}")
         return ScreenTree(nodes, notes=tuple(notes), orientation=orientation)
 
     async def _page(self, info: PageInfo, beside: tuple[str, ...], interface: Interface) -> list[_Read]:
         """One page's elements and where its web view is; nothing for a page that says it is not shown."""
         page = await self._content.open(self._device, info.id)
         try:
-            found = await self._content.run(page, scripts.ELEMENTS, {"max_nodes": ELEMENTS_MAX})
-            raw = found.get("viewport") if isinstance(found, dict) else None
+            found = mapping(await self._content.run(page, scripts.ELEMENTS, {"max_nodes": ELEMENTS_MAX}))
+            raw = found.get("viewport")
             viewport = Viewport.of(raw)
             if mapping(raw).get("shown") is False:
                 return []
@@ -104,7 +108,10 @@ class WebContentReader:
             await page.close()
         placed = layout.rect({"x": 0, "y": 0, "w": viewport.width, "h": viewport.height})
         assert placed is not None, "a viewport has numbers"
-        return [_Read(Frame(*placed), _tree(listed(found.get("elements")), layout))]
+        # The script answers the elements asked for and as many that hold them; a page may answer more.
+        elements = listed(found.get("elements"))[: ELEMENTS_MAX * 2]
+        with reading():
+            return [_Read(Frame(*placed), _tree(elements, layout))]
 
 
 @dataclass(frozen=True)
@@ -133,14 +140,21 @@ def _behind(node: ElementNode, mine: _Read, read: Sequence[_Read]) -> ElementNod
 def _tree(raw: Sequence[Any], layout: Layout) -> tuple[ElementNode, ...]:
     """A page's elements, each in what the page says it is in -- or in the nearest of those that has a place."""
     nodes = [_node(one, layout) for one in raw]
+    holds: list[int] = []
+    depths: list[int] = []
+    for index, one in enumerate(raw):
+        said = one.get("in") if isinstance(one, dict) else None
+        at = said if isinstance(said, int) and not isinstance(said, bool) and 0 <= said < index else -1
+        if at >= 0 and depths[at] == DEPTH_MAX:
+            at = holds[at]
+        holds.append(at)
+        depths.append(depths[at] + 1 if at >= 0 else 1)
     children: dict[int, list[ElementNode]] = {}
     # From the last: what holds an element always stands before it.
     for index in range(len(nodes) - 1, -1, -1):
         node, held = nodes[index], children.pop(index, [])
-        said = raw[index].get("in") if isinstance(raw[index], dict) else None
-        at = said if isinstance(said, int) and 0 <= said < index else -1
         mine = held if node is None else [replace(node, children=tuple(held))]
-        children[at] = [*mine, *children.get(at, [])]
+        children[holds[index]] = [*mine, *children.get(holds[index], [])]
     return tuple(children.get(-1, []))
 
 
@@ -150,15 +164,16 @@ def _node(raw: Any, layout: Layout) -> ElementNode | None:
     placed = layout.rect(raw.get("rect"))
     if placed is None:
         return None
+    kind = raw.get("kind")
     traits = (("selected", "Selected"), ("editing", "IsEditing"))
     return ElementNode(
-        role=str(raw.get("kind") or "StaticText"),
-        label=str(raw.get("label") or ""),
-        identifier=str(raw.get("id") or ""),
-        value=str(raw.get("value") or ""),
+        role=kind if isinstance(kind, str) and kind in scripts.KINDS else "StaticText",
+        label=one_line(raw.get("label") or ""),
+        identifier=one_line(raw.get("id") or "", IDENTIFIER_MAX),
+        value=one_line(raw.get("value") or ""),
         frame=Frame(*placed),
         traits=tuple(trait for key, trait in traits if raw.get(key)),
         disabled=bool(raw.get("disabled")),
         source=WEB,
-        covered=str(raw.get("covered") or ""),
+        covered=one_line(raw.get("covered") or ""),
     )

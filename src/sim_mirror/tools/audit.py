@@ -22,13 +22,15 @@ from sim_mirror.tools.schemas import AUDIT_CHECKS, AUDIT_FINDINGS, AUDIT_MIN_TAR
 from sim_mirror.web import scripts
 from sim_mirror.web.content import NOT_INSPECTABLE, WEB_KINDS, Device
 from sim_mirror.web.geometry import Viewport
-from sim_mirror.web.page import WebInspectorError
+from sim_mirror.web.page import WebInspectorError, listed, mapping, one_line
 
 #: The smallest a control should be: Apple's 44 points, and Android's 48 density-independent pixels.
 MIN_TARGET = {"android": 48}
 MIN_TARGET_DEFAULT = 44
 #: How wide a marked screenshot is.
 MARKED_WIDTH = 600
+#: The most findings a page is heard on: its own script may answer more than it was asked for.
+FINDINGS_MAX = 1000
 SEVERITIES = ("error", "warning", "info")
 
 
@@ -49,7 +51,7 @@ async def _web(
         return [], [f"web checks not run: {exc}"]
     notes = []
     try:
-        found = await web.run(page, scripts.AUDIT, {"min_target": min_target, "max_findings": most})
+        found = mapping(await web.run(page, scripts.AUDIT, {"min_target": min_target, "max_findings": most}))
         layout = None
         if instance.session is not None and instance.screen is not None:
             try:
@@ -63,7 +65,7 @@ async def _web(
         return [], [f"web checks not run: {exc}"]
     finally:
         await page.close()
-    findings = web_findings(found.get("findings") or [], layout)
+    findings = web_findings(listed(found.get("findings"))[:FINDINGS_MAX], layout)
     overflow = found.get("page_overflow")
     if isinstance(overflow, int | float) and overflow > 0:
         findings.append(
@@ -78,7 +80,7 @@ async def _web(
                 "web",
             )
         )
-    notes.insert(0, f"web: {page.info.line()}, {found.get('checked', 0)} elements checked")
+    notes.insert(0, f"web: {page.info.line()}, {one_line(found.get('checked', 0))} elements checked")
     return findings, notes
 
 

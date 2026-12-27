@@ -175,6 +175,11 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Fixed
 
+- A page that answers with thousands of elements, endless numbers or line ends in its texts can no longer hold up a
+  snapshot, break a call or write lines of its own into what an agent reads.
+  [What a page answers](docs/web-content.md#in-a-snapshot).
+- A crash is told of although other simulators crashed more often since: before, only the 20 newest reports of the whole
+  Mac were looked at.
 - A screen whose accessibility holds nothing smaller than the screen -- a web view's, or a home screen read from its
   pixels -- turned `landscape_left` with `sim_device rotate` is read `landscape_left`, not `landscape_right` with its
   text and taps mirrored. The native helper could not tell left from right there and took right; it now says when it

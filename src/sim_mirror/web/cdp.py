@@ -33,6 +33,7 @@ from sim_mirror.web.page import (
     evaluated,
     listed,
     mapping,
+    read_json,
 )
 
 Streams = tuple[asyncio.StreamReader, asyncio.StreamWriter]
@@ -98,7 +99,7 @@ async def get_json(opener: SocketOpener, socket: str, path: str) -> Any:
     finally:
         await _close(writer)
     try:
-        return json.loads(body)
+        return read_json(body)
     except ValueError as exc:
         raise WebInspectorError("the WebView's DevTools socket did not answer with JSON") from exc
 
@@ -183,7 +184,7 @@ def page_infos(listed: Any, socket: str, pid: int | None, app: str) -> list[Page
             continue
         described: Any = {}
         with contextlib.suppress(ValueError, TypeError):
-            described = json.loads(page.get("description") or "{}")
+            described = read_json(page.get("description") or "{}")
         visible = isinstance(described, dict) and bool(described.get("visible")) and bool(described.get("attached"))
         found.append(
             PageInfo(
@@ -241,7 +242,7 @@ class CdpPage:
         try:
             while True:
                 with contextlib.suppress(ValueError):
-                    message = json.loads(await self._socket.receive())
+                    message = read_json(await self._socket.receive())
                     if isinstance(message, dict):
                         self._heard(message)
         except (asyncio.IncompleteReadError, OSError, WebInspectorError) as exc:

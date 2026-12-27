@@ -169,6 +169,13 @@ BOX = r"""(a) => {
 #: What a snapshot reads of a page whose accessibility says nothing: its controls and the text on screen, as a person
 #: would name them, each with how it stands, what it is ``in`` -- a dialog, a list, a row, by its place in the answer --
 #: and what the page draws in front of it. Open shadow roots are read as the rest is.
+#: Every kind `ELEMENTS` names an element: what a page answers beside these, its own script made up.
+KINDS = frozenset(
+    {"Alert", "Button", "CollectionView", "Dialog", "Grid", "Group", "Heading", "Image", "Link", "ListItem", "MenuItem",
+     "Navigation", "Option", "Picker", "RadioButton", "Row", "SearchField", "SecureTextField", "Slider", "StaticText",
+     "Switch", "Tab", "TextField"}
+)  # fmt: skip
+
 ELEMENTS = r"""(a) => {
   const out = [];
   let holders = 0;
