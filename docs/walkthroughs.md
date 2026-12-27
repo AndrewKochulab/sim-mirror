@@ -4,16 +4,17 @@ A walkthrough is a file with steps and what must be seen. It is played by a prog
 each time and costs nothing to run. The file is described in
 [A walkthrough's file](../protocol/flows/README.md).
 
-What there is today is the reader, the writer and the **player**, for a program that brings a **driver** of its own: a
-page in a browser, a terminal, anything with a screen. SimMirror's own driver for simulators and phones is not there
-yet, and neither is a command that plays a file.
+What there is today is the reader, the writer, the **player**, and a **driver** for the devices SimMirror shows. A
+program can bring a driver of its own: for a page in a browser, a terminal, anything with a screen. A command that plays a
+file is not there yet.
 
 ## Playing one
 
 ```python
-from sim_mirror.api import FlowPlayer, read_walkthrough
+from sim_mirror.api import Caller, DeviceDriver, FlowPlayer, read_walkthrough
 
 walkthrough = read_walkthrough(Path("add-a-note.yaml").read_bytes())
+driver = DeviceDriver(runtime, Caller(scope, key="run-7", title="Walkthrough"))
 result = await FlowPlayer(driver, places=["iphone"], secrets=os.environ.get).run(walkthrough)
 print(result.outcome, result.why)
 ```
@@ -52,6 +53,25 @@ them. `exit_code` is what a command would end with: 0 passed or flaky, 1 failed,
   steps `only` for elsewhere and steps with `if`, which are listed as skipped.
 - **A secret is asked for by its name and never said.** `secrets` answers its value. It is left out of every event,
   message and log line. A picture shows what the screen shows.
+
+## On a device
+
+`DeviceDriver` plays on a simulator, an iPhone, an Android device or a macOS app of a `Runtime`, by the same code as an
+agent's calls.
+
+- **On the device that was chosen**, for the scope or by the caller, or the one named with `udid`. None is made or started
+  because a file is played: with none chosen the result is `not_judged`, `no_device`.
+- **Its app is started anew for each try**, the one `app` in the file names or the one the driver was given. That is so
+  for a macOS app too: it is quit and opened. With neither, it begins where the device is.
+- **No agent may touch the device meanwhile**, and it is let go at the end. A device another agent works on is refused,
+  unless the driver was made with `steal`.
+- **A person's touch in the viewer lets go of it at once.** The walkthrough ends as `not_judged`, `person`. A finger on a
+  real phone's own glass is not seen, unless the host [pauses](embedding/python-fastapi.md) for it.
+- **It can** press, hold, type, press keys, drag, swipe, scroll, open links and start the app again; `hover`, a held key
+  and the other mouse button are for a macOS app. It judges `not-blank`, and `no-crash` on a simulator, whose crash
+  reports are on this Mac. It keeps a picture and the log. What a file `needs` it cannot arrange yet: such a file is not
+  judged.
+- **What is typed into a field replaces what it held.** A secret is typed and shown to nobody who watches.
 
 ## Writing a driver
 

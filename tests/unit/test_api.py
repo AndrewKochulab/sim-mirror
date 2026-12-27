@@ -30,6 +30,7 @@ SURFACE = {
     "DaemonHost",
     "DaemonRefused",
     "DaemonUnavailable",
+    "DeviceDriver",
     "DeviceMemory",
     "FlowDeed",
     "FlowDriver",

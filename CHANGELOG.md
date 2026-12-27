@@ -67,8 +67,10 @@ All notable changes to SimMirror are documented here. The format follows
   every fault, and writes one back without touching what did not change. PyYAML is now a dependency of its own; it came
   with uvicorn before.
 - `FlowPlayer`, which plays a walkthrough on a driver a host writes (`FlowDriver`): by whole name and kind, waiting for
-  what must be seen, with four results -- passed, failed, flaky, not judged. It needs no device and no Mac. A driver for
-  simulators and phones is still to come ([Walkthroughs](docs/walkthroughs.md)).
+  what must be seen, with four results -- passed, failed, flaky, not judged. It needs no device and no Mac.
+- `DeviceDriver`, which lets it play on a simulator, an iPhone, an Android device or a macOS app: on a device somebody
+  chose and no other, with agents kept off meanwhile, and let go as soon as a person touches it.
+  [On a device](docs/walkthroughs.md#on-a-device).
 
 ## [3.14.0] - 2026-12-05
 
