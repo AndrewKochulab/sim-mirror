@@ -550,7 +550,8 @@ def describe_viewer(src: Path) -> Description:
     for name in INTERFACES:
         found = (_interface(source, name) for source in sources.values())
         interfaces[name] = next((members for members in found if members is not None), {})
-    properties = re.findall(r"(--sim-mirror-[a-z0-9]+(?:-[a-z0-9]+)*)", (src / "styles.css").read_text())
+    sheets = "\n".join(sheet.read_text() for sheet in sorted((src / "styles").glob("*.css")))
+    properties = re.findall(r"(--sim-mirror-[a-z0-9]+(?:-[a-z0-9]+)*)", sheets)
     return {
         "exports": sorted(exports),
         "element": _first(r"ELEMENT_NAME = '([^']+)'", element),

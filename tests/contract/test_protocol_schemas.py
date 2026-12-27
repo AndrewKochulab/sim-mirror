@@ -180,6 +180,7 @@ def test_a_device_choice_says_who_works_on_it_and_a_status_which_device_is_the_s
         "device": None,
         "stream": {"encoding": "auto", "fps": 30},
         "cursor": {"enabled": True, "lead_ms": 250},
+        "viewer": {"appearance": "auto"},
         "connector": "idb",
         "capabilities": [],
         "fallback_reason": None,
@@ -190,6 +191,8 @@ def test_a_device_choice_says_who_works_on_it_and_a_status_which_device_is_the_s
     statuses.validate({**status, "default_udid": None})
     with pytest.raises(ValidationError):
         statuses.validate({**status, "default_udid": 7})
+    with pytest.raises(ValidationError):
+        statuses.validate({**status, "viewer": {"appearance": "sepia"}})
 
 
 @pytest.mark.parametrize(

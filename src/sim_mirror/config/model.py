@@ -79,6 +79,8 @@ class SimConfig:
     stream_fps: int
     stream_quality: int
     stream_max_width: int
+    #: Whether the viewer is dark or light; ``auto`` is as the system is.
+    viewer_appearance: Literal["auto", "dark", "light"]
     agent_tools: bool
     agent_cursor: bool
     #: ``#rrggbb``, or empty for the viewer's accent (`config.schema.Color`).

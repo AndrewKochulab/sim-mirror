@@ -708,6 +708,9 @@ SETTINGS: tuple[Setting, ...] = (
     Setting("stream_quality", "stream.quality", 75, Whole(30, 100), "JPEG quality, in percent."),
     Setting("stream_max_width", "stream.max_width", 900, Whole(320, 1600),
             "The widest a streamed frame is, in pixels."),
+    Setting("viewer_appearance", "viewer.appearance", "auto", Choice(("auto", "dark", "light")),
+            "Whether the viewer is drawn dark or light. `auto` is as the system is, and changes with it. A colour that "
+            "a page sets around the viewer (`--sim-mirror-surface` and the others) wins over both."),
     Setting("agent_tools", "agent.tools", True, Flag(), "Whether agents are offered the simulator's MCP tools."),
     Setting("agent_cursor", "agent.cursor", True, Flag(),
             "Whether viewers draw the agent's pointer, touches and trails."),
@@ -927,6 +930,7 @@ SECTIONS: tuple[Section, ...] = (
     ),
     Section("mac", "macOS apps", "One app at a time, without taking the pointer or keyboard focus."),
     Section("stream", "Stream", "How the screen is sent to a viewer."),
+    Section("viewer", "Viewer", "How the viewer itself is drawn."),
     Section("agent", "Agents", "What agents are offered, and what a person watching them sees."),
     Section(
         "perception",

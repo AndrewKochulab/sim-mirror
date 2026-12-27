@@ -47,6 +47,11 @@
       "x-constant": "ENCODINGS",
       "enum": ["jpeg", "h264"]
     },
+    "ViewerAppearance": {
+      "description": "Whether the viewer is drawn dark or light: as chosen, or as the system is.",
+      "x-constant": "VIEWER_APPEARANCES",
+      "enum": ["auto", "dark", "light"]
+    },
     "EncodingSetting": {
       "description": "The encoding a scope asks for. auto is H.264 where the viewer can decode it, JPEG where it cannot.",
       "x-constant": "ENCODING_SETTINGS",

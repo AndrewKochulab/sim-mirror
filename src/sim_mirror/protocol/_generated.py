@@ -195,6 +195,19 @@ ENCODINGS: tuple[Encoding, ...] = (
 )
 
 
+# Whether the viewer is drawn dark or light: as chosen, or as the system is.
+ViewerAppearance = Literal[
+    "auto",
+    "dark",
+    "light",
+]
+VIEWER_APPEARANCES: tuple[ViewerAppearance, ...] = (
+    "auto",
+    "dark",
+    "light",
+)
+
+
 # The encoding a scope asks for. auto is H.264 where the viewer can decode it, JPEG where it cannot.
 EncodingSetting = Literal[
     "auto",
@@ -1114,6 +1127,12 @@ class ScopeStatusCursor(TypedDict):
     lead_ms: int
 
 
+class ScopeStatusViewer(TypedDict):
+    """How the viewer itself is drawn. An older server does not send it.
+    """
+    appearance: ViewerAppearance
+
+
 class ScopeStatus(TypedDict):
     """Whether a scope can have a simulator, why not, how its device stands, and what the viewer is offered. The HTTP
     status route answers with it.
@@ -1124,6 +1143,8 @@ class ScopeStatus(TypedDict):
     device: Device | None
     stream: ScopeStatusStream
     cursor: ScopeStatusCursor
+    #: How the viewer itself is drawn. An older server does not send it.
+    viewer: ScopeStatusViewer
     #: The connector that drives devices for this scope; null when none is available.
     connector: str | None
     capabilities: list[Capability]

@@ -1,0 +1,232 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The stage: the device, what is drawn over it, and the menus that open there. The device keeps its shape inside the
+   stage, and what an agent does is drawn over it -- never with the machine's own pointer. */
+
+.smv-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--smv-surface-sunken);
+}
+
+/* A finger on the screen is a touch on the device, not a scroll of the page around it. */
+.smv-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  outline: none;
+  touch-action: none;
+  cursor: default;
+}
+
+.smv-overlay {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.smv-badge {
+  position: absolute;
+  top: var(--smv-space-4);
+  left: 50%;
+  max-width: calc(100% - 2 * var(--smv-space-4));
+  padding: var(--smv-space-2) var(--smv-space-4);
+  overflow: hidden;
+  border-radius: var(--smv-radius-full);
+  color: var(--smv-on-accent);
+  background: var(--smv-accent);
+  font-size: var(--smv-font-size-small);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+/* An agent's pill is drawn as its pointer's label is, in the pointer's colour. */
+.smv-badge.is-agent {
+  --ac-color: var(--smv-cursor);
+  --ac-text: var(--smv-cursor-text);
+  color: var(--ac-text);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ac-color) 86%, #fff), var(--ac-color));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.22), 0 6px 16px rgb(0 0 0 / 0.18);
+  font-weight: var(--smv-weight-strong);
+}
+
+/* The pointer's chip is decorative. Keep the activity readable to assistive technology in the badge. */
+.smv-overlay:has(.ac:not([hidden]) .ac-pointer:not([hidden])) ~ .smv-badge .smv-agent-activity {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.smv-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--smv-space-4);
+  padding: var(--smv-space-4);
+  color: var(--smv-text-muted);
+  text-align: center;
+}
+
+.smv-picker {
+  position: absolute;
+  top: var(--smv-space-2);
+  right: var(--smv-space-2);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  min-width: 14rem;
+  max-width: calc(100% - 2 * var(--smv-space-2));
+  max-height: calc(100% - 2 * var(--smv-space-2));
+  overflow: auto;
+  padding: var(--smv-space-2);
+  border: 1px solid var(--smv-border);
+  border-radius: var(--smv-radius);
+  background: var(--smv-surface);
+  box-shadow: var(--smv-shadow);
+}
+
+.smv-picker button {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--smv-space-4);
+  padding: var(--smv-space-2) var(--smv-space-4);
+  border: 0;
+  border-radius: var(--smv-radius);
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.smv-picker button:hover {
+  background: var(--smv-hover);
+}
+
+.smv-picker button[aria-checked="true"] {
+  background: var(--smv-lift);
+}
+
+.smv-picker button:focus-visible {
+  outline: 2px solid var(--smv-focus);
+  outline-offset: -2px;
+}
+
+.smv-picker button span,
+.smv-picker-note {
+  color: var(--smv-text-muted);
+}
+
+.smv-picker-note {
+  margin: 0;
+  padding: var(--smv-space-4);
+}
+
+.smv-picker-group {
+  margin: var(--smv-space-2) 0 0;
+  padding: var(--smv-space-2) var(--smv-space-4) 0;
+  color: var(--smv-text-muted);
+  font-size: var(--smv-font-size-small);
+  font-weight: var(--smv-weight-strong);
+}
+
+.smv-picker button[aria-disabled="true"] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.smv-picker button[role="menuitemcheckbox"][aria-checked="true"]::after {
+  content: "\2713";
+}
+
+/* -- Text read from the screen's pixels (text-overlay.ts): each line's box, over the screen and under the pointer. */
+.smv .tx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  animation: smv-fade 150ms ease-out;
+}
+
+.smv .tx-frame {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.smv .tx-box {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1.5px solid var(--smv-screen-text);
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35);
+}
+
+.smv .tx-box::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--smv-screen-text);
+  opacity: 0.12;
+}
+
+.smv .tx-box.is-faint {
+  border-style: dashed;
+}
+
+.smv .tx-box.is-pointed::before {
+  opacity: 0.28;
+}
+
+.smv .tx-caption {
+  --tx-dx: 0;
+  --tx-dy: calc(-100% - var(--smv-space-3));
+  position: absolute;
+  display: flex;
+  align-items: baseline;
+  gap: var(--smv-space-4);
+  max-width: 16rem;
+  padding: var(--smv-space-3) var(--smv-space-5);
+  border: 1px solid var(--smv-screen-text);
+  border-radius: var(--smv-radius);
+  color: var(--smv-text);
+  background: var(--smv-surface);
+  box-shadow: var(--smv-shadow);
+  font-size: var(--smv-font-size-small);
+  line-height: 1.3;
+  white-space: nowrap;
+  transform: translate(var(--tx-dx), var(--tx-dy));
+}
+
+.smv .tx-caption.is-below {
+  --tx-dy: var(--smv-space-3);
+}
+
+.smv .tx-caption.is-end {
+  --tx-dx: -100%;
+}
+
+.smv .tx-said {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.smv .tx-sure {
+  flex: none;
+  color: var(--smv-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes smv-fade {
+  from { opacity: 0; }
+}
