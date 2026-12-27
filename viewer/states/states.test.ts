@@ -95,6 +95,14 @@ describe('the states', () => {
 })
 
 describe('the stand-in', () => {
+  it('turns, and keeps a picture', async () => {
+    drawn = mount(host, stateOf('ready')!, { look: 'dark', form: 'wide' })
+    await drawn.stands
+    await drawn.server.transport.turn!()
+    expect(drawn.view.device?.screen?.points).toEqual({ w: 874, h: 402 })
+    expect(await drawn.server.transport.keepPicture!()).toBe('It is with the recordings.')
+  })
+
   it('answers a press as a device does', async () => {
     drawn = mount(host, stateOf('ready')!, { look: 'dark', form: 'wide' })
     await drawn.stands

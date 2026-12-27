@@ -18,6 +18,12 @@ body,
   background: #eff2f8;
 }
 
+/* A hand's mark goes by itself in half a second. Here it stands half way, to be looked at. */
+.smv-hand {
+  animation-delay: -200ms !important;
+  animation-play-state: paused !important;
+}
+
 .is-list {
   display: grid;
   grid-template-columns: 220px 1fr;

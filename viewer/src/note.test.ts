@@ -66,8 +66,9 @@ describe('the note over the screen', () => {
 
   it('stays inside the stage however much it says, scrolling its body', () => {
     const note = rule('.smv-note')
-    expect(note).toMatch(/box-sizing:\s*border-box/)
-    expect(note).toMatch(/max-height:\s*calc\(100% - 2 \* var\(--smv-space-4\)\)/)
+    expect(note).toMatch(/max-height:\s*50%/)
+    // It stands above the device and takes its room there, so what it says covers nothing.
+    expect(note).toMatch(/position:\s*relative/)
     expect(rule('.smv-note-body')).toMatch(/overflow-y:\s*auto/)
   })
 })

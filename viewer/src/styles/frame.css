@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The viewer as a whole, and the buttons used all over it. */
+/* The viewer as a whole, its top -- the devices open, who works on the one shown, how long it has been recorded -- and
+   the buttons used all over it. `data-room` says how it is laid out: `wide`, a `narrow` column beside or over a page, or
+   the whole screen of a `phone` (viewer.ts). */
 
 :host {
   display: block;
@@ -7,19 +9,40 @@
 }
 
 .smv {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
   min-height: 0;
   height: 100%;
+  overflow: hidden;
   color: var(--smv-text);
-  background: var(--smv-surface);
-  font-family: var(--smv-font);
-  font-size: var(--smv-font-size);
+  background: var(--smv-ground);
+  font: 400 var(--smv-font-size)/1.45 var(--smv-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+.smv *,
+.smv *::before,
+.smv *::after {
+  box-sizing: border-box;
 }
 
 .smv [hidden] {
   display: none !important;
+}
+
+.smv :is(button, a, [tabindex]):focus-visible {
+  outline: 2px solid var(--smv-focus);
+  outline-offset: 1px;
+}
+
+.smv svg[data-icon] {
+  stroke-width: 1.75;
+}
+
+.smv-spacer {
+  flex: 1;
 }
 
 .smv-icon {
@@ -31,8 +54,8 @@
   height: 28px;
   padding: 0;
   border: 0;
-  border-radius: var(--smv-radius);
-  color: var(--smv-text-muted);
+  border-radius: 8px;
+  color: var(--smv-text-quiet);
   background: none;
   cursor: pointer;
 }
@@ -53,11 +76,287 @@
 }
 
 .smv-btn {
-  padding: var(--smv-space-2) var(--smv-space-4);
-  border: 1px solid var(--smv-border);
-  border-radius: var(--smv-radius);
+  min-height: 30px;
+  padding: var(--smv-space-2) 13px;
+  border: 0;
+  border-radius: 9px;
   color: var(--smv-text);
-  background: var(--smv-lift);
+  background: color-mix(in oklab, var(--smv-text) 8%, transparent);
+  font: var(--smv-weight-medium) var(--smv-font-size-small)/1.45 var(--smv-font);
+  cursor: pointer;
+}
+
+.smv-btn:hover {
+  background: color-mix(in oklab, var(--smv-text) 12%, transparent);
+}
+
+/* -- The top. */
+.smv-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--smv-space-3);
+  height: 46px;
+  padding: 0 10px 0 14px;
+}
+
+.smv-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-right: var(--smv-space-2);
+  border-radius: 8px;
+  color: var(--smv-accent-text);
+  background: color-mix(in oklab, var(--smv-accent) 16%, transparent);
+}
+
+.smv-mark svg {
+  width: 16px;
+  height: 16px;
+}
+
+.smv-open {
+  display: flex;
+  align-items: center;
+  gap: var(--smv-space-1);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.smv-opened {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 64px;
+  height: 32px;
+  border-radius: 10px;
+  color: var(--smv-text-muted);
+}
+
+.smv-opened [role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  color: inherit;
+  background: none;
   font: inherit;
   cursor: pointer;
+}
+
+.smv-opened [role="tab"]:not(:only-child) {
+  padding-right: 4px;
+}
+
+/* The mark round the tab with the keyboard stays inside the row, which hides what stands out of it. */
+.smv-opened :focus-visible {
+  outline-offset: -2px;
+}
+
+.smv-opened [role="tab"] span {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smv-opened [role="tab"] svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+
+.smv-opened .smv-icon {
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  opacity: 0;
+}
+
+.smv-opened .smv-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+.smv-opened[data-on] {
+  color: var(--smv-text);
+  background: var(--smv-surface);
+  box-shadow: inset 0 0 0 1px var(--smv-border-subtle);
+}
+
+.smv-opened:not([data-on]):hover {
+  color: var(--smv-text);
+  background: var(--smv-hover);
+}
+
+.smv-opened:is(:hover, [data-on], :focus-within) .smv-icon {
+  opacity: 1;
+}
+
+.smv-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--smv-text-off);
+}
+
+.smv-dot[data-dot="on"] {
+  background: var(--smv-success);
+}
+
+.smv-dot[data-dot="going"] {
+  background: var(--smv-warning);
+  animation: smv-beat 1.4s infinite;
+}
+
+.smv-dot:is([data-dot="bad"], [data-dot="recorded"]) {
+  background: var(--smv-danger);
+}
+
+.smv-dot[data-dot="recorded"] {
+  animation: smv-beat 1.4s infinite;
+}
+
+.smv-one {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: 32px;
+  margin-left: -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--smv-text);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.smv-one strong {
+  overflow: hidden;
+  font-weight: var(--smv-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smv-one svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--smv-text-quiet);
+}
+
+.smv-one:hover:not(:disabled) {
+  background: var(--smv-hover);
+}
+
+.smv-one:disabled {
+  cursor: default;
+}
+
+.smv-one:disabled svg {
+  display: none;
+}
+
+.smv-rec {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 15px;
+  color: var(--smv-danger);
+  background: color-mix(in oklab, var(--smv-danger) 14%, transparent);
+  font-size: var(--smv-font-size-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.smv-rec::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: smv-beat 1.4s infinite;
+}
+
+/* Who works on the device, or what it is busy with. */
+.smv-badge {
+  flex: 0 1 auto;
+  max-width: 260px;
+  height: 30px;
+  min-width: 0;
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: 15px;
+  color: var(--smv-text-muted);
+  background: color-mix(in oklab, var(--smv-text) 5%, transparent);
+  font-size: var(--smv-font-size-small);
+  line-height: 30px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* An agent's pill is drawn as its pointer's label is, in the pointer's colour. */
+.smv-badge.is-agent {
+  --ac-color: var(--smv-cursor);
+  --ac-text: var(--smv-cursor-text);
+  color: var(--ac-text);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--ac-color) 86%, #fff), var(--ac-color));
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18);
+  font-weight: var(--smv-weight-strong);
+}
+
+/* What the agent does is said once: at its pointer while that is there, and to assistive technology here. */
+.smv:has(.ac:not([hidden]) .ac-pointer:not([hidden])) .smv-agent-activity {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@keyframes smv-beat {
+  50% { opacity: 0.35; }
+}
+
+.smv[data-room="narrow"] .smv-top {
+  padding: 0 4px 0 12px;
+}
+
+/* -- On a phone: everything a finger presses is 44 px. */
+.smv[data-room="phone"] .smv-top {
+  height: 52px;
+  padding: 0 12px;
+}
+
+.smv[data-room="phone"] .smv-one {
+  height: 44px;
+  margin-left: 0;
+  font-size: 16px;
+}
+
+.smv[data-room="phone"] .smv-icon {
+  width: 44px;
+  height: 44px;
+}
+
+@media (pointer: coarse) {
+  .smv-top .smv-icon { width: 44px; height: 44px; }
+  .smv-opened .smv-icon { width: 32px; height: 32px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv-dot[data-dot],
+  .smv-rec::before { animation: none; }
 }

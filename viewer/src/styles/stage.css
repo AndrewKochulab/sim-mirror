@@ -1,14 +1,80 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The stage: the device, what is drawn over it, and the menus that open there. The device keeps its shape inside the
-   stage, and what an agent does is drawn over it -- never with the machine's own pointer. */
+/* The stage: the device in its frame, what is drawn over its screen, and the menus. The device keeps its shape inside
+   the stage (stage.ts), and what an agent does is drawn over it -- never with the machine's own pointer. */
+
+.smv-body {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  min-height: 0;
+  padding: 0 8px 8px;
+}
 
 .smv-stage {
   position: relative;
   display: flex;
   flex: 1;
+  flex-direction: column;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--smv-surface-sunken);
+  border-radius: 14px;
+  background:
+    radial-gradient(70% 55% at 50% 42%, color-mix(in oklab, var(--smv-accent) 9%, transparent), transparent),
+    radial-gradient(color-mix(in oklab, var(--smv-text) 9%, transparent) 0.8px, transparent 0.9px) 0 0 / 18px 18px,
+    var(--smv-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--smv-border-subtle);
+}
+
+/* Where the device stands; one made larger than it scrolls. */
+.smv-room {
+  display: grid;
+  flex: 1;
+  place-items: safe center;
+  min-height: 0;
+  padding: 16px 12px 66px;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.smv-room:has(.smv-canvas[hidden]) {
+  visibility: hidden;
+}
+
+/* The device: a metal edge round a black one, both as large as the device is drawn (`--smv-scale`). */
+.smv-device {
+  --edge: calc(11px * var(--smv-scale, 1));
+  --out: calc(58px * var(--smv-scale, 1));
+  --in: calc(47px * var(--smv-scale, 1));
+  position: relative;
+  padding: var(--edge);
+  border-radius: var(--out);
+  background: linear-gradient(145deg, #55595c, #23272a 22%, #15181a 60%, #3d4246);
+  box-shadow: 0 0 0 1px #0a0c0d, inset 0 0 0 2px rgb(255 255 255 / 0.1), 0 44px 90px -30px rgb(0 0 0 / 0.7),
+    0 14px 34px -12px rgb(0 0 0 / 0.45);
+}
+
+.smv-device[data-shape="square-phone"] {
+  --out: calc(30px * var(--smv-scale, 1));
+  --in: calc(3px * var(--smv-scale, 1));
+}
+
+.smv-device[data-shape="android"] {
+  --out: calc(42px * var(--smv-scale, 1));
+  --in: calc(32px * var(--smv-scale, 1));
+}
+
+.smv-device[data-shape="tablet"] {
+  --out: calc(38px * var(--smv-scale, 1));
+  --in: calc(27px * var(--smv-scale, 1));
+}
+
+.smv-device[data-shape="mac"] {
+  --edge: 0px;
+  --out: calc(13px * var(--smv-scale, 1));
+  --in: calc(13px * var(--smv-scale, 1));
+  background: none;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.14), 0 40px 80px -28px rgb(0 0 0 / 0.7);
 }
 
 /* A finger on the screen is a touch on the device, not a scroll of the page around it. */
@@ -16,138 +82,298 @@
   display: block;
   width: 100%;
   height: 100%;
+  border-radius: var(--in);
+  box-shadow: 0 0 0 calc(4px * var(--smv-scale, 1)) #050606;
   object-fit: contain;
-  outline: none;
   touch-action: none;
   cursor: default;
 }
 
+.smv-device[data-shape="mac"] .smv-canvas {
+  box-shadow: none;
+}
+
+.smv-overlay,
+.smv-hands {
+  position: absolute;
+  inset: var(--edge);
+  overflow: hidden;
+  border-radius: var(--in);
+  pointer-events: none;
+}
+
+/* An agent's label may stand past the edge of the screen, where there is still room for it. */
 .smv-overlay {
+  overflow: visible;
+}
+
+/* -- A person's hand (hand.ts). */
+.smv-hand {
+  --hand: #6c63d8;
   position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
+  border: 2.5px solid var(--hand);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hand) 26%, transparent);
 }
 
-.smv-badge {
-  position: absolute;
-  top: var(--smv-space-4);
-  left: 50%;
-  max-width: calc(100% - 2 * var(--smv-space-4));
-  padding: var(--smv-space-2) var(--smv-space-4);
-  overflow: hidden;
-  border-radius: var(--smv-radius-full);
-  color: var(--smv-on-accent);
-  background: var(--smv-accent);
-  font-size: var(--smv-font-size-small);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  transform: translateX(-50%);
-  pointer-events: none;
+.smv-hand-ring {
+  width: 58px;
+  height: 58px;
+  margin: -29px;
+  animation: smv-hand-ring 460ms ease-out forwards;
 }
 
-/* An agent's pill is drawn as its pointer's label is, in the pointer's colour. */
-.smv-badge.is-agent {
-  --ac-color: var(--smv-cursor);
-  --ac-text: var(--smv-cursor-text);
-  color: var(--ac-text);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--ac-color) 86%, #fff), var(--ac-color));
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.22), 0 6px 16px rgb(0 0 0 / 0.18);
-  font-weight: var(--smv-weight-strong);
+.smv-hand-trail {
+  width: 30px;
+  margin-left: -15px;
+  border: 0;
+  border-radius: 16px;
+  background: linear-gradient(color-mix(in srgb, var(--hand) 75%, transparent), transparent);
+  transform: rotate(var(--smv-hand-turn));
+  animation: smv-hand-trail 620ms ease-out forwards;
 }
 
-/* The pointer's chip is decorative. Keep the activity readable to assistive technology in the badge. */
-.smv-overlay:has(.ac:not([hidden]) .ac-pointer:not([hidden])) ~ .smv-badge .smv-agent-activity {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+.smv-hand-finger {
+  width: 38px;
+  height: 38px;
+  margin: -19px;
+  animation: smv-hand-finger 560ms ease-out forwards;
 }
 
+@keyframes smv-hand-ring {
+  from { opacity: 1; transform: scale(0.3); }
+  to { opacity: 0; transform: scale(1.25); }
+}
+
+@keyframes smv-hand-trail {
+  from { opacity: 1; clip-path: inset(100% 0 0 round 16px); }
+  65% { opacity: 0.9; clip-path: inset(0 round 16px); }
+  to { opacity: 0; clip-path: inset(0 round 16px); }
+}
+
+@keyframes smv-hand-finger {
+  from { opacity: 0.9; transform: translateX(var(--smv-hand-from)); }
+  85% { opacity: 0.9; }
+  to { opacity: 0; transform: none; }
+}
+
+@keyframes smv-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* -- In place of the device, while there is none to see. */
 .smv-empty {
   position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--smv-space-4);
-  padding: var(--smv-space-4);
+  inset: 0 0 66px;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  padding: 24px;
   color: var(--smv-text-muted);
   text-align: center;
 }
 
-.smv-picker {
-  position: absolute;
-  top: var(--smv-space-2);
-  right: var(--smv-space-2);
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  min-width: 14rem;
-  max-width: calc(100% - 2 * var(--smv-space-2));
-  max-height: calc(100% - 2 * var(--smv-space-2));
-  overflow: auto;
-  padding: var(--smv-space-2);
-  border: 1px solid var(--smv-border);
-  border-radius: var(--smv-radius);
-  background: var(--smv-surface);
-  box-shadow: var(--smv-shadow);
+.smv-empty p {
+  max-width: 42ch;
+  margin: 0;
 }
 
-.smv-picker button {
-  display: flex;
-  justify-content: space-between;
-  gap: var(--smv-space-4);
-  padding: var(--smv-space-2) var(--smv-space-4);
+/* -- Menus. Each stands at its button (popover.ts). */
+.smv-picker {
+  /* What is quiet reads a little stronger on a menu's lighter ground. */
+  --quiet: color-mix(in oklab, var(--smv-text) 13%, var(--smv-text-quiet));
+  position: absolute;
+  z-index: 21;
+  width: 290px;
+  max-width: calc(100% - 16px);
+  padding: 5px;
+  overflow: hidden auto;
+  border-radius: 12px;
+  background: var(--smv-surface);
+  box-shadow: inset 0 0 0 1px var(--smv-border), var(--smv-shadow);
+  transform-origin: 20% 0;
+  scrollbar-width: none;
+  animation: smv-menu 180ms var(--smv-ease);
+}
+
+.smv-picker[data-up] {
+  transform-origin: 20% 100%;
+}
+
+.smv-picker[data-smv-picker] {
+  width: 310px;
+}
+
+.smv-picker:is([data-smv-display], [data-smv-where]) {
+  width: 270px;
+}
+
+.smv-picker [role^="menuitem"] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 9px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
   border: 0;
-  border-radius: var(--smv-radius);
-  color: inherit;
+  border-radius: 8px;
+  color: var(--smv-text);
   background: none;
   font: inherit;
+  line-height: 1.35;
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 
-.smv-picker button:hover {
-  background: var(--smv-hover);
+.smv-picker [role^="menuitem"]:has(> svg) {
+  grid-template-columns: 16px minmax(0, 1fr) auto;
 }
 
-.smv-picker button[aria-checked="true"] {
-  background: var(--smv-lift);
+.smv-picker [role^="menuitem"] > svg {
+  grid-row: span 2;
+  width: 16px;
+  height: 16px;
+  color: var(--quiet);
 }
 
-.smv-picker button:focus-visible {
-  outline: 2px solid var(--smv-focus);
+.smv-picker [role^="menuitem"]:not(:has(> span)) > svg {
+  grid-row: auto;
+}
+
+.smv-picker strong {
+  overflow-wrap: anywhere;
+  font-weight: 400;
+}
+
+.smv-picker [role^="menuitem"] > span {
+  grid-row: 2;
+  color: var(--quiet);
+  font-size: 11.5px;
+}
+
+.smv-picker [role^="menuitem"]:has(> svg) > span {
+  grid-column: 2;
+}
+
+/* The one chosen, or a switch that is on. */
+.smv-picker [aria-checked="true"]::after {
+  content: "";
+  grid-row: 1 / span 2;
+  grid-column: -2;
+  width: 5px;
+  height: 10px;
+  margin: 0 5px 4px 4px;
+  border: solid var(--smv-accent-text);
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+
+.smv-picker [aria-checked="true"]:not(:has(> span))::after {
+  grid-row: 1;
+}
+
+.smv-picker [role^="menuitem"]:hover:not([aria-disabled="true"]) {
+  background: color-mix(in oklab, var(--smv-text) 7%, var(--smv-surface));
+}
+
+.smv-picker [role^="menuitem"]:focus-visible {
   outline-offset: -2px;
 }
 
-.smv-picker button span,
-.smv-picker-note {
-  color: var(--smv-text-muted);
+.smv-picker [aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
 }
 
+.smv-picker [data-tone="bad"],
+.smv-picker [data-tone="bad"] > svg {
+  color: var(--smv-danger);
+}
+
+.smv-menu-head,
 .smv-picker-note {
   margin: 0;
-  padding: var(--smv-space-4);
-}
-
-.smv-picker-group {
-  margin: var(--smv-space-2) 0 0;
-  padding: var(--smv-space-2) var(--smv-space-4) 0;
-  color: var(--smv-text-muted);
+  padding: 6px 8px 4px;
+  color: var(--quiet);
   font-size: var(--smv-font-size-small);
-  font-weight: var(--smv-weight-strong);
 }
 
-.smv-picker button[aria-disabled="true"] {
-  opacity: 0.55;
-  cursor: not-allowed;
+.smv-menu-line {
+  height: 1px;
+  margin: 5px 10px;
+  border: 0;
+  background: var(--smv-border-subtle);
 }
 
-.smv-picker button[role="menuitemcheckbox"][aria-checked="true"]::after {
-  content: "\2713";
+@keyframes smv-menu {
+  from { opacity: 0; transform: scale(0.96); }
+}
+
+/* -- Beside a page the stage has all of the width there is. On a phone it has no edge either, and a menu is a sheet at
+   its foot, over everything else. */
+.smv:not([data-room="wide"]) .smv-body {
+  padding: 0;
+}
+
+.smv[data-room="phone"] .smv-stage {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.smv[data-room="phone"] .smv-room {
+  padding: 14px 12px 104px;
+}
+
+.smv[data-room="phone"] .smv-picker {
+  inset: auto 8px 8px;
+  width: auto;
+  max-width: none;
+  max-height: 82%;
+  padding: 0 10px 24px;
+  border-radius: 34px;
+  background: color-mix(in oklab, var(--smv-surface) 88%, transparent);
+  backdrop-filter: blur(30px) saturate(1.5);
+  box-shadow: inset 0 0 0 1px var(--smv-border), 0 0 0 100vmax rgb(0 0 0 / 0.5);
+  animation: smv-sheet 420ms var(--smv-ease-sheet);
+}
+
+.smv[data-room="phone"] .smv-picker [role^="menuitem"] {
+  gap: 0 11px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+
+.smv[data-room="phone"] .smv-picker [role^="menuitem"] > span {
+  font-size: 12.5px;
+}
+
+.smv[data-room="phone"] .smv-picker::before {
+  content: "";
+  display: block;
+  width: 38px;
+  height: 5px;
+  margin: 8px auto 10px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--smv-text) 24%, transparent);
+}
+
+@keyframes smv-sheet {
+  from { transform: translateY(100%); }
+}
+
+@media (pointer: coarse) {
+  .smv-picker [role^="menuitem"] { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv .smv-picker { animation: smv-fade 160ms linear; }
+  .smv-hand-ring { animation-name: smv-fade-out; }
+  .smv-hand:not(.smv-hand-ring) { display: none; }
 }
 
 /* -- Text read from the screen's pixels (text-overlay.ts): each line's box, over the screen and under the pointer. */

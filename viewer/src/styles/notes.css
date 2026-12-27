@@ -1,26 +1,34 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 /* The note over the screen (note.ts, touch-setup.ts). */
 
-/* -- The note over the screen (note.ts): a recording kept, a display change made or refused. Its words and buttons sit
-   in a body beside the close button, never under it: the button is in the note's own row, so it stays whole and inside
-   on a one-line note, and a long word -- a path, an identifier -- wraps rather than running out of the note. A note
-   taller than the stage scrolls its body, with the close button still in reach. */
+/* -- The note (note.ts): a recording kept, a display change made or refused. It stands over the device and takes its
+   room there, so it covers nothing. Its words and buttons sit in a body beside the close button, never under it: the
+   button is in the note's own row, so it stays whole and inside on a one-line note, and a long word -- a path, an
+   identifier -- wraps rather than running out of the note. A note taller than half the stage scrolls its body, with the
+   close button still in reach. */
 .smv-note {
-  position: absolute;
-  right: var(--smv-space-4);
-  bottom: var(--smv-space-4);
-  left: var(--smv-space-4);
-  z-index: 2;
+  position: relative;
+  z-index: 6;
   display: flex;
+  flex: none;
   align-items: stretch;
-  gap: var(--smv-space-2);
-  box-sizing: border-box;
-  max-height: calc(100% - 2 * var(--smv-space-4));
-  padding: var(--smv-space-2) var(--smv-space-2) var(--smv-space-2) var(--smv-space-4);
-  border: 1px solid var(--smv-border);
-  border-radius: var(--smv-radius);
-  background: var(--smv-surface);
-  box-shadow: var(--smv-shadow);
+  gap: 12px;
+  width: max-content;
+  max-width: min(600px, calc(100% - 24px));
+  max-height: 50%;
+  margin: 12px auto 0;
+  padding: 5px 8px 5px 15px;
+  border-radius: 15px;
+  background: color-mix(in oklab, var(--smv-surface) 94%, transparent);
+  backdrop-filter: blur(20px);
+  box-shadow: inset 0 0 0 1px var(--smv-border), var(--smv-shadow);
+  animation: smv-fade 200ms linear;
+}
+
+.smv:not([data-room="wide"]) .smv-note {
+  width: auto;
+  max-width: none;
+  margin: 10px 10px 0;
 }
 
 .smv-note-body {

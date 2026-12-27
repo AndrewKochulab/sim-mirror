@@ -3,8 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeSocket } from '../test-support/fake-socket'
 import { settingsView } from '../test-support/settings'
-import { DEVICE, FULL, HELLO, flush, live, said, socket } from '../test-support/viewer-harness'
-import { DEFAULT_BUTTONS, buttonsOf, connectionLabel, deviceNoun, isReal, kindChip } from './device-kind'
+import { DEVICE, FULL, HELLO, behind, flush, heads, live, said, socket } from '../test-support/viewer-harness'
+import { DEFAULT_BUTTONS, buttonsOf, connectionLabel, deviceNoun, isReal } from './device-kind'
+import { whatItIs } from './foot'
 import { lucideSvg } from './icons'
 import type { Capability, Device, DeviceChoice, TouchSetup } from './protocol.generated'
 
@@ -40,8 +41,8 @@ describe('what a device is', () => {
       .toEqual(['simulator', 'emulator', 'device', 'device'])
     expect([null, DEVICE, EMULATOR, PHONE].map(isReal)).toEqual([false, false, false, true])
     expect(deviceNoun(null)).toBe('simulator')
-    expect([DEVICE, EMULATOR, PHONE, { ...PHONE, connection: 'network' as const }].map(kindChip))
-      .toEqual(['', 'Android · Emulator', 'Android · USB', 'Android · Wi-Fi'])
+    expect([DEVICE, EMULATOR, PHONE, { ...PHONE, connection: 'network' as const }].map(whatItIs))
+      .toEqual(['simulator', 'emulator', 'phone on USB', 'phone on Wi-Fi'])
     expect([connectionLabel('usb'), connectionLabel('network'), connectionLabel(null)])
       .toEqual(['USB', 'Wi-Fi', 'Not connected'])
     // An older server sends no buttons: Home and Lock, as the bar always had.
@@ -61,7 +62,7 @@ describe('an Android device in the bar', () => {
     BAR.filter((name) => !find<HTMLButtonElement>(`[data-smv="${name}"]`).hidden)
 
   it('offers the buttons the device has, and presses each', async () => {
-    const { $ } = await live()
+    const { $ } = await live({ placement: 'page' })
     expect(visible($)).toEqual(['home', 'lock'])
     socket().message({ type: 'status', ...EMULATOR })
     expect(visible($)).toEqual(BAR)
@@ -83,22 +84,21 @@ describe('an Android device in the bar', () => {
 
   it('is named an Android emulator or phone, started or shown, and let go as it is', async () => {
     const { $, view, transport } = await live()
-    const kind = $<HTMLElement>('[data-smv-kind]')
     socket().message({ type: 'status', ...EMULATOR, state: 'stopped' })
-    expect([kind.hidden, kind.textContent]).toEqual([false, 'Android · Emulator'])
+    expect($<HTMLElement>('[data-smv-what]').textContent).toBe(`${EMULATOR.runtime}, emulator`)
     expect(said(view)).toContain('The emulator is stopped.')
     expect($<HTMLButtonElement>('[data-smv-empty] [data-smv="start"]').textContent).toBe('Start the emulator')
-    expect($<HTMLButtonElement>('[data-smv="stop"]').title).toBe('Let the emulator go')
+    expect(behind(view, 'stop')!.textContent).toBe('Let it goIt keeps running for next time')
     socket().message({ type: 'status', ...EMULATOR })
-    $<HTMLButtonElement>('[data-smv="stop"]').click()
+    behind(view, 'stop')!.click()
     expect(said(view)).toContain('The emulator is let go; it keeps running for next time.')
     expect(transport.stop).toHaveBeenLastCalledWith(false)
     document.body.innerHTML = ''
     const phone = await live()
     socket().message({ type: 'status', ...PHONE, state: 'stopped' })
-    expect(phone.$<HTMLElement>('[data-smv-kind]').textContent).toBe('Android · USB')
+    expect(phone.$<HTMLElement>('[data-smv-what]').textContent).toBe(`${PHONE.runtime}, phone on USB`)
     expect(phone.$<HTMLButtonElement>('[data-smv-empty] [data-smv="start"]').textContent).toBe('Show the device')
-    expect(phone.$<HTMLButtonElement>('[data-smv="stop"]').title).toBe('Let the device go')
+    expect(behind(phone.view, 'stop')!.textContent).toBe('Let it goIt is put back as it was')
   })
 
   it('says the emulator, not the simulator, when its screen closes', async () => {
@@ -167,30 +167,24 @@ describe('the picker with Android devices', () => {
     $<HTMLButtonElement>('[data-smv="devices"]').click()
     await flush()
     const picker = $<HTMLElement>('[data-smv-picker]')
-    expect([...picker.querySelectorAll('.smv-picker-group')].map((group) => group.textContent))
-      .toEqual(['Simulators', 'Android'])
+    expect(heads(picker)).toEqual(['Devices on this Mac', 'Simulators', 'Android'])
     const rows = [...picker.querySelectorAll<HTMLButtonElement>('[data-smv-udid]')]
     expect(rows.map((row) => row.querySelector('span')!.textContent)).toEqual([
-      'iOS 26.5', 'Android 16 (API 36) · Emulator', 'Android 15 (API 35) · USB',
-      'Android 15 (API 35) · USB · Allow USB debugging',
+      'iOS 26.5', 'Android 16 (API 36), emulator', 'Android 15 (API 35), USB',
+      'Android 15 (API 35), USB, Allow USB debugging',
     ])
-    expect(picker.querySelector('[data-smv="shutdown"]')).not.toBeNull()
     rows[3].click()
     await flush()
     expect(transport.choose).not.toHaveBeenCalled()
   })
 
   it('never offers to shut down an Android phone, only an emulator', async () => {
-    const { $ } = await live({ transport: { devices: vi.fn(async () => choices) } })
+    const { $, view } = await live()
     socket().message({ type: 'status', ...PHONE })
-    $<HTMLButtonElement>('[data-smv="devices"]').click()
-    await flush()
-    expect($<HTMLElement>('[data-smv-picker]').querySelector('[data-smv="shutdown"]')).toBeNull()
-    $<HTMLButtonElement>('[data-smv="devices"]').click()
+    expect(behind(view, 'shutdown')).toBeNull()
+    $<HTMLButtonElement>('[data-smv="more"]').click()
     socket().message({ type: 'status', ...EMULATOR })
-    $<HTMLButtonElement>('[data-smv="devices"]').click()
-    await flush()
-    expect($<HTMLElement>('[data-smv-picker]').querySelector('[data-smv="shutdown"]')).not.toBeNull()
+    expect(behind(view, 'shutdown')!.textContent).toBe('Shut it down')
   })
 })
 

@@ -8,6 +8,12 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Changed
 
+- **The viewer is laid out anew.** The devices open in a view stand at its top, each in a tab; the device stands in its
+  frame; what a hand does often is in a bar under it; and a foot says how it stands and how large it is drawn. What is
+  done now and then -- letting the device go, shutting it down, a window or a page of its own, *Use for the project* --
+  is behind the dots of the bar. Nothing went away, and the element's attributes, events and parts are the same. Where a
+  page styles `::part(bar)`, that is now the bar under the device; the row above the stage is `::part(top)`.
+  [What stands where](docs/embedding/web-component.md#what-stands-where).
 - **The viewer looks different where a page sets no colours of its own.** It is dark or light as the system is, its
   accent is violet in the dark and blue in the light, its corners are 10 px, its letters are Geist where the page has
   them, and an agent's pointer is amber. Before, it was always dark, with a blue accent (`#0a84ff`). Every
@@ -17,6 +23,9 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Added
 
+- In the viewer: more than one device open at once; where a device believes it is -- a place, a way, or none -- from the
+  bar; what is copied on this computer pasted into the device; a device drawn larger than the room; a mark where a
+  finger pressed, swept or pinched; and the arrow keys through the tabs, the bar and each menu.
 - `viewer.appearance`: `auto` (the default), `dark` or `light`. The viewer changes at once, without a new connection.
 - More of the look can be set from a page: `--sim-mirror-ground`, `lift`, `hover`, `field`, `border-subtle`,
   `border-strong`, `text-quiet`, `text-off`, `accent-text`, `focus`, `shadow`, `font-mono`, `font-size-small`,

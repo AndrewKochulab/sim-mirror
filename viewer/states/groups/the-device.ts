@@ -23,6 +23,6 @@ export default {
     { id: 'perm', title: 'The app asks for something', scene: { page: 'shops', over: 'ask' } },
     { id: 'demo', title: 'For a demo', scene: { page: 'list', demo: true } },
     { id: 'plain', title: 'Only the device' },
-    { id: 'bigger', title: 'Bigger than the window' },
+    { id: 'bigger', title: 'Bigger than the window', only: ['wide'], press: ['Make it bigger'] },
   ],
 } satisfies Group

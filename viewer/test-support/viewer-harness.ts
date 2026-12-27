@@ -96,6 +96,16 @@ export function setup(overrides: SetupOptions = {}) {
 export const socket = () => FakeSocket.last()
 export const said = (view: { el: HTMLElement }) => view.el.querySelector<HTMLElement>('[data-smv-empty]')!.textContent
 
+/** Open what is behind the dots, and answer the row that does this -- null when it is not offered. */
+export function behind(view: { el: HTMLElement }, action: string): HTMLButtonElement | null {
+  const dots = view.el.querySelector<HTMLButtonElement>('[data-smv="more"]')!
+  if (dots.getAttribute('aria-expanded') !== 'true') dots.click()
+  return view.el.querySelector<HTMLButtonElement>(`[data-smv-more] [data-smv="${action}"]`)
+}
+
+/** What a list of devices calls its groups. */
+export const heads = (list: HTMLElement) => [...list.querySelectorAll('.smv-menu-head')].map((head) => head.textContent)
+
 export function pointer(type: string, x: number, y: number, init: { id?: number; button?: number } = {}) {
   const event = new MouseEvent(type, { clientX: x, clientY: y, button: init.button ?? 0, bubbles: true, cancelable: true })
   Object.defineProperty(event, 'pointerId', { value: init.id ?? 1 })
