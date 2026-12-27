@@ -79,7 +79,13 @@ the scope's own, which the views following the scope's own -- and the agents wor
 
 A button the device cannot press is not there, nor one the transport has no call for. With `placement` `dock` or
 `window`, and on a page narrower than 700 px, one device's name stands in place of the tabs, and what the bar has no
-room for is behind the dots. On a phone's page a menu is a sheet at the foot.
+room for is behind the dots.
+
+**Under a finger** -- on a phone, or on an iPad -- each button is at least 44 px to press, and two fingers never make the
+page larger, wherever in the view they are. On a phone's page a menu, a dialog and the settings are sheets at the foot;
+drawn down by its top edge, a sheet closes. The text of a field is 16 px there, as a phone's browser makes the page
+larger for anything smaller. A page that keeps its browser from that, such as an app's own web view, sets
+`--sim-mirror-font-size`, and fields are written in that size.
 
 All of it works from the keyboard: the arrow keys walk the tabs, the bar and each menu, a letter goes to the next row
 that begins with it, and Escape closes a menu and gives focus back to its button.
@@ -290,7 +296,8 @@ work the way they do in iPhone Mirroring:
   trackpad pinch) and Safari's gesture events put two fingers down side by side, a quarter of the screen's narrower
   side apart, and move them apart or together as the trackpad zooms -- one `multi_touch` message a move
   (`protocol/v1/client-input`). They lift when Safari's gesture ends, or once the wheel has been still for 120 ms. The
-  page never zooms over the screen. A pinch goes only to a device whose connector says it takes two fingers at once
+  page never zooms over the screen. On a touch screen the two fingers go down on the device where they are, and each
+  moves as it moves. A pinch goes only to a device whose connector says it takes two fingers at once
   (`input_multitouch`); on any other the viewer says it cannot pinch there, and sends nothing.
 - **The page scrolls as it did** wherever the pointer is not over the device's screen -- the bars beside it, a view-only
   mirror -- and while a menu is open over the screen.

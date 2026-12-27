@@ -665,12 +665,14 @@
 }
 
 .smv[data-room="phone"] .smv-settings-box {
-  inset: auto 8px 8px;
-  width: auto;
   height: 91%;
   padding-bottom: 20px;
-  border-radius: 34px;
-  transform: none;
+}
+
+/* The row scrolls, and hides what stands out of it: it leaves each of them its 44 px. */
+.smv[data-room="phone"] .smv-settings-pages {
+  margin-block: -2px;
+  padding-block: 2px;
 }
 
 .smv[data-room="phone"] .smv-settings-pages button {
@@ -709,12 +711,6 @@
 /* Under a finger. */
 .smv[data-touch] .smv-settings .smv-btn { height: 36px; }
 
-/* The text of a field: smaller, and a phone's browser would zoom the page to it. A host that keeps its page from that
-   sets its own size. */
-.smv[data-touch] .smv-settings :is(input, textarea) {
-  font-size: var(--sim-mirror-font-size, 16px);
-}
-
 .smv[data-touch] :is(.smv-settings, .smv-number) .smv-icon {
   width: 40px;
   height: 40px;
@@ -722,6 +718,10 @@
 
 .smv[data-touch] .smv-number {
   height: 40px;
+}
+
+.smv[data-touch]:not([data-room="phone"]) .smv-settings-pages button {
+  height: 44px;
 }
 
 .smv[data-touch] .smv-switch {
@@ -741,16 +741,6 @@
 
 .smv[data-touch] .smv-switch[aria-checked="true"] i {
   transform: translateX(20px);
-}
-
-.smv[data-touch] :is(.smv-switch, .smv-link)::after {
-  content: "";
-  position: absolute;
-  inset: -11px -4px;
-}
-
-.smv[data-touch] .smv-link {
-  position: relative;
 }
 
 .smv[data-touch][data-room="phone"] .smv-settings-main > header {

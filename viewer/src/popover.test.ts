@@ -214,4 +214,16 @@ describe('a popover', () => {
     press(document.body)
     expect([onClose.mock.calls.length, layers.open]).toEqual([0, false])
   })
+
+  it('is a sheet on a phone, and drawn down by its edge it closes', () => {
+    const { root, panel, toggle, popover, closed } = build()
+    root.dataset.room = 'phone'
+    panel.classList.add('smv-sheet')
+    popover.open()
+    for (const [type, clientY] of [['pointerdown', 4], ['pointermove', 90], ['pointerup', 90]] as const) {
+      panel.dispatchEvent(new MouseEvent(type, { bubbles: true, composed: true, clientY }))
+    }
+    expect([popover.isOpen, closed]).toEqual([false, ['escape']])
+    expect(document.activeElement).toBe(toggle)
+  })
 })

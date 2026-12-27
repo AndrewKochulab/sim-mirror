@@ -1,0 +1,218 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The view where there is little room, and under a finger. `data-room` says how much there is: `narrow` is a column beside
+   or over a page, `phone` a whole small screen (viewer.ts). `data-touch` says that a finger presses, on an iPad as on a
+   phone. What opens over the device is a sheet on a phone (sheet.ts); what is in it brings its own rules. */
+
+/* -- A column: the same buttons, closer to each other, and no edge of its own round the stage. */
+.smv[data-room="narrow"] .smv-top {
+  padding: 0 4px 0 12px;
+}
+
+.smv[data-room="narrow"] .smv-press {
+  min-width: 0;
+  padding: 0 8px;
+}
+
+.smv[data-room="narrow"] .smv-press.smv-size {
+  padding: 0 3px;
+}
+
+.smv[data-room="narrow"] .smv-group:not([hidden]):has(> :not([hidden])) ~ .smv-group {
+  margin-left: 3px;
+  padding-left: 4px;
+}
+
+.smv:not([data-room="wide"]) .smv-body {
+  padding: 0;
+}
+
+/* Without room beside them, a note's buttons stand under its words. */
+.smv:not([data-room="wide"]) .smv-note {
+  flex-wrap: wrap;
+  width: auto;
+  max-width: none;
+  margin: 10px 10px 0;
+}
+
+.smv:not([data-room="wide"]) .smv-note > p { flex-basis: calc(100% - 70px); }
+.smv:not([data-room="wide"]) .smv-note:has(> .smv-ways):has(> .smv-note-close) > .smv-ways { order: 1; }
+.smv:not([data-room="wide"]) .smv-note > .smv-ways { flex: 1 1 100%; }
+
+/* -- A phone: the foot stands above the device, and what is pressed is large and near the hand. */
+.smv[data-room="phone"] .smv-top {
+  height: 52px;
+  padding: 0 12px;
+}
+
+.smv[data-room="phone"] .smv-one {
+  height: 44px;
+  margin-left: 0;
+  font-size: 16px;
+}
+
+.smv[data-room="phone"] .smv-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.smv[data-room="phone"] .smv-stage {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.smv[data-room="phone"] .smv-foot {
+  order: -1;
+  height: 34px;
+  padding: 0 18px;
+  border-top: 0;
+  border-bottom: 1px solid var(--smv-border-subtle);
+}
+
+.smv[data-room="phone"] .smv-room {
+  padding: 14px 12px 104px;
+}
+
+.smv[data-room="phone"] .smv-bar {
+  bottom: 40px;
+}
+
+.smv[data-room="phone"] .smv-press {
+  min-width: 42px;
+  height: 46px;
+  padding: 0 10px;
+}
+
+.smv[data-room="phone"] .smv-press.smv-size {
+  min-width: 26px;
+  padding: 0 4px;
+}
+
+/* -- A sheet stands at the phone's foot, over everything else, and follows the finger that draws it down. */
+.smv[data-room="phone"] .smv-sheet {
+  inset: auto 8px 8px;
+  width: auto;
+  max-width: none;
+  border-radius: 34px;
+  transform: none;
+  transition: transform 240ms var(--smv-ease-sheet);
+  animation: smv-sheet 420ms var(--smv-ease-sheet);
+}
+
+.smv[data-room="phone"] .smv-sheet[data-held] {
+  transition: none;
+}
+
+.smv[data-room="phone"] .smv-picker {
+  max-height: 82%;
+  padding: 0 10px 24px;
+  background: color-mix(in oklab, var(--smv-surface) 88%, transparent);
+  backdrop-filter: blur(30px) saturate(1.5);
+  box-shadow: inset 0 0 0 1px var(--smv-border), 0 0 0 100vmax rgb(0 0 0 / 0.5);
+}
+
+.smv[data-room="phone"] .smv-picker::before {
+  content: "";
+  display: block;
+  width: 38px;
+  height: 5px;
+  margin: 8px auto 10px;
+  border-radius: 3px;
+  background: color-mix(in oklab, var(--smv-text) 24%, transparent);
+}
+
+.smv[data-room="phone"] .smv-picker [role^="menuitem"] {
+  gap: 0 11px;
+  min-height: 52px;
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+
+.smv[data-room="phone"] .smv-picker [role^="menuitem"] > span {
+  font-size: 12.5px;
+}
+
+@keyframes smv-sheet {
+  from { transform: translateY(100%); }
+}
+
+/* -- Under a finger. Two of them never make the page larger, wherever in the view they are: on the device's screen they
+   pinch the device. */
+.smv[data-touch] {
+  touch-action: pan-x pan-y;
+}
+
+/* Each button is 44 px to press, however small it is drawn. */
+:where(.smv[data-touch]) :where(button:not([role^="menuitem"]), a[href]:not([role^="menuitem"])) {
+  position: relative;
+}
+
+:where(.smv[data-touch]) :where(button:not([role^="menuitem"]), a[href]:not([role^="menuitem"]))::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, calc((100% - 44px) / 2));
+}
+
+/* Half of what a button of the foot has over is outside the stage: it takes the other side of it. */
+.smv[data-touch] :is(.smv-mode, .smv-zoom)::after {
+  inset: -14px min(0px, calc((100% - 44px) / 2)) -6px;
+}
+
+.smv[data-touch][data-room="phone"] :is(.smv-mode, .smv-zoom)::after {
+  inset: -5px min(0px, calc((100% - 44px) / 2)) -15px;
+}
+
+.smv[data-touch] .smv-foot {
+  overflow: visible;
+}
+
+.smv[data-touch]:not([data-room="phone"]) .smv-top {
+  height: 52px;
+}
+
+.smv[data-touch] .smv-top .smv-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.smv[data-touch][data-room="narrow"] .smv-top .smv-icon {
+  width: 38px;
+}
+
+.smv[data-touch] .smv-open {
+  padding-block: 2px;
+}
+
+.smv[data-touch] .smv-opened {
+  height: 40px;
+}
+
+.smv[data-touch] .smv-opened .smv-icon {
+  width: 32px;
+  height: 32px;
+}
+
+.smv[data-touch]:not([data-room="phone"]) .smv-press {
+  min-width: 42px;
+  height: 44px;
+}
+
+.smv[data-touch][data-room="wide"] .smv-room {
+  padding-bottom: 76px;
+}
+
+.smv[data-touch]:not([data-room="phone"]) .smv-picker [role^="menuitem"] {
+  min-height: 44px;
+}
+
+/* The text of a field: smaller, and a phone's browser would make the page larger to show it. A host that keeps its page
+   from that sets its own size. */
+.smv[data-touch] :is(input, textarea) {
+  font-size: var(--sim-mirror-font-size, 16px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv[data-room="phone"] .smv-sheet {
+    transition: none;
+    animation: smv-fade 160ms linear;
+  }
+}

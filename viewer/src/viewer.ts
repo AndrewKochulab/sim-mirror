@@ -93,7 +93,7 @@ export interface ViewHandle {
 }
 
 const menuMarkup = (name: string, label: string) =>
-  `<div class="smv-picker" data-smv-${name} role="menu" aria-label="${label}" hidden></div>`
+  `<div class="smv-picker smv-sheet" data-smv-${name} role="menu" aria-label="${label}" hidden></div>`
 
 /** The whole view: the top, the stage with the device and what is under it, and the menus over all of it. */
 const viewMarkup = (icon: IconRenderer) => `${topMarkup(icon)}

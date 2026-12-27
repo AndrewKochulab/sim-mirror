@@ -6,13 +6,14 @@
 import bar from './styles/bar.css?inline'
 import frame from './styles/frame.css?inline'
 import motion from './styles/motion.css?inline'
+import narrow from './styles/narrow.css?inline'
 import notes from './styles/notes.css?inline'
 import stage from './styles/stage.css?inline'
 import values from './styles/values.css?inline'
 
 export const STYLE_ID = 'sim-mirror-styles'
 /** The order counts: a later part wins over an earlier one. */
-export const VIEWER_CSS: string = [values, frame, stage, bar, notes, motion].join('\n')
+export const VIEWER_CSS: string = [values, frame, stage, bar, notes, motion, narrow].join('\n')
 
 const adopted = new WeakMap<Document | ShadowRoot, Set<string>>()
 

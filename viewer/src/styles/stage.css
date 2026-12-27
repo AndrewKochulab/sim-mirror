@@ -296,62 +296,6 @@
   from { opacity: 0; transform: scale(0.96); }
 }
 
-/* -- Beside a page the stage has all of the width there is. On a phone it has no edge either, and a menu is a sheet at
-   its foot, over everything else. */
-.smv:not([data-room="wide"]) .smv-body {
-  padding: 0;
-}
-
-.smv[data-room="phone"] .smv-stage {
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.smv[data-room="phone"] .smv-room {
-  padding: 14px 12px 104px;
-}
-
-.smv[data-room="phone"] .smv-picker {
-  inset: auto 8px 8px;
-  width: auto;
-  max-width: none;
-  max-height: 82%;
-  padding: 0 10px 24px;
-  border-radius: 34px;
-  background: color-mix(in oklab, var(--smv-surface) 88%, transparent);
-  backdrop-filter: blur(30px) saturate(1.5);
-  box-shadow: inset 0 0 0 1px var(--smv-border), 0 0 0 100vmax rgb(0 0 0 / 0.5);
-  animation: smv-sheet 420ms var(--smv-ease-sheet);
-}
-
-.smv[data-room="phone"] .smv-picker [role^="menuitem"] {
-  gap: 0 11px;
-  min-height: 52px;
-  padding: 6px 10px;
-  border-radius: 10px;
-}
-
-.smv[data-room="phone"] .smv-picker [role^="menuitem"] > span {
-  font-size: 12.5px;
-}
-
-.smv[data-room="phone"] .smv-picker::before {
-  content: "";
-  display: block;
-  width: 38px;
-  height: 5px;
-  margin: 8px auto 10px;
-  border-radius: 3px;
-  background: color-mix(in oklab, var(--smv-text) 24%, transparent);
-}
-
-@keyframes smv-sheet {
-  from { transform: translateY(100%); }
-}
-
-/* On a phone they are larger already. */
-.smv[data-touch]:not([data-room="phone"]) .smv-picker [role^="menuitem"] { min-height: 44px; }
-
 @media (prefers-reduced-motion: reduce) {
   .smv .smv-picker { animation: smv-fade 160ms linear; }
   .smv-hand-ring { animation-name: smv-fade-out; }

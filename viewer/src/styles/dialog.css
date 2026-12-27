@@ -151,22 +151,12 @@
   font-size: var(--smv-font-size-small);
 }
 
-/* -- On a phone it comes up from the foot, and its buttons are as wide as it is. */
+/* -- On a phone it is a sheet (narrow.css), and its buttons are as wide as it is. */
 .smv[data-room="phone"] .smv-dialog-box {
-  inset: auto 8px 8px;
-  top: auto;
-  width: auto;
   max-height: 82%;
   padding: 22px 22px 26px;
-  border-radius: 34px;
-  transform: none;
-  animation: smv-sheet 420ms var(--smv-ease-sheet);
 }
 
 .smv[data-room="phone"] .smv-dialog-ways {
   flex-direction: column-reverse;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .smv[data-room="phone"] .smv-dialog-box { animation: none; }
 }
