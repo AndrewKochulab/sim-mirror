@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import asyncio
 import dataclasses
+import inspect
 import io
+import itertools
+from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -29,6 +32,7 @@ from sim_mirror.flows.player import FlowPlayer, FlowResult
 from sim_mirror.flows.read import read_walkthrough
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.macos import MacApp
+from sim_mirror.scope import Scope
 from sim_mirror.seams import Caller
 from sim_mirror.testing.fakes import (
     BOOTED_UDID,
@@ -721,3 +725,109 @@ async def test_a_device_whose_state_nobody_can_tell_is_asked_for_and_says_what_i
     assert (await here.play()).outcome == "passed", "what brings it up says what is wrong, if anything is"
     here.rig.memory.forget(scope("tp-3"), False)
     assert await manager.switched_off(scope("tp-3")) is None, "none is chosen"
+
+
+# -- a hold that ends when it must, and not before ---------------------------------------------------------------------
+
+TWO = Scope("two", "standalone", "two")
+OF_TWO = Caller(TWO, key="agent-two", title="Agent of two")
+
+
+def at_look(here: Bench, number: int, then: Callable[[], Any]) -> None:
+    """Do something as the walkthrough looks for the time of this number."""
+    look, looks = here.driver.look, itertools.count(1)
+
+    async def looked(host: Any) -> Any:
+        if next(looks) == number:
+            found = then()
+            if inspect.isawaitable(found):
+                await found
+        return await look(host)
+
+    here.driver.look = looked  # type: ignore[method-assign]
+
+
+@pytest.mark.parametrize("kind", ["simulator", "android", "physical"])
+async def test_a_shared_device_its_own_scope_leaves_in_the_middle_is_let_go(tmp_path: Path, kind: str) -> None:
+    here = Bench(tmp_path, kind)
+    here.rig.memory.choose(TWO, False, here.udid)
+    manager = here.runtime.manager
+    for one in (scope(), TWO):
+        shared = await manager.ensure(one, here.udid)
+        assert shared.task is not None
+        await shared.task
+    assert len(shared.scopes) == 2
+    at_look(here, 3, lambda: manager.stop(scope()))
+    result = await here.play()
+    assert (result.outcome, result.cause) == ("not_judged", "gone")
+    assert manager.running(here.udid) is shared and shared.driver is None
+    checked = await here.runtime.press(TWO, "sim_motion", {"steps": TAP["steps"]}, udid=here.udid)
+    assert "try again once it has done its step" not in str(checked)
+    assert not (await here.runtime.call(OF_TWO, "sim_act", TAP))["isError"]
+    here.rig.clock.advance(3 * 3600)
+    assert await manager.reap() == [here.udid], "and it is ended as idle, as any other"
+
+
+async def test_a_hand_on_the_device_frees_it_at_once_also_while_it_is_held_still(tmp_path: Path) -> None:
+    for how in ("a touch", "a tool", "a long check"):
+        here = Bench(tmp_path / how, "simulator")
+        player = FlowPlayer(here.driver, sleep=here.sleep, clock=here.rig.clock)
+        paused = asyncio.Event()
+        at_look(here, 3, player.pause)
+        playing = asyncio.create_task(
+            player.run(
+                read_walkthrough(FILE), told=lambda event, paused=paused: event.kind == "paused" and paused.set()
+            )
+        )
+        await asyncio.wait_for(paused.wait(), 5)
+        assert (await here.runtime.call(OTHER, "sim_act", TAP))["isError"], "held still, it is still its own"
+        here.rig.clock.advance(1)
+        if how == "a touch":
+            here.runtime.manager.person_touched(here.instance)
+        else:
+            tool, asked = ("sim_act", TAP) if how == "a tool" else ("sim_motion", {"steps": TAP["steps"]})
+            assert "try again once" not in str(await here.runtime.press(scope(), tool, dict(asked)))
+        assert here.instance.driver is None, how
+        here.rig.clock.advance(60)
+        assert not (await here.runtime.call(OTHER, "sim_act", TAP))["isError"]
+        done = list(here.app.presses)
+        player.go_on()
+        result = await playing
+        assert (result.outcome, result.cause) == ("not_judged", "person"), how
+        assert here.app.presses == done and here.instance.driver is not None, "the other agent keeps it"
+
+
+@pytest.mark.parametrize("mode", ["all", "real_devices", "off"])
+async def test_another_agent_takes_it_only_with_steal_however_devices_are_shared(tmp_path: Path, mode: str) -> None:
+    here = Bench(tmp_path, "simulator")
+    here.rig.config.set(device_exclusive=mode, device_selection="agent")
+    choose = {"action": "choose", "udid": here.udid}
+    said: list[str] = []
+
+    async def meddles() -> None:
+        for name, asked in (("sim_device", choose), ("sim_act", TAP)):
+            answer = await here.runtime.call(OTHER, name, asked)
+            assert answer["isError"], name
+            said.append(answer["content"][0]["text"])
+
+    here.driver = DeviceDriver(here.runtime, WHO, udid=here.udid)
+    at_look(here, 3, meddles)
+    assert (await here.play()).outcome == "passed"
+    assert len(said) == 2 and all("Walkthrough" in one and "plays a walkthrough on it" in one for one in said)
+    here.app.notes.clear()
+    at_look(here, 3, lambda: here.runtime.call(OTHER, "sim_device", {**choose, "steal": True}))
+    taken = await here.play()
+    assert (taken.outcome, taken.cause) == ("not_judged", "gone") and "Agent nine took" in taken.why
+
+
+async def test_an_older_call_of_its_agent_that_ends_meanwhile_does_not_end_the_hold(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "simulator")
+    instance = await here.runtime.manager.ensure(scope(), here.udid)
+    here.runtime.drivers.take(WHO, instance, exclusive=True, steal=False)
+    driver = await here.opened()
+    here.runtime.drivers.done(WHO, instance)
+    here.rig.clock.advance(3600)
+    assert (await here.runtime.call(OTHER, "sim_act", TAP))["isError"]
+    assert (await driver.look({})).things
+    await driver.close()
+    assert not (await here.runtime.call(OTHER, "sim_act", TAP))["isError"]

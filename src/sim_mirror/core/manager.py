@@ -1168,8 +1168,9 @@ class DeviceManager:
         instance.last_used = self._clock()
 
     def person_touched(self, instance: DeviceInstance) -> None:
-        """A person put a finger (or a key) on the screen: an agent's next gesture waits for them."""
-        instance.person_touch_at = instance.last_used = self._clock()
+        """A person put a finger (or a key) on the screen (`DeviceInstance.touched`)."""
+        instance.last_used = self._clock()
+        instance.touched(instance.last_used)
 
     async def holder(self, udid: str) -> Claim | None:
         """The live claim another process on this Mac has on a device, or None."""

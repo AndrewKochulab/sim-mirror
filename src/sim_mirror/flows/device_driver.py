@@ -13,9 +13,9 @@ played: with none chosen, or one that is switched off, it is ``no_device``. Whil
 and it is let go at the end. An agent that takes it all the same ends the walkthrough before the next thing is done: it
 was not judged.
 
-**A person's touch lets go of it.** One press in a viewer, or a pause the host keeps, ends the walkthrough before the
-next thing is done: it was not judged, and nobody waits for it. A finger on a real phone's own glass is not seen, unless
-the host pauses for it (`seams.InputPause`).
+**A person's touch lets go of it.** One press in a viewer frees the device at once, also while the walkthrough is held
+still, and ends it before the next thing is done, as a pause the host keeps does: it was not judged. A finger on a real
+phone's own glass is not seen, unless the host pauses for it (`seams.InputPause`).
 
 **Observe mode** is a matter of who may start it, which whoever offers walkthroughs to agents asks first.
 """
@@ -151,13 +151,12 @@ class DeviceDriver:
 
     def _device(self) -> DeviceInstance:
         """The device, asked before each look and each act: unless it went away, somebody took it, or a person put a
-        hand on it -- then it is let go at once."""
+        hand on it, which let go of it (`DeviceInstance.touched`)."""
         instance = self._instance()
         if instance is None or instance.state != READY or instance.session is None:
             why = instance.reason if instance is not None and instance.reason else "it is not running any more"
             raise FlowTrouble(f"the device went away: {why}", "gone")
         if instance.person_touch_at > self._since:
-            self._let_go(instance)
             raise FlowTrouble(PERSON, "person")
         if instance.driver is not self._hold:
             who = f"{instance.driver.title} took the device" if instance.driver is not None else "the device was let go"
@@ -165,9 +164,6 @@ class DeviceDriver:
         if instance.busy:
             raise FlowTrouble(f"the device is busy: {instance.busy}", "gone")
         return instance
-
-    def _let_go(self, instance: DeviceInstance) -> None:
-        self.runtime.drivers.release(self._hold, instance)
 
     async def open(self, walkthrough: Walkthrough, values: Mapping[str, str]) -> Mapping[str, str] | None:
         """Take the device, and start the file's app anew, so that each try begins alike. Without an app it begins
@@ -211,9 +207,7 @@ class DeviceDriver:
 
     async def close(self) -> None:
         """Let go of the device. It stays on, and the app as it is."""
-        instance = self._instance()
-        if instance is not None:
-            self._let_go(instance)
+        self.runtime.drivers.release(self._hold, self.runtime.manager.instances())
 
     # -- looking -----------------------------------------------------------------------------------------------------
 

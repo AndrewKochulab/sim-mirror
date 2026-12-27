@@ -57,7 +57,8 @@ them. `exit_code` is what a command would end with: 0 passed or flaky, 1 failed,
   steps `only` for elsewhere and steps with `if`, which are listed as skipped.
 - **A secret is asked for by its name and never said.** `secrets` answers its value. It is left out of every event,
   message and log line, and so is every piece of it of 8 letters or more. A picture shows what the screen shows. It is
-  never put into a link: a file that asks for that is not judged.
+  never put into a link: a file that asks for that is not judged, and ends before its first step. Where the step may be
+  passed over, it ends there.
 - **It ends.** A try may take half an hour (`limit_s`), not counting while it is held, and begin 5,000 steps, those of its
   parts counted. One that goes on longer is `not_judged`, `stopped`.
 
@@ -71,10 +72,12 @@ agent's calls.
   macOS app is started, since that is what the file does there.
 - **Its app is started anew for each try**, the one `app` in the file names or the one the driver was given. That is so
   for a macOS app too: it is quit and opened. With neither, it begins where the device is.
-- **No agent may touch the device meanwhile**, and it is let go at the end. A device another agent works on is refused as
-  a tool is there, unless the driver was made with `steal`. One that takes the device with `steal: true` ends the
-  walkthrough before the next thing is done, as `not_judged`, `gone`. On one device one walkthrough plays at a time.
-- **A person's touch in the viewer lets go of it at once.** The walkthrough ends as `not_judged`, `person`. A finger on a
+- **No agent may touch the device meanwhile**, whatever `device.exclusive` says, and it is let go at the end. A device
+  another agent works on is refused as a tool is there, unless the driver was made with `steal`. One that takes the
+  device with `steal: true` ends the walkthrough before the next thing is done, as `not_judged`, `gone`. On one device
+  one walkthrough plays at a time.
+- **A person's touch in the viewer lets go of it at once**, also while the walkthrough is paused, and so does whatever
+  else a person does to the device there. The walkthrough ends as `not_judged`, `person`, once it would go on. A finger on a
   real phone's own glass is not seen, unless the host [pauses](embedding/python-fastapi.md) for it.
 - **It can** press, hold, type, press keys, drag, swipe, scroll, open links and start the app again; `hover`, a held key
   and the other mouse button are for a macOS app. It judges `not-blank`, and `no-crash` on a simulator, whose crash

@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 
 from sim_mirror.flows import player as player_module
-from sim_mirror.flows.driver import FlowJudged, FlowThing, FlowTrouble
+from sim_mirror.flows.driver import FlowDeed, FlowJudged, FlowThing, FlowTrouble
 from sim_mirror.flows.model import Row, Secret
 from sim_mirror.flows.player import DRIVER_S, PARTS_DEEP, SCROLLS_MAX, STEPS_MAX, FlowEvent, FlowPlayer, FlowResult
 from sim_mirror.flows.read import read_walkthrough
@@ -628,8 +628,70 @@ async def test_a_secret_is_never_put_into_a_link(file: str) -> None:
     result = await playing.run(read_walkthrough(f"name: n\n{file}"), told=told.append)
     assert (result.outcome, result.cause) == ("not_judged", "cannot") and "is not put into a link" in result.why
     assert app.did == [] and "tok-live" not in f"{told} {result}"
+    # Said before the first step, and before anything is brought up for it.
+    assert result.steps == () and app.opened == 0 and "line " in result.why
     fine = await player(app, secrets={}.get).run(read_walkthrough("name: n\nsteps: [{ open: 'https://a.example' }]\n"))
     assert fine.outcome == "passed", "another link is opened"
+
+
+@pytest.mark.parametrize(
+    ("when", "state"),
+    [("if: { button: Save }", "not_judged"), ("if: { button: New note }", "skipped"), ("only: elsewhere", "skipped")],
+)
+async def test_a_link_that_may_be_passed_over_is_refused_in_its_turn(when: str, state: str) -> None:
+    text = f"""
+name: n
+data: {{ q: {{ secret: KEY }} }}
+parts: {{ go: {{ data: [to], steps: [{{ open: 'https://a.example/{{to}}' }}] }} }}
+steps:
+  - press: {{ button: New note }}
+  - {{ use: go, data: {{ to: '{{q}}' }}, {when} }}
+"""
+    app = notes()
+    result = await player(app, places=["here"], secrets={"KEY": "tok-live-1234567890"}.get).run(read_walkthrough(text))
+    assert app.did == ["press New note"] and result.steps[-1].state == state
+    assert "tok-live" not in str(result)
+    if state == "not_judged":
+        assert "step 2.1" in result.why and "is not put into a link" in result.why
+
+
+async def test_a_link_that_only_looks_like_a_secret_is_opened() -> None:
+    text = """
+name: n
+data: { who: { secret: USER }, page: start }
+steps:
+  - press: { button: New note }
+  - type: { into: { field: Title }, text: '{who}' }
+  - open: 'https://demo.example/{page}'
+"""
+    app = notes()
+    result = await player(app, secrets={"USER": "demo"}.get).run(read_walkthrough(text))
+    assert result.outcome == "passed", result.why
+    assert len(app.did) == 3 and app.did[-1].startswith("open ")
+    assert "demo" not in str(result), "and what looks like it is not said"
+
+
+async def test_a_secret_with_brackets_of_its_own_reaches_a_part_whole() -> None:
+    typed: list[str] = []
+    app = notes()
+    do = app.do
+
+    async def kept(deed: FlowDeed) -> None:
+        typed.append(deed.words)
+        await do(deed)
+
+    app.do = kept  # type: ignore[method-assign]
+    text = """
+name: n
+data: { q: { secret: KEY } }
+parts: { put: { data: [words], steps: [{ type: { into: { field: Title }, text: '{words}' } }] } }
+steps:
+  - press: { button: New note }
+  - { use: put, data: { words: '-{q}-' } }
+"""
+    result = await player(app, secrets={"KEY": "a{n}b{{q}}c"}.get).run(read_walkthrough(text))
+    assert result.outcome == "passed" and typed[-1] == "-a{n}b{{q}}c-"
+    assert "a{n}b" not in str(result)
 
 
 @pytest.mark.parametrize(

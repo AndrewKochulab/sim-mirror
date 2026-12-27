@@ -530,9 +530,10 @@ class Runtime:
 
         A person never waits for an agent (`core.actions`), and what keeps agents off -- observe mode, a pause, another
         agent at work, ``agent.tools`` off -- does not keep a person off: they press the device itself just the same.
-        Agents do wait, as for any touch of a person's, and read the screen again before they trust a ref. A build or a
-        test run keeps the device to itself, and `LONG_CHECKS` take it only once no agent's call is under way on it,
-        and keep agents off until they end. What a person may install is the host's `Policy` to say, as for agents."""
+        Agents do wait, as for any touch of a person's, and read the screen again before they trust a ref; a walkthrough
+        lets go of the device. A build or a test run keeps the device to itself, and `LONG_CHECKS` take it only once no
+        agent's call is under way on it, and keep agents off until they end. What a person may install is the host's
+        `Policy` to say, as for agents."""
         why = await self.manager.unavailable(scope)
         if why:
             return refused(why, "not_allowed", fields=True)
@@ -550,12 +551,12 @@ class Runtime:
             holder = self.drivers.holder(caller, instance)
             if instance.driver is not None and instance.driver.key == caller.key:
                 return refused("a check of yours runs on this device already", "busy", fields=True)
-            if holder is not None and holder.calls > 0:
+            if holder is not None and holder.calls > 0 and not holder.sole:
                 said = f"{holder.title} is working on {instance.name} right now; try again once it has done its step"
                 return refused(said, "held", fields=True)
             self.drivers.take(caller, instance, exclusive=False, steal=True)
         if changing:
-            instance.person_touch_at = self.clock()
+            instance.touched(self.clock())
         try:
             return await self.tools.call(name, arguments, context)
         finally:
@@ -679,7 +680,8 @@ class Runtime:
             name = running.name if running is not None else "this device"
             raise self._bound(name, working[0])
         if holder is not None and running is not None:
-            return [self.drivers.take(caller, running, exclusive=False, steal=True)]
+            # Raised here where it is a walkthrough that holds it: that keeps every device to itself.
+            return [self.drivers.take(caller, running, exclusive=False, steal=steal)]
         return [self.copy.works_on(working[0].title, self.selections.quiet_s(working[0]))]
 
     async def _settle(self, caller: Caller) -> list[str]:

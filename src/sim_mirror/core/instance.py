@@ -178,12 +178,23 @@ class DeviceInstance:
     #: the web view's inspector while it is attached; None where nothing reads one.
     web_console: Any = None
 
+    def touched(self, now: float) -> None:
+        """A person put a hand on it: an agent's next gesture waits for them, and one long piece of work that had it to
+        itself has it no longer."""
+        self.person_touch_at = now
+        if self.driver is not None and self.driver.sole:
+            self.driver = None
+
     def carry(self, before: DeviceInstance) -> None:
         """Go on from this device as it was before its session was made anew, as a macOS app's is with each start: who
         drives it still does, unless somebody took it in between, and a person's hand on it is not forgotten."""
+        touch = self.person_touch_at
         if self.driver is None:
             self.driver = before.driver
-        self.person_touch_at = max(self.person_touch_at, before.person_touch_at)
+        if touch > before.person_touch_at:
+            self.touched(touch)
+        else:
+            self.person_touch_at = before.person_touch_at
 
     def __post_init__(self) -> None:
         self.members.setdefault(self.owner.id, self.owner)

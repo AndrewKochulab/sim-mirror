@@ -506,3 +506,9 @@ async def test_a_page_that_answers_what_it_likes_writes_no_line_of_its_own_and_b
     web = CannedWeb([FRONT], {"audit": {"findings": [finding], "checked": "2\nb", "page_overflow": 10**400}})
     lines = said(await use(tmp_path, "sim_audit", {"checks": "web"}, web)).splitlines()
     assert lines[1].startswith("#1 warning small target web #a b") and not any(line.startswith("#9") for line in lines)
+    nested: Any = 1
+    for _ in range(300):
+        nested = [nested]
+    for measured in ({"width": 10**400}, {"width": nested}, {"width": 20, "height": 1e400}):
+        web = CannedWeb([FRONT], {"audit": {"findings": [{**finding, "measured": measured}]}})
+        assert "#1 warning" in said(await use(tmp_path, "sim_audit", {"checks": "web"}, web))
