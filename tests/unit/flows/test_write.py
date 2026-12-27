@@ -271,6 +271,36 @@ def test_a_step_that_goes_leaves_what_is_set_off_from_it() -> None:
     )
 
 
+def test_what_was_set_off_from_the_last_step_stays_when_it_goes() -> None:
+    old = "name: A\nid: a\nsteps:\n  - see: A\n\n  # A thought\n\n  - see: B\n"
+    written = changed(lambda found: replace(found, steps=found.steps[:1]), old)
+    assert written == "name: A\nid: a\nsteps:\n  - see: A\n\n  # A thought\n\n"
+
+
+def test_a_step_that_was_one_word_or_stood_in_brackets_is_written_anew_with_its_comment() -> None:
+    old = "name: A\nid: a\nsteps:\n  - relaunch  # twice\n  - { press: Save, within: 5s }  # slow\n"
+    written = changed(with_step(0, lambda step: replace(step, see=seen("Notes"))), old)
+    assert "  - relaunch:  # twice\n    see: Notes\n" in written
+    written = changed(with_step(1, lambda step: replace(step, within_ms=9000)), old)
+    assert "  - press: Save  # slow\n    within: 9s\n" in written
+    written = changed(with_step(1, lambda step: Step(Act("relaunch"))), old)
+    assert written.endswith("  - relaunch  # twice\n  - relaunch  # slow\n")
+
+
+def test_one_word_of_a_list_that_changed_keeps_its_place_and_comment() -> None:
+    old = "name: A\nid: a\non:\n  - phone  # first\n  - tablet\nsteps:\n  - see: A\n"
+    written = changed(lambda found: replace(found, on=("mac", "tablet")), old)
+    assert "on:\n  - mac  # first\n  - tablet\nsteps:" in written
+
+
+def test_a_row_too_long_for_one_line_has_lines_of_its_own() -> None:
+    long = "a fairly long sentence that somebody types into the field of a note"
+    walkthrough = Walkthrough("A", (press("A"),), "a", rows=(Row("", {"title": long, "words": long}),))
+    written = write_walkthrough(walkthrough)
+    assert f"rows:\n  - title: {long}\n    words: {long}\n".encode() in written
+    assert read_walkthrough(written) == walkthrough
+
+
 def test_the_top_of_the_file() -> None:
     written = changed(lambda found: replace(found, name="Write a note", tags=("smoke",), on=(), retry=2, always=()))
     assert written.startswith(
@@ -394,6 +424,12 @@ def test_what_looks_like_a_secret_is_refused_wherever_it_stands(key: str) -> Non
         with pytest.raises(SecretFound) as caught:
             write_walkthrough(walkthrough)
         assert key not in str(caught.value)
+
+
+def test_a_key_in_what_a_step_looks_for_is_refused_too() -> None:
+    for step in (press(KEYS[0]), Step(see=seen(KEYS[0])), Step(gone=(Check(Target("A", "field"), value=KEYS[0]),))):
+        with pytest.raises(SecretFound, match="what a step looks for"):
+            write_walkthrough(Walkthrough("A", (step,)))
 
 
 @pytest.mark.parametrize("name", ["Password", "Your PIN", "API key", "accessToken", "Passwort", "client_secret"])

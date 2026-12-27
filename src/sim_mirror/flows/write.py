@@ -418,7 +418,8 @@ class _Patch:
         ]
         if isinstance(node, yaml.MappingNode) and isinstance(old, _Map) and isinstance(new, _Map):
             pieces = self.words(node, old, new, pieces, behind)
-        elif isinstance(old, _List) and isinstance(new, _List):
+        else:
+            assert isinstance(old, _List) and isinstance(new, _List)
             pieces = self.items(node, old, new, pieces, behind)
         if pieces and not pieces[-1].gap.strip():
             pieces[-1] = replace(pieces[-1], gap="")  # A blank line stands between two things.
@@ -445,15 +446,14 @@ class _Patch:
                 found[-1] = (found[-1][0], _closed_up(found[-1][1], piece))
         before = ""
         for role, (word, shape) in now.items():
-            if role not in there and was.get(role) != now[role]:
+            if role not in there:
                 at = next((at + 1 for at, (other, _) in enumerate(found) if other == before), 0)
                 body = self.written(_entry(word, shape, indent))[indent:]
                 gap = ""
                 if at:
                     gap, found[at - 1] = found[at - 1][1].gap, (before, replace(found[at - 1][1], gap=""))
                 found.insert(at, (role, _Piece("", body, gap)))
-            if any(role == other for other, _ in found):
-                before = role
+            before = role
         return [piece for _, piece in found]
 
     def changed(self, key: yaml.Node, value: yaml.Node, was: tuple[str, _Shape] | None, now: tuple[str, _Shape]) -> str:
