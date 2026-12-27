@@ -620,15 +620,12 @@ export interface AppsAnswer extends PlaceAnswer {
   apps: InstalledApp[]
 }
 
-export interface AppAnswerPermissions {
-}
-
 // GET /apps/{bundle_id}: one app, and what the device answered for each thing it may use. permissions is null where
 // the device's tool cannot say, and lacks what was never asked.
 export interface AppAnswer extends PlaceAnswer {
   bundle_id: string
   installed: boolean
-  permissions: AppAnswerPermissions | null
+  permissions: Record<string, unknown> | null
 }
 
 // GET /logs: a page of the device's log, oldest first. more says whether there are older lines: ask again with skip
@@ -652,16 +649,10 @@ export interface CrashesAnswer extends PlaceAnswer {
   more: boolean
 }
 
-export interface StateAnswerState {
-}
-
-export interface StateAnswerBaseline {
-}
-
 // GET, PUT and DELETE /state: how the device is, each key in words; the state saved, or null; and how they differ.
 export interface StateAnswer extends PlaceAnswer {
-  state: StateAnswerState
-  baseline: StateAnswerBaseline | null
+  state: Record<string, unknown>
+  baseline: Record<string, unknown> | null
   drift: string[] | null
 }
 

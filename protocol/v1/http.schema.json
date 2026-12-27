@@ -324,7 +324,7 @@
           "properties": {
             "bundle_id": { "type": "string" },
             "installed": { "type": "boolean" },
-            "permissions": { "type": ["object", "null"], "additionalProperties": { "type": "string" } }
+            "permissions": { "type": ["object", "null"], "additionalProperties": true }
           },
           "required": ["bundle_id", "installed", "permissions"]
         }
@@ -370,8 +370,8 @@
         {
           "type": "object",
           "properties": {
-            "state": { "type": "object", "additionalProperties": { "type": "string" } },
-            "baseline": { "type": ["object", "null"], "additionalProperties": { "type": "string" } },
+            "state": { "type": "object", "additionalProperties": true },
+            "baseline": { "type": ["object", "null"], "additionalProperties": true },
             "drift": { "type": ["array", "null"], "items": { "type": "string" } }
           },
           "required": ["state", "baseline", "drift"]

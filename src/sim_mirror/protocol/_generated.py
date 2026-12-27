@@ -945,17 +945,13 @@ class AppsAnswer(PlaceAnswer):
     apps: list[InstalledApp]
 
 
-class AppAnswerPermissions(TypedDict):
-    pass
-
-
 class AppAnswer(PlaceAnswer):
     """GET /apps/{bundle_id}: one app, and what the device answered for each thing it may use. permissions is null
     where the device's tool cannot say, and lacks what was never asked.
     """
     bundle_id: str
     installed: bool
-    permissions: AppAnswerPermissions | None
+    permissions: dict[str, Any] | None
 
 
 class LogAnswer(PlaceAnswer):
@@ -982,20 +978,12 @@ class CrashesAnswer(PlaceAnswer):
     more: bool
 
 
-class StateAnswerState(TypedDict):
-    pass
-
-
-class StateAnswerBaseline(TypedDict):
-    pass
-
-
 class StateAnswer(PlaceAnswer):
     """GET, PUT and DELETE /state: how the device is, each key in words; the state saved, or null; and how they
     differ.
     """
-    state: StateAnswerState
-    baseline: StateAnswerBaseline | None
+    state: dict[str, Any]
+    baseline: dict[str, Any] | None
     drift: list[str] | None
 
 
