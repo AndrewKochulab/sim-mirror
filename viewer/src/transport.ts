@@ -20,17 +20,32 @@ export type DeviceChange = { action: string } & Record<string, string | number |
 /** What a recording is kept as. */
 export type RecordingFormat = 'mp4' | 'gif' | 'both'
 
-/** What else a recording is asked for: kept as the `pr` preset in place of the settings, or with a `pr` copy beside
+/** What else a recording is asked for: how it is kept, and what of the screen. Kept as the `pr` preset in place of the settings, or with a `pr` copy beside
  * what the settings keep. A server older than these keeps it as the settings say. */
 export interface RecordingAsk {
   preset?: 'pr'
   also?: 'pr'
+  /** Only what is at this place of the screen, given as shares of its width and height. */
+  around?: readonly [number, number]
 }
 
 /** What stopping a recording answers: what was kept -- or, with `rendering`, what it is so far, with no files yet,
  * which are kept and listed by `recordings` once it is rendered. A transport that does not pass `rendering` on, or an
  * older server, leaves it out. */
-export type StoppedRecording = Recording & { rendering?: boolean }
+export type StoppedRecording = Recording & { rendering?: boolean; stopped_by_itself?: boolean }
+
+/** What a person does with the films and pictures kept. Those a server cannot do it leaves out of its list's `offers`. */
+export interface KeptCalls {
+  /** Films and pictures together, newest first. */
+  list(): Promise<RecordingList>
+  /** Delete one; it can be brought back for ten seconds. */
+  delete(id: string): Promise<unknown>
+  bringBack(id: string): Promise<unknown>
+  /** Keep a copy of a film beside it, small enough for a pull request, answering the film with it. */
+  copy(id: string): Promise<Recording>
+  /** Show one in the Finder of the Mac it is kept on. */
+  show(id: string): Promise<unknown>
+}
 
 export interface SimMirrorTransport {
   /** A frozen device frame and the bounds a person can inspect without touching it. */
@@ -67,6 +82,9 @@ export interface SimMirrorTransport {
   /** The recordings kept, the one under way, and those still being rendered. A transport without it leaves a
    * recording still being rendered when it stopped as the stop said: the viewer is not told when it is kept. */
   recordings?(): Promise<RecordingList>
+  /** The films and pictures kept, and what can be done with them. A transport without it offers no list of them: what
+   * was just recorded can be looked at and saved all the same. */
+  kept?: KeptCalls
   /** Change how the device looks, answering what was done. A transport without it offers no Display menu. */
   changeDevice?(change: DeviceChange): Promise<string>
   /** Whether a real device can be touched, and what a person can do. A transport without it and `setUpTouch` offers

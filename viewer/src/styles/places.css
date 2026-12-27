@@ -1,2 +1,186 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* What stands beside the device. Nothing does yet. */
+/* What stands beside the device (places/side.ts): a column with a tab for each place in it, and without room for one a
+   sheet over the lower part of the view. */
+.smv-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 328px;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--smv-surface-sunken);
+  box-shadow: inset 0 0 0 1px var(--smv-border-subtle);
+  animation: smv-side 240ms var(--smv-ease);
+}
+
+.smv-side-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 46px;
+  padding: 0 8px;
+}
+
+.smv-side-tabs [role="tablist"] {
+  display: flex;
+  flex: 1;
+  gap: 1px;
+  min-width: 0;
+}
+
+.smv-side-tabs [role="tab"] {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--smv-text-quiet);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.smv-side-tabs [role="tab"] svg {
+  width: 16px;
+  height: 16px;
+}
+
+.smv-side-tabs [role="tab"]:hover {
+  color: var(--smv-text);
+}
+
+.smv-side-tabs [aria-selected="true"] {
+  color: var(--smv-text);
+  background: var(--smv-surface);
+  box-shadow: inset 0 0 0 1px var(--smv-border-subtle);
+}
+
+/* With room its button at the top closes it as well. */
+.smv[data-room="wide"] .smv-side-tabs > .smv-icon {
+  display: none;
+}
+
+.smv-side-page {
+  flex: 1;
+  min-height: 0;
+  padding: 8px 14px 24px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+/* -- One of a few, as every place asks for it. */
+.smv-seg {
+  display: inline-flex;
+  gap: 1px;
+  max-width: 100%;
+  padding: 2px;
+  overflow-x: auto;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--smv-text) 6%, transparent);
+  scrollbar-width: none;
+}
+
+.smv-seg button {
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--smv-text-muted);
+  background: none;
+  font: inherit;
+  font-size: var(--smv-font-size-small);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.smv-seg button:hover {
+  color: var(--smv-text);
+}
+
+.smv-seg [aria-pressed="true"] {
+  color: var(--smv-text);
+  background: color-mix(in oklab, var(--smv-surface) 92%, white);
+  box-shadow: 0 0 0 1px var(--smv-border);
+}
+
+/* -- Nothing is there yet. */
+.smv-none {
+  padding: 60px 10px;
+  text-align: center;
+}
+
+.smv-none strong {
+  font-weight: var(--smv-weight-medium);
+}
+
+.smv-none p {
+  margin: 0;
+  color: var(--smv-text-muted);
+}
+
+.smv-none .smv-btn {
+  margin-top: 14px;
+}
+
+@keyframes smv-side {
+  from { opacity: 0; transform: translateX(16px); }
+}
+
+/* -- Without room beside the device. */
+.smv:not([data-room="wide"]) .smv-body {
+  position: relative;
+}
+
+.smv:not([data-room="wide"]) .smv-side {
+  position: absolute;
+  z-index: 12;
+  inset: auto 0 0;
+  width: auto;
+  height: 62%;
+  border-radius: 18px 18px 0 0;
+  background: var(--smv-surface);
+  box-shadow: inset 0 0 0 1px var(--smv-border), 0 -20px 50px rgb(0 0 0 / 0.35);
+  animation: smv-side-up 280ms var(--smv-ease);
+}
+
+.smv[data-room="phone"] .smv-side {
+  inset: auto 8px 8px;
+  height: 66%;
+  padding-bottom: 20px;
+  border-radius: 34px;
+}
+
+@keyframes smv-side-up {
+  from { opacity: 0; transform: translateY(30px); }
+}
+
+/* -- Under a finger. */
+.smv[data-touch] .smv-side-tabs {
+  height: 52px;
+}
+
+.smv[data-room="phone"] .smv-side-tabs {
+  height: 58px;
+  padding: 0 4px 0 6px;
+}
+
+.smv[data-touch] .smv-side-tabs [role="tab"] {
+  justify-content: center;
+  min-width: 40px;
+  height: 44px;
+}
+
+.smv[data-touch] .smv-seg {
+  padding-block: 4px;
+}
+
+.smv[data-touch] .smv-seg button {
+  height: 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv .smv-side { animation: smv-fade 160ms linear; }
+}

@@ -58,6 +58,8 @@ export interface ViewerInput {
   flushTyped(): void
   /** The connection ended: no finger is down any more. */
   releaseFinger(): void
+  /** Take the next press on the screen for this, at a share of it, and send nothing of it; null to send presses again. */
+  takeNext(take: ((at: readonly [number, number]) => void) | null): void
   destroy(): void
 }
 
@@ -126,6 +128,8 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
     onUnsent,
     onRefused: () => onRefused?.(NO_PINCH),
   })
+  /** Who takes the next press in place of the device. */
+  let taker: ((at: readonly [number, number]) => void) | null = null
   /** Whether Safari's gesture events are saying the pinch under way: a wheel then says nothing more of it. */
   let gesturing = false
 
@@ -143,7 +147,20 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
     pinch.put(spanOf(pair))
   }
 
+  function takeNext(take: typeof taker): void {
+    taker = take
+    canvas.toggleAttribute('data-picking', take !== null)
+  }
+
   canvas.addEventListener('pointerdown', (event) => {
+    if (taker && !blocked()) {
+      const at = screen.point(event)
+      event.preventDefault()
+      if (!at.inside || event.button !== 0) return
+      const take = taker
+      takeNext(null)
+      return take([share(at.nx), share(at.ny)])
+    }
     if (event.button === 2 && !blocked() && allows('input_pointer')) {
       const at = screen.point(event)
       if (at.inside) deliver({ type: 'pointer', action: 'secondary', nx: share(at.nx), ny: share(at.ny) })
@@ -294,6 +311,7 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
 
   return {
     flushTyped,
+    takeNext,
     releaseFinger() {
       finger = null
       pair = null

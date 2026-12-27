@@ -10,7 +10,9 @@
  */
 import { isReal } from './device-kind'
 import type { IconName } from './icons'
-import { REASON_CODES, type Connection, type DeviceKind, type ReasonAbout, type ReasonCode, type TouchSetup } from './protocol.generated'
+import {
+  REASON_CODES, type Connection, type DeviceKind, type ReasonAbout, type ReasonCode, type RecordingCapture, type TouchSetup,
+} from './protocol.generated'
 
 /** Something a person can press about it. */
 export interface Way {
@@ -83,6 +85,8 @@ const copy = (command: string, main = true): Way => ({ label: 'Copy the command'
 /** Change one setting, then start again. */
 const change = (label: string, path: string, value: unknown, main = true): Way =>
   ({ label, main, data: { smv: 'change', smvPath: path, smvValue: JSON.stringify(value) } })
+
+const lookAt = (id: string): Way => ({ label: 'Look at it', main: true, data: { smv: 'look-at-kept', smvKept: id, smvNoteClose: '' } })
 
 /** How a real device is called in a sentence about it. */
 const handheld = (device: About | null): 'iPad' | 'phone' => (/ipad/i.test(device?.name ?? '') ? 'iPad' : 'phone')
@@ -302,6 +306,30 @@ export const said = {
   singlePictures: (): Words => ({
     title: 'Single pictures, not a film', more: 'This browser cannot show H.264, so it moves less smoothly.', icon: 'eye',
     ways: [allRight()],
+  }),
+  /** What should be recorded is chosen on the screen. */
+  whatToFilm: (): Words => ({
+    title: 'What should be in the film?', more: 'Press one thing on the screen. Only this part is recorded.', icon: 'scan',
+    ways: [{ label: 'Never mind', data: { smv: 'record-all', smvNoteClose: '' } }],
+  }),
+  /** A film is kept, and something about it is worth saying. */
+  limit: (id: string, minutes: string, can: Offers): Words => ({
+    title: `It stopped by itself after ${minutes}`, icon: 'clock', closes: !can.settings,
+    more: can.settings ? 'The film is kept. You can allow longer ones.' : 'The film is kept.',
+    ways: [...(can.settings ? [{ ...settingsAt('recording', 'Allow longer'), main: false }] : []), lookAt(id)],
+  }),
+  stutters: (id: string, capture: RecordingCapture, device: About | null): Words => {
+    const sent = `${capture.busiest_fps} picture${capture.busiest_fps === 1 ? '' : 's'} a second`
+    return {
+      title: 'The film stutters', icon: 'video', tone: 'need', closes: true, ways: [lookAt(id)],
+      more: isReal(device) && device?.connection !== 'usb' ? `This ${handheld(device)} sent ${sent}. On the cable it sends 60.`
+        : `The screen sent ${sent}. For a smooth film it takes ${capture.fps}.`,
+    }
+  },
+  /** Nothing plays, and what was recorded is there all the same -- `id` names it where the Finder can show it. */
+  notMade: (id: string | null, why: string): Words => ({
+    title: 'The film could not be made', more: 'What was recorded is not lost. It is kept as it came.', full: why, icon: 'failed',
+    tone: 'bad', closes: true, ways: id ? [{ label: 'Show it in Finder', main: true, data: { smv: 'show-kept', smvKept: id } }] : [],
   }),
   /** An agent works on a device that a person may be holding. */
   youHold: (device: About | null): Words => ({

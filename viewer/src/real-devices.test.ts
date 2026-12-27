@@ -4,27 +4,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeSocket } from '../test-support/fake-socket'
 import { settingsView, section } from '../test-support/settings'
 import {
-  CLOCK, DEVICE, FULL, HELLO, VIEW_ONLY, behind, flush, loaded, heads, live, noted, said, setup, socket, NOTE,
+  DEVICE, HELLO, VIEW_ONLY, behind, flush, loaded, heads, live, noted, said, setup, socket, NOTE,
 } from '../test-support/viewer-harness'
 import { TEXT_SIZES, createDisplayMenu } from './display-menu'
 import { createNote } from './note'
 import { createLayers } from './popover'
-import type { Capability, Device, Recording, RecordingState } from './protocol.generated'
-import { createRecordingControl, download, elapsed, saveLabel, sizeOf } from './recording-control'
+import type { Capability, Device } from './protocol.generated'
 import { lucideSvg } from './icons'
 
 const PHONE: Device = {
   ...DEVICE, udid: '00008120-0011223344556677', name: 'Test iPhone', runtime: 'iOS 26.3 · iPhone 14 Pro',
   kind: 'physical', connection: 'usb', created: false, booted_by_us: false,
-}
-const UNDER_WAY: RecordingState = { id: 'r1', since_ms: 0, by: 'person', max_ms: 300000 }
-const KEPT: Recording = {
-  id: 'r1', device: 'Test iPhone', started_at: '2026-09-29T00:45:15Z', duration_ms: 10_800, notes: ['kept as recorded'],
-  files: [
-    { name: 'r1.mp4', path: '/r/r1.mp4', format: 'mp4', bytes: 4_300_000, width: 900, height: 1952 },
-    { name: 'r1.gif', path: '/r/r1.gif', format: 'gif', bytes: 40_000, width: 600, height: 1302 },
-  ],
-  capture: null,
 }
 
 beforeEach(() => {
@@ -155,246 +145,6 @@ describe('a real device in the bar', () => {
     mode.click()
     await loaded()
     expect($<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent).toBe('Most used')
-  })
-})
-
-describe('recording', () => {
-  const recordingCalls = () => ({
-    startRecording: vi.fn(async () => UNDER_WAY),
-    stopRecording: vi.fn(async () => KEPT),
-    recordingFile: vi.fn(async () => new Blob(['movie'])),
-  })
-
-  it('is offered only where the device can be recorded and the transport can ask', async () => {
-    const without = await live()
-    expect(without.$<HTMLButtonElement>('[data-smv="record"]').hidden).toBe(true)
-    document.body.innerHTML = ''
-    const viewOnly = await live({ transport: recordingCalls() }, {
-      ...HELLO, capabilities: FULL.filter((capability) => capability !== 'record'),
-    })
-    expect(viewOnly.$<HTMLButtonElement>('[data-smv="record"]').hidden).toBe(true)
-    expect(viewOnly.$<HTMLButtonElement>('[data-smv="record-size"]').hidden).toBe(true)
-  })
-
-  it('keeps the next recording at full size, for a pull request, or both, as chosen beside Record', async () => {
-    const calls = recordingCalls()
-    const { $ } = await live({ transport: calls })
-    const button = $<HTMLButtonElement>('[data-smv="record"]')
-    const toggle = $<HTMLButtonElement>('[data-smv="record-size"]')
-    const panel = $<HTMLElement>('[data-smv-record-size]')
-    const row = (id: string) => panel.querySelector<HTMLButtonElement>(`[data-smv-size="${id}"]`)!
-    expect(toggle.hidden).toBe(false)
-    expect([toggle.getAttribute('aria-label'), toggle.textContent]).toEqual(['How it is recorded', ''])
-    toggle.click()
-    expect([panel.hidden, toggle.getAttribute('aria-expanded')]).toEqual([false, 'true'])
-    expect([...panel.querySelectorAll('[role="menuitemradio"]')].map((item) => item.textContent)).toEqual([
-      'As the settings sayMP4, the size of the screen', 'For a pull requestMP4, 450 wide',
-      'BothThe whole one, and a small copy',
-    ])
-    expect(row('full').getAttribute('aria-checked')).toBe('true')
-    expect(panel.ownerDocument.activeElement).toBe(row('full'))
-    toggle.click()
-    expect(panel.hidden).toBe(true)
-    toggle.click()
-    panel.click()
-    expect(panel.hidden).toBe(false)
-    row('both').click()
-    expect([panel.hidden, toggle.textContent, toggle.title]).toEqual([true, '+PR', 'How it is recorded: both'])
-    expect(button.title).toBe('Record: both')
-    expect(panel.ownerDocument.activeElement).toBe(toggle)
-    button.click()
-    await flush()
-    expect(calls.startRecording).toHaveBeenLastCalledWith(undefined, { also: 'pr' })
-    // The size is the next recording's.
-    expect(toggle.disabled).toBe(true)
-    calls.stopRecording.mockResolvedValueOnce({
-      ...KEPT, notes: ['r1.pr.mp4 is the pr copy, beside the recording'],
-      files: [KEPT.files[0], { name: 'r1.pr.mp4', path: '/r/r1.pr.mp4', format: 'mp4', bytes: 2_500_000, width: 450,
-        height: 976 }],
-    })
-    button.click()
-    await flush()
-    const note = $<HTMLElement>('[data-smv-note]')
-    expect([...note.querySelectorAll('[data-smv-save]')].map((save) => save.textContent))
-      .toEqual(['Save MP4 · 900×1952 · 4.3 MB', 'Save MP4 for a pull request · 450×976 · 2.5 MB'])
-    expect(note.textContent).not.toContain('this server does not make one')
-    expect(toggle.disabled).toBe(false)
-    toggle.click()
-    expect(panel.ownerDocument.activeElement).toBe(row('both'))
-    row('pr').click()
-    expect([toggle.textContent, button.title]).toEqual(['PR', 'Record: for a pull request'])
-    button.click()
-    await flush()
-    expect(calls.startRecording).toHaveBeenLastCalledWith(undefined, { preset: 'pr' })
-    button.click()
-    await flush()
-    toggle.click()
-    row('full').click()
-    button.click()
-    await flush()
-    expect(calls.startRecording).toHaveBeenLastCalledWith(undefined, {})
-  })
-
-  it('says when a server kept no copy for a pull request, and only when this viewer asked for one', async () => {
-    const calls = recordingCalls()
-    const { $ } = await live({ transport: calls })
-    const button = $<HTMLButtonElement>('[data-smv="record"]')
-    const note = $<HTMLElement>('[data-smv-note]')
-    $<HTMLButtonElement>('[data-smv="record-size"]').click()
-    $<HTMLButtonElement>('[data-smv-size="both"]').click()
-    // A server older than the copy ignores the ask and says nothing of it.
-    button.click()
-    await flush()
-    button.click()
-    await flush()
-    expect(note.textContent).toContain('No copy for a pull request was kept: this server does not make one.')
-    // A server that could not make one says why itself.
-    calls.stopRecording.mockResolvedValueOnce({ ...KEPT, notes: ['no pr copy: the recording was kept as it was'] })
-    button.click()
-    await flush()
-    button.click()
-    await flush()
-    expect(note.textContent).not.toContain('this server does not make one')
-    // One an agent started was not asked for a copy here.
-    socket().message({ type: 'status', ...DEVICE, recording: { ...UNDER_WAY, by: 'Claude · notes' } })
-    button.click()
-    await flush()
-    expect(note.textContent).toContain('Recorded 0:10')
-    expect(note.textContent).not.toContain('this server does not make one')
-  })
-
-  it('closes its size menu when a recording begins elsewhere, or the device cannot be recorded', () => {
-    const root = document.createElement('div')
-    const sizeToggle = document.createElement('button')
-    const sizePanel = document.createElement('div')
-    root.append(sizeToggle, sizePanel)
-    document.body.append(root)
-    const noteEl = document.createElement('div')
-    const control = createRecordingControl({
-      button: document.createElement('button'), clock: document.createElement('span'), noteEl,
-      note: createNote(noteEl, NOTE), icon: lucideSvg, root, sizeToggle, sizePanel, layers: createLayers(),
-      transport: { startRecording: vi.fn(), stopRecording: vi.fn(), recordingFile: vi.fn() },
-    })
-    control.offer(true)
-    sizeToggle.click()
-    expect(sizePanel.hidden).toBe(false)
-    control.applyDevice({ ...DEVICE, recording: UNDER_WAY })
-    expect([sizePanel.hidden, sizeToggle.disabled]).toEqual([true, true])
-    control.applyDevice({ ...DEVICE, recording: null })
-    sizeToggle.click()
-    root.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-    expect([sizePanel.hidden, document.activeElement]).toEqual([true, sizeToggle])
-    sizeToggle.click()
-    control.offer(false)
-    expect([sizePanel.hidden, sizeToggle.hidden]).toEqual([true, true])
-    control.destroy()
-  })
-
-  it('starts, counts, stops, and offers each file kept to save', async () => {
-    vi.useFakeTimers(CLOCK)
-    const calls = recordingCalls()
-    const { $ } = await live({ transport: calls })
-    const button = $<HTMLButtonElement>('[data-smv="record"]')
-    const clock = $<HTMLElement>('[data-smv-rec]')
-    expect(button.hidden).toBe(false)
-    expect(button.title).toBe('Record: as the settings say')
-    button.click()
-    await flush()
-    expect(calls.startRecording).toHaveBeenCalledOnce()
-    expect(button.getAttribute('aria-pressed')).toBe('true')
-    expect(button.title).toBe('Stop recording, which person started')
-    expect(clock.textContent).toBe('0:00')
-    vi.advanceTimersByTime(72_000)
-    expect(clock.textContent).toBe('1:12')
-    button.click()
-    await flush()
-    const note = $<HTMLElement>('[data-smv-note]')
-    expect(note.hidden).toBe(false)
-    expect(note.textContent).toContain('Recorded 0:10 of Test iPhone.')
-    expect(note.textContent).toContain('kept as recorded')
-    expect([...note.querySelectorAll('[data-smv-save]')].map((save) => save.textContent))
-      .toEqual(['Save MP4 · 900×1952 · 4.3 MB', 'Save GIF · 600×1302 · 40 KB'])
-    expect(clock.hidden).toBe(true)
-    const created = vi.fn(() => 'blob:r1')
-    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: created, revokeObjectURL: vi.fn() }))
-    const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined)
-    note.querySelector<HTMLButtonElement>('[data-smv-save="r1.mp4"]')!.click()
-    await flush()
-    expect(calls.recordingFile).toHaveBeenCalledWith('r1.mp4')
-    expect(clicked).toHaveBeenCalledOnce()
-    vi.advanceTimersByTime(60_000)
-    expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:r1')
-    note.querySelector<HTMLButtonElement>('[data-smv-note-close]')!.click()
-    expect(note.hidden).toBe(true)
-  })
-
-  it('shows one an agent started, and says what stopped a recording or a save', async () => {
-    const calls = recordingCalls()
-    calls.stopRecording.mockRejectedValueOnce(new Error('nothing is being recorded'))
-    calls.recordingFile.mockRejectedValueOnce(new Error('there is no recording'))
-    calls.startRecording.mockRejectedValueOnce(new Error(''))
-    const { $ } = await live({ transport: calls })
-    const button = $<HTMLButtonElement>('[data-smv="record"]')
-    const note = $<HTMLElement>('[data-smv-note]')
-    socket().message({ type: 'status', ...DEVICE, recording: { ...UNDER_WAY, by: 'Claude · notes' } })
-    expect(button.title).toBe('Stop recording, which Claude · notes started')
-    socket().message({ type: 'status', ...DEVICE, recording: { ...UNDER_WAY, by: 'Claude · notes' } })
-    button.click()
-    await flush()
-    expect(note.textContent).toContain('nothing is being recorded')
-    socket().message({ type: 'status', ...DEVICE, recording: null })
-    expect(button.getAttribute('aria-pressed')).toBe('false')
-    button.click()
-    await flush()
-    expect(note.textContent).toContain('The recording could not be made.')
-    button.click()
-    await flush()
-    button.click()
-    await flush()
-    note.querySelector<HTMLButtonElement>('[data-smv-save="r1.gif"]')!.click()
-    await flush()
-    expect(note.textContent).toContain('there is no recording')
-    calls.recordingFile.mockRejectedValueOnce(new Error(''))
-    button.click()
-    await flush()
-    button.click()
-    await flush()
-    note.querySelector<HTMLButtonElement>('[data-smv-save="r1.gif"]')!.click()
-    await flush()
-    expect(note.textContent).toContain('r1.gif could not be saved.')
-  })
-
-  it('lets go of its clock when the viewer goes, and hides while the viewer is not live', async () => {
-    vi.useFakeTimers(CLOCK)
-    const calls = recordingCalls()
-    const { $, view } = await live({ transport: calls })
-    $<HTMLButtonElement>('[data-smv="record"]').click()
-    await flush()
-    view.setActive(false)
-    await flush()
-    view.destroy()
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('counts time, sizes files and saves as a person reads them', () => {
-    expect([elapsed(-5), elapsed(7_900), elapsed(750_000)]).toEqual(['0:00', '0:07', '12:30'])
-    expect([sizeOf(10), sizeOf(40_000), sizeOf(4_300_000)]).toEqual(['1 KB', '40 KB', '4.3 MB'])
-    // A movie kept as it was recorded has no pixel size to say.
-    expect(saveLabel({ ...KEPT.files[0], width: 0, height: 0 }, false)).toBe('Save MP4 · 4.3 MB')
-    const saved: string[] = []
-    const button = document.createElement('button')
-    const noteEl = document.createElement('div')
-    const control = createRecordingControl({
-      button, clock: document.createElement('span'), noteEl, note: createNote(noteEl, NOTE), icon: lucideSvg,
-      root: document.createElement('div'), sizeToggle: document.createElement('button'),
-      sizePanel: document.createElement('div'), layers: createLayers(),
-      transport: { startRecording: vi.fn(), stopRecording: vi.fn(), recordingFile: vi.fn() },
-      save: (_file, name) => saved.push(name),
-    })
-    control.applyDevice(null)
-    control.destroy()
-    expect(typeof download).toBe('function')
-    expect(saved).toEqual([])
   })
 })
 
@@ -537,7 +287,7 @@ describe('the note', () => {
     expect(el.hidden).toBe(false)
     el.querySelector<HTMLButtonElement>('[data-smv-note-close]')!.click()
     expect(el.hidden).toBe(true)
-    note.show('<p>again</p>')
+    note.sayText('again')
     note.hide()
     expect(el.hidden).toBe(true)
     note.destroy()

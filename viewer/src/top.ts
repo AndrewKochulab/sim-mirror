@@ -52,6 +52,7 @@ export function topMarkup(icon: IconRenderer): string {
       <span class="smv-rec" data-smv-rec hidden></span>
       <div class="smv-badge" data-smv-badge hidden></div>
       ${button('settings', 'settings', 'Settings', ' aria-haspopup="dialog" aria-expanded="false" hidden')}
+      ${button('beside', 'dock', 'Beside the device', ' aria-pressed="false" hidden')}
       ${button('close', 'close', 'Close')}
     </header>`
 }

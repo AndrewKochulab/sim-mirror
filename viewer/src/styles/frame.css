@@ -290,6 +290,11 @@
   animation: smv-beat 1.4s infinite;
 }
 
+.smv-rec em {
+  color: var(--smv-text-muted);
+  font-style: normal;
+}
+
 /* Who works on the device, or what it is busy with. */
 .smv-badge {
   flex: 0 1 auto;

@@ -116,3 +116,31 @@ describe('what the viewer says of itself', () => {
     expect(touchWords(setup('failed'), PHONE, EVERYTHING)).toMatchObject({ title: 'The helper could not start', more: 'why', tone: 'bad' })
   })
 })
+
+describe('what is said of a film', () => {
+  const capture = (busiest_fps: number) => ({ fps: 60, pictures: 90, busiest_fps, longest_gap_ms: 800, stutters: true })
+
+  it('that stopped by itself leads to the film, and to the setting where there is one', () => {
+    const words = said.limit('r1', '5 minutes', EVERYTHING)
+    complete(words)
+    expect(labels(words)).toEqual(['Allow longer', 'Look at it'])
+    const alone = said.limit('r1', '5 minutes', NOTHING_OFFERED)
+    expect([labels(alone), alone.more, alone.closes]).toEqual([['Look at it'], 'The film is kept.', true])
+  })
+
+  it('that stutters says what was sent, and that a cable helps where there is none', () => {
+    const wireless = { ...IPAD, connection: 'network' } as About
+    expect(said.stutters('r1', capture(3), wireless).more).toBe('This iPad sent 3 pictures a second. On the cable it sends 60.')
+    for (const device of [PHONE, SIMULATOR, null]) {
+      const words = said.stutters('r1', capture(1), device)
+      complete(words)
+      expect(words.more).toBe('The screen sent 1 picture a second. For a smooth film it takes 60.')
+    }
+  })
+
+  it('that could not be made is not lost, and the Finder shows it where there is one', () => {
+    expect(labels(said.notMade('r1', 'why'))).toEqual(['Show it in Finder'])
+    complete(said.notMade(null, 'why'))
+    complete(said.whatToFilm())
+  })
+})

@@ -20,8 +20,8 @@ const KEPT_NARROW: readonly PanelButton[] = ['back', 'home', 'app_switch']
 export interface HandCalls {
   /** Turn the device a quarter to the left. */
   turn?(): Promise<unknown>
-  /** Take a picture of its screen and keep it. */
-  keepPicture?(): Promise<unknown>
+  /** Take a picture of its screen and keep it, answering its id among what is kept. */
+  keepPicture?(): Promise<string>
 }
 
 export function barMarkup(icon: IconRenderer): string {

@@ -57,6 +57,9 @@ wrote it -- so a host that says things in words of its own ([`HostCopy`](embeddi
 | Paused while you looked elsewhere | The page put the view away (`setActive(false)`). The device goes on |
 | You can only look at this one | The connector shows the screen and cannot touch it; the reason stands under it |
 | Single pictures, not a film | The browser cannot decode H.264 here ([only JPEG](troubleshooting.md#only-jpeg-never-h264)) |
+| It stopped by itself after 5 minutes | A recording ran as long as `recording.max_seconds` allows ([Recording](recording.md)). The film is kept |
+| The film stutters | The screen sent fewer pictures than the film has ([how smooth](recording.md#how-smooth)) |
+| The film could not be made | What was recorded is kept as it came, and why is in the note ([what is kept](recording.md#what-is-kept)) |
 | Do you hold the phone? | An agent began to work on a real device. SimMirror cannot see a finger on the phone itself |
 
 A page of SimMirror's own also gives the command that helps, to be copied. A page that embeds the viewer has no terminal,

@@ -13,20 +13,52 @@ uses [`sim_motion`](motion-checks.md), which answers with a report and checks in
 ## From the viewer
 
 The **Record** button in the bar starts a recording; it turns into a stop button and the time is counted at the top
-(`1:12`). Stopping keeps it, and a note above the device offers each file kept to save, with its pixel size and its
-size: `Save MP4 · 1206×2622 · 28.6 MB`. A recording an agent started shows there too, by whom, and a person may stop
+(`1:12`). Once it is kept, *Recorded 1:12* stands over the bar for a moment with *Look at it*: the film plays there, and
+each of its files is saved from there. A recording an agent started shows at the top too, by whom, and a person may stop
 it. The button is there when the device's connector can be recorded and the page's transport can ask.
+
+A film that is not what was wanted says so in a note: it stopped by itself, it stutters and how many pictures a second
+the screen sent, or it could not be made -- then what was recorded is kept as it came, and *Show it in Finder* leads
+there.
 
 The caret beside it says how the next recording is kept, as `POST /recording`'s body asks:
 
 - **As the settings say** -- at full size;
 - **For a pull request** -- the [`pr` preset](#put-a-demo-in-a-pull-request) (`preset: "pr"`); the caret shows `PR`;
 - **Both** -- full size, and [a `pr` copy beside it](#a-copy-beside-the-full-size-recording) (`also: "pr"`); the caret
-  shows `+PR`, and the copy's button says so: `Save MP4 for a pull request · 450×978 · 2.5 MB`.
+  shows `+PR`;
+- **As a GIF** -- as wide, and with as many pictures a second, as the settings say (`format: "gif"`); the caret shows
+  `GIF`;
+- **Only a part of the screen** -- what is pressed on the screen next: the smallest thing there that has a name, a
+  button or a card. That press is not sent to the device. The part is marked while it is recorded (`around`). It is there
+  when the device's screen can be read.
 
 The choice is for the recordings this viewer starts, until the page goes, and is not changed while one is under way. A
 server older than these options keeps the recording as its settings say; when Both was asked for and no copy came
 back, the note says the server does not make one.
+
+### All that is kept
+
+The last button at the top opens a column beside the device -- on a phone, a sheet at its foot -- with all the films and
+pictures kept, newest first, each with a small picture of it. A press on that looks at it. Behind its dots each file is
+saved, a picture is copied, and it is shown in the Finder of the Mac it is kept on, or deleted. *Undo* brings back what
+was deleted for ten seconds; then it is gone from the disk. A film without a small copy can have one made for a pull
+request when it is looked at.
+
+The list is read again every few seconds, so a film an agent makes, or one another page deletes, shows by itself. It is
+there in a page whose transport lists recordings; what else can be done with one is what the server says it offers.
+
+Through HTTP, under a scope's address:
+
+| Call | What it does |
+|---|---|
+| `GET /recordings?pictures=true` | Films and pictures together, newest first: each with its `kind`, `title`, who made it (`by`) and its small picture (`small`). Without `pictures`, the films. `offers` says which of `delete`, `copy` and `show` the server can do |
+| `GET /recordings/{name}` | One file, a small picture among them |
+| `DELETE /recordings/{id}` | Delete one, all its files. `back_for_s` is how long it can be brought back |
+| `POST /recordings/{id}/back` | Bring it back |
+| `POST /recordings/{id}/copy` | Make the `pr` copy of a film that has none |
+| `POST /recordings/{id}/show` | Show it in the Finder of the Mac the server runs on |
+| `POST /recording` with `around: [x, y]` | Record only the smallest thing with a name at this place, as shares of the screen's width and height |
 
 ## From an agent
 

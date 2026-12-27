@@ -9,6 +9,7 @@ export type IconName = 'home' | 'lock' | 'moon' | 'sun' | 'devices' | 'undock' |
   | 'tablet' | 'window' | 'rotate' | 'camera' | 'place' | 'more' | 'down' | 'plus' | 'check' | 'refresh' | 'paste' | 'clock'
   | 'text_size' | 'route' | 'off' | 'devices_all' | 'done' | 'failed' | 'laptop' | 'eye' | 'bot' | 'search' | 'terminal'
   | 'globe' | 'sliders' | 'choose' | 'minus' | 'copy' | 'dot' | 'ask' | 'hand' | 'shield' | 'users' | 'link' | 'box' | 'pencil'
+  | 'video' | 'play' | 'pause' | 'save' | 'folder' | 'trash' | 'scan'
 
 /** Draws an icon as markup. */
 export type IconRenderer = (name: IconName) => string
@@ -20,7 +21,8 @@ type Shape = [tag: 'path' | 'rect' | 'circle', attributes: Record<string, string
  * device's buttons, chevron-left, square, volume-2 and volume-1; then tablet, app-window, a turned screen, camera, map-pin,
  * ellipsis, chevron-down, plus, check, refresh-cw, clipboard, clock, type, route and circle-off; for the settings, laptop,
  * eye, bot, search, terminal, globe, sliders-horizontal, chevrons-up-down, minus, copy and dot; for what is in the way,
- * circle-help, hand, shield-check, users, link, package and pen-line. `devices_all` is
+ * circle-help, hand, shield-check, users, link, package and pen-line; and for
+ * what is kept, video, play, pause, download, folder, trash and scan-text. `devices_all` is
  * SimMirror's own: two screens, one before the other. */
 const SHAPES: Record<IconName, Shape[]> = {
   home: [
@@ -187,6 +189,25 @@ const SHAPES: Record<IconName, Shape[]> = {
   ],
   dot: [['circle', { cx: '12', cy: '12', r: '1' }]],
   failed: [['circle', { cx: '12', cy: '12', r: '10' }], ['path', { d: 'M12 8v4' }], ['path', { d: 'M12 16h.01' }]],
+  video: [
+    ['path', { d: 'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5' }],
+    ['rect', { width: '14', height: '12', x: '2', y: '6', rx: '2' }],
+  ],
+  play: [['path', { d: 'm6 3 14 9-14 9Z' }]],
+  pause: [['path', { d: 'M9 4v16' }], ['path', { d: 'M15 4v16' }]],
+  save: [
+    ['path', { d: 'M12 15V3' }], ['path', { d: 'm7 10 5 5 5-5' }],
+    ['path', { d: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4' }],
+  ],
+  folder: [['path', { d: 'M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z' }]],
+  trash: [
+    ['path', { d: 'M3 6h18' }], ['path', { d: 'M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6' }],
+    ['path', { d: 'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2' }],
+  ],
+  scan: [
+    ['path', { d: 'M3 7V5a2 2 0 0 1 2-2h2' }], ['path', { d: 'M17 3h2a2 2 0 0 1 2 2v2' }], ['path', { d: 'M21 17v2a2 2 0 0 1-2 2h-2' }],
+    ['path', { d: 'M7 21H5a2 2 0 0 1-2-2v-2' }], ['path', { d: 'M7 12h10M7 8h8M7 16h6' }],
+  ],
 }
 
 export const ICON_NAMES = Object.keys(SHAPES) as IconName[]

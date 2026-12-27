@@ -44,6 +44,7 @@ const nameOf = (one: Element) => `${one.tagName.toLowerCase()}.${one.className} 
 /** Why a finger has less than 44 px of it; nothing when it has them. */
 function short(button: Element, root: Element): string | null {
   const high = Math.max(px(valueOf(button, 'height')), px(valueOf(button, 'min-height')))
+  if (high >= FINGER && Math.max(px(valueOf(button, 'width')), px(valueOf(button, 'min-width'))) >= FINGER) return null
   if (button.matches('[role^="menuitem"]')) return high >= FINGER ? null : `is ${high} px high`
   const inset = valueOf(button, 'inset', '::after')
   // As much as is missing on each side, or -- in the foot -- as much on both together.
@@ -73,7 +74,10 @@ describe.each(PAGES)('on %s, %i px wide,', (_, page, room) => {
       expect(el.dataset.room).toBe(room)
       const there = [...el.querySelectorAll('button, a[href]')].filter((one) => !one.closest('[hidden]'))
       expect(there.length).toBeGreaterThan(0)
-      expect(there.flatMap((one) => short(one, el) ?? []).map((why, at) => `${nameOf(there[at])} ${why}`)).toEqual([])
+      expect(there.flatMap((one) => {
+        const why = short(one, el)
+        return why === null ? [] : [`${nameOf(one)} ${why}`]
+      })).toEqual([])
       const large = WIDE.filter(({ style }) => ['width', 'min-width'].some((name) => px(style.getPropertyValue(name)) > page - 2 * BESIDE))
         .flatMap(({ selector }) => [...el.querySelectorAll(selector)])
         .filter((one) => ['width', 'min-width'].some((name) => px(valueOf(one, name)) > page - 2 * BESIDE) && !valueOf(one, 'max-width'))

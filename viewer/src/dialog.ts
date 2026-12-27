@@ -11,6 +11,8 @@ import { createPopover, type Layers } from './popover'
 export interface DialogButton {
   label: string
   main?: boolean
+  /** It takes something away. */
+  bad?: boolean
   /** It is under way: it cannot be pressed again. */
   off?: boolean
   /** What it does; it closes the dialog when absent. */
@@ -23,6 +25,8 @@ export interface DialogContent {
   /** Markup the caller made safe. */
   body?: string
   buttons: readonly DialogButton[]
+  /** It has something to look at, which needs the room. */
+  wide?: boolean
 }
 
 export interface DialogOptions {
@@ -34,6 +38,8 @@ export interface DialogOptions {
 
 export interface Dialog {
   readonly isOpen: boolean
+  /** What it is drawn in, for whoever listens to its content. */
+  readonly panel: HTMLElement
   /** Open it from a button, which gets focus back. */
   open(from: HTMLElement, content: DialogContent): void
   /** Say something else in it; nothing while it is closed. */
@@ -57,14 +63,14 @@ export function createDialog({ root, icon, layers, onClose }: DialogOptions): Di
   let drawn = ''
   const popover = createPopover({ root, toggle: panel, panel, layers, menu: false, outside: false, onClose })
 
-  function draw({ title, help, body = '', buttons: next }: DialogContent): void {
+  function draw({ title, help, body = '', buttons: next, wide }: DialogContent): void {
     if (!popover.isOpen) return
     buttons = next
-    const markup = `<div class="smv-dialog-box smv-sheet"><h2 id="${id}">${escapeHTML(title)}</h2>`
+    const markup = `<div class="smv-dialog-box smv-sheet"${wide ? ' data-wide' : ''}><h2 id="${id}">${escapeHTML(title)}</h2>`
       + `<button type="button" class="smv-icon smv-dialog-cross" data-smv-dialog-close title="Close" aria-label="Close">${icon('close')}</button>`
       + `${help ? `<p>${escapeHTML(help)}</p>` : ''}${body}<div class="smv-dialog-ways">`
-      + next.map(({ label, main, off }, at) =>
-        `<button type="button" class="smv-btn"${main ? ' data-look="main"' : ''}${off ? ' disabled' : ''} data-smv-way="${at}">${escapeHTML(label)}</button>`)
+      + next.map(({ label, main, bad, off }, at) =>
+        `<button type="button" class="smv-btn"${main ? ' data-look="main"' : bad ? ' data-look="bad"' : ''}${off ? ' disabled' : ''} data-smv-way="${at}">${escapeHTML(label)}</button>`)
         .join('') + '</div></div>'
     if (markup === drawn) return
     panel.innerHTML = drawn = markup
@@ -85,6 +91,7 @@ export function createDialog({ root, icon, layers, onClose }: DialogOptions): Di
   })
 
   return {
+    panel,
     get isOpen() {
       return popover.isOpen
     },

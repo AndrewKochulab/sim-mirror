@@ -163,6 +163,18 @@
   to { opacity: 0; }
 }
 
+/* The part of the screen that is recorded (recording-control.ts), and the screen while that is chosen. */
+.smv-part {
+  position: absolute;
+  border-radius: 8px;
+  background: color-mix(in srgb, #6c63d8 20%, transparent);
+  box-shadow: inset 0 0 0 2px #6c63d8;
+}
+
+.smv-canvas[data-picking] {
+  cursor: crosshair;
+}
+
 /* -- Menus. Each stands at its button (popover.ts). */
 .smv-picker {
   /* What is quiet reads a little stronger on a menu's lighter ground. */

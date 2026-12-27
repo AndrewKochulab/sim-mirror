@@ -88,6 +88,12 @@
   padding: 0 4px;
 }
 
+/* The hand is at the foot: what is only read stands at the top. */
+.smv[data-room="phone"] .smv-toast {
+  top: 60px;
+  bottom: auto;
+}
+
 /* -- A sheet stands at the phone's foot, over everything else, and follows the finger that draws it down. */
 .smv[data-room="phone"] .smv-sheet {
   inset: auto 8px 8px;

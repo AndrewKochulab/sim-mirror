@@ -8,8 +8,9 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: true,
-    // What is loaded when it is first opened stands beside it: `places.js`.
-    rollupOptions: { output: { chunkFileNames: '[name].js', minify: true } },
+    // What is loaded when it is first opened stands beside it: `places.js`. What the two share stays in `index.js`, which a
+    // page may serve by itself.
+    rollupOptions: { preserveEntrySignatures: 'allow-extension', output: { chunkFileNames: '[name].js', minify: true } },
   },
   test: {
     environment: 'jsdom',

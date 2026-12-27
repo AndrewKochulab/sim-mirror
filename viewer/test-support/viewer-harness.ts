@@ -115,7 +115,7 @@ export const said = (view: { el: HTMLElement }) =>
     + '[data-smv-blank]:not([hidden]) :is(strong, p, code, .smv-btn)')].map((part) => part.textContent).join(' | ')
 /** What the note over the device says, the same way; empty when there is none. */
 export const noted = (view: { el: HTMLElement }) =>
-  [...view.el.querySelectorAll('[data-smv-note]:not([hidden]) :is(strong, p > span, .smv-btn, .smv-note-body p)')]
+  [...view.el.querySelectorAll('[data-smv-note]:not([hidden]) :is(strong, p > span, .smv-btn)')]
     .map((part) => part.textContent).join(' | ')
 
 /** Open what is behind the dots, and answer the row that does this -- null when it is not offered. */

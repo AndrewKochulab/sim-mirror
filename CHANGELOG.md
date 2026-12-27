@@ -35,9 +35,10 @@ All notable changes to SimMirror are documented here. The format follows
   `--sim-mirror-font-size` says. [Under a finger](docs/embedding/web-component.md#what-stands-where).
 - A pinch that a device's connector cannot play is refused as *idb touches the screen with one finger at a time, so it
   cannot pinch or use two fingers*, without *The simulator did not take that* before it.
-- The viewer library is two scripts now: `dist/index.js` as before, and `dist/places.js`, which it loads the first time the
-  settings are opened. A bundler takes both along. A page that serves `index.js` by itself still shows and drives the
-  device; it serves `places.js` beside it to offer the settings.
+- The viewer library is two scripts now: `dist/index.js` as before, and `dist/places.js`, which it loads the first time
+  something is opened over or beside the device: the settings, where the device is, a film or a picture that was kept. A
+  bundler takes both along. A page that serves `index.js` by itself still shows, drives and records the device; it serves
+  `places.js` beside it for the settings, and to look at and save what was recorded.
 
 ### Added
 
@@ -49,6 +50,15 @@ All notable changes to SimMirror are documented here. The format follows
 - The answers about the settings carry the plain words: `said`, `hint`, `unit`, `common` and `names` at each setting,
   `said` and `under` at each section, and `tries_left` at a change that waits for its code. An older client may leave them
   unread, and the viewer shows an older daemon's settings by their names, as before.
+- **All the films and pictures kept, beside the device.** The viewer lists them together, newest first, each with a small
+  picture: look at one, save it, copy a picture, show it in the Finder, make a small copy for a pull request, or delete it
+  -- with ten seconds to take that back. What was just recorded, or photographed, is one press away.
+  [All that is kept](docs/recording.md#all-that-is-kept).
+- Record from the viewer keeps a GIF, or only a part of the screen: what is pressed next. A film that stopped by itself,
+  stutters or could not be made says so, with a way on.
+- `GET /recordings?pictures=true`, `DELETE /recordings/{id}` and its `back`, `copy` and `show`, and `around` in
+  `POST /recording`. A recording says its `kind`, `title`, who made it (`by`) and its small picture (`small`); the list
+  says what the server `offers`. Nothing that was there changed.
 - In the viewer: more than one device open at once; where a device believes it is -- a place, a way, or none -- from the
   bar; what is copied on this computer pasted into the device; a device drawn larger than the room; a mark where a
   finger pressed, swept or pinched; and the arrow keys through the tabs, the bar and each menu.

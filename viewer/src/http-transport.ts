@@ -81,6 +81,8 @@ export function createHttpTransport(options: HttpTransportOptions): SimMirrorTra
     return payload.data
   }
 
+  const one = (id: string) => `/recordings/${encodeURIComponent(id)}`
+
   const settings: Pick<SimMirrorTransport, 'settings' | 'changeSettings'> = options.settings
     ? {
       settings: () => call<SettingsView>('GET', '/settings'),
@@ -106,12 +108,21 @@ export function createHttpTransport(options: HttpTransportOptions): SimMirrorTra
       (await call<{ recording: RecordingState }>('POST', on('/recording'), { format: format ?? null, ...ask })).recording,
     stopRecording: async () => {
       // An older server says only what was kept.
-      const { recording, rendering } = await call<{ recording: Recording, rendering?: boolean }>(
+      const { recording, ...more } = await call<{ recording: Recording, rendering?: boolean, stopped_by_itself?: boolean }>(
         'DELETE', on('/recording'))
-      return rendering ? { ...recording, rendering } : recording
+      return {
+        ...recording, ...(more.rendering ? { rendering: true } : {}), ...(more.stopped_by_itself ? { stopped_by_itself: true } : {}),
+      }
     },
-    recordingFile: async (name) => (await send('GET', `/recordings/${encodeURIComponent(name)}`)).blob(),
+    recordingFile: async (name) => (await send('GET', one(name))).blob(),
     recordings: () => call<RecordingList>('GET', on('/recordings')),
+    kept: {
+      list: () => call<RecordingList>('GET', on('/recordings?pictures=true')),
+      delete: (id) => call('DELETE', one(id)),
+      bringBack: (id) => call('POST', `${one(id)}/back`, {}),
+      copy: async (id) => (await call<{ recording: Recording }>('POST', `${one(id)}/copy`, { preset: 'pr' })).recording,
+      show: (id) => call('POST', `${one(id)}/show`, {}),
+    },
     changeDevice: async (change) => (await call<{ said: string }>('POST', on('/device/settings'), change)).said,
     touch: () => call<TouchSetup>('GET', on('/device/touch')),
     setUpTouch: () => call<TouchSetup>('POST', on('/device/touch'), {}),
