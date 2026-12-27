@@ -10,21 +10,6 @@ Thanks for helping. Bug reports, compatibility reports, docs fixes, connectors a
 - For anything larger than a small fix, open an issue first so we can agree on the approach.
 - Security issues are reported privately: see [SECURITY.md](SECURITY.md).
 
-## Trying a build before its release
-
-Another project can install a commit. The Python side needs nothing for it: `uv pip install
-git+https://github.com/AndrewKochulab/sim-mirror@<commit>`; without a release's native helper, a Mac builds it on first
-use. npm cannot install a folder of a repository, so the viewer is written, built, to a branch of its own:
-
-```sh
-(cd viewer && npm ci && npm run build)
-sh scripts/preview_viewer.sh      # writes the branch build/viewer, and says the address to install
-git push origin build/viewer
-```
-
-The branch holds the package alone, with nothing in it to build. Name a commit of it, not the branch: the branch goes on
-with the next build.
-
 ## Setup
 
 You need macOS on Apple Silicon, Xcode, [uv](https://docs.astral.sh/uv/) and Node.js 20 or newer.
@@ -124,6 +109,21 @@ server: a list, dark and light, wide, narrow and touched by a finger. Each state
 `?state=ready&look=light&form=touch`. `npm run states:build` writes the page into one file, `viewer/states-dist/index.html`,
 that any browser opens. A new part of the viewer brings its states in a file of its own in `viewer/states/groups/`, and the
 tests open each of them.
+
+## Trying a build before its release
+
+Another project can install a commit. The Python side needs nothing for it: `uv pip install
+git+https://github.com/AndrewKochulab/sim-mirror@<commit>`; without a release's native helper, a Mac builds it on first
+use. npm cannot install a folder of a repository, so the viewer is written, built, to a branch of its own:
+
+```sh
+(cd viewer && npm ci && npm run build)
+sh scripts/preview_viewer.sh      # writes the branch build/viewer, and says the address to install
+git push origin build/viewer
+```
+
+The branch holds the package alone, with nothing in it to build. Name a commit of it, not the branch: the branch goes on
+with the next build.
 
 ## Rules the checks enforce
 
