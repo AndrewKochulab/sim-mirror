@@ -235,7 +235,8 @@ def _remove(files: list[Path]) -> bool:
 def _began(film: Recording) -> float:
     """When a film began, in seconds since 1970; never for a note that says no time."""
     with contextlib.suppress(ValueError):
-        return datetime.fromisoformat(film["started_at"]).timestamp()
+        # Python 3.10 does not read the Z a note's time ends in.
+        return datetime.fromisoformat(film["started_at"].replace("Z", "+00:00")).timestamp()
     return math.inf
 
 
