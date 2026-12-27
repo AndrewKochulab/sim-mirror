@@ -44,6 +44,12 @@ def create_page_router(static_dir: Path | None = STATIC_VIEWER) -> APIRouter:
             return HTMLResponse(NOT_BUILT, status_code=503, headers=NO_STORE)
         return FileResponse(path, media_type="text/html", headers=NO_STORE)
 
+    def assets() -> list[Path]:
+        """The bundle's own files: a name is looked up among them, and never becomes a path."""
+        if static_dir is None or not static_dir.is_dir():
+            return []
+        return [path for path in static_dir.iterdir() if path.is_file() and _ASSET_NAME.match(path.name)]
+
     @router.get("/viewer/{scope_id}")
     async def viewer_page(scope_id: str) -> Response:
         return page(VIEWER_PAGE, scope_id)
@@ -54,8 +60,8 @@ def create_page_router(static_dir: Path | None = STATIC_VIEWER) -> APIRouter:
 
     @router.get("/viewer-assets/{name}")
     async def viewer_asset(name: str) -> Response:
-        path = static_dir / name if static_dir is not None and _ASSET_NAME.match(name) else None
-        if path is None or not path.is_file():
+        path = next((asset for asset in assets() if asset.name == name), None)
+        if path is None:
             return Response(status_code=404)
         return FileResponse(path, media_type=MEDIA_TYPES.get(path.suffix))
 
