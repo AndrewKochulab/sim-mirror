@@ -1207,6 +1207,23 @@ async def test_mac_app_lifecycle_replaces_the_process_bound_session(tmp_path: Pa
     assert fake.signals == [(101, 15), (777, 15)]
 
 
+async def test_a_person_opens_a_mac_app_from_new_and_its_session_comes_back(tmp_path: Path) -> None:
+    from sim_mirror.core.mac_backend import MacBackend
+    from sim_mirror.platform.macos import MacApp
+    from sim_mirror.testing.macos import FakeMacOS
+
+    app = MacApp("dev.example.Sample", "Sample", "/Applications/Sample.app", 101)
+    connector = FakeConnector("mac-app", kinds=frozenset({"mac"}))
+    rig = DeviceRig(tmp_path, native=connector)
+    rig.manager.backends["mac"] = MacBackend(FakeMacOS(app).mac)
+    await use(rig, "sim_device", {"action": "choose", "udid": app.id})
+    before, person = rig.manager.instance(CALLER.scope), dataclasses.replace(CALLER, person=True)
+    launch = {"action": "launch", "bundle_id": app.bundle_id, "relaunch": True}
+    assert "relaunched" in said(await use(rig, "sim_app", launch, caller=person))
+    now = rig.manager.instance(CALLER.scope)
+    assert now is not None and now is not before and now.session is not None
+
+
 def test_mac_install_accepts_native_and_ipad_bundles_with_the_same_root_rules(tmp_path: Path) -> None:
     from sim_mirror.tools.app import installable
     from sim_mirror.tools.results import ToolRefused

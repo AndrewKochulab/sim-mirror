@@ -17,7 +17,7 @@ from fastapi import APIRouter
 from jsonschema import Draft202012Validator
 from PIL import Image
 from referencing import Registry, Resource
-from tests.unit.server.test_routes import PRO_MAX_UDID, Served, served
+from tests.unit.server.test_routes import PRO_MAX_UDID, SMALL_UDID, Served, served
 
 from sim_mirror.connectors.base import SERVED, Capability, Shot, with_calls
 from sim_mirror.connectors.idb import connector as idb
@@ -31,6 +31,7 @@ from sim_mirror.server.http_routes import create_http_router
 from sim_mirror.server.place_routes import REFUSED_HEADER, add_place_routes
 from sim_mirror.testing.fakes import BOOTED_UDID, FULL_CONTROL
 from sim_mirror.testing.rig import VIEW_ONLY, scope
+from sim_mirror.tools.context import NOT_RUNNING
 
 ROUTE = "/api/v1/scopes/tp-1"
 APP = "com.example.probe.notes"
@@ -117,6 +118,18 @@ def picture_of(colour: str, form: str = "JPEG") -> bytes:
     held = io.BytesIO()
     Image.new("RGB", (402, 874), colour).save(held, format=form)
     return held.getvalue()
+
+
+def crashed(site: Served, name: str, app: str, **ran_on: str) -> None:
+    """A crash report in the Mac's folder, naming where the app ran as `ran_on` has it."""
+    folder = site.rig.root / "crashes"
+    folder.mkdir(exist_ok=True)
+    body = json.dumps({**ran_on, "exception": {"type": "EXC_CRASH", "signal": "SIGABRT"}})
+    (folder / f"{name}.ips").write_text(json.dumps({"bundleID": app, "platform": 7}) + "\n" + body.replace("/", "\\/"))
+
+
+def group_of(udid: str) -> str:
+    return f"com.apple.CoreSimulator.SimDevice.{udid}"
 
 
 def running() -> str:
@@ -301,17 +314,42 @@ async def test_the_log_comes_in_pages_from_the_newest(site: Served) -> None:
 
 async def test_the_crashes_come_in_pages_too_and_name_where_each_report_is(site: Served) -> None:
     await up(site)
-    folder = site.rig.root / "crashes"
-    assert (await found(site, "GET", "/crashes"))["said"] == "no crash of a simulator's app in the last 86400s"
-    folder.mkdir()
+    none = (await found(site, "GET", "/crashes"))["said"]
+    assert none.startswith("no crash of an app on ") and none.endswith("in the last 86400s")
     for n in range(3):
-        head = json.dumps({"bundleID": APP if n else "com.example.other", "platform": 7})
-        body = json.dumps({"exception": {"type": "EXC_CRASH", "signal": "SIGABRT"}})
-        (folder / f"Notes-{n}.ips").write_text(f"{head}\n{body}")
+        crashed(site, f"Notes-{n}", APP if n else "com.example.other", coalitionName=group_of(BOOTED_UDID))
     page = await found(site, "GET", "/crashes", lines=1, app=APP)
     assert len(page["crashes"]) == 1 and page["more"] is True
     assert page["crashes"][0]["ended"] == "EXC_CRASH (SIGABRT)" and page["crashes"][0]["report"].endswith(".ips")
     assert len((await found(site, "GET", "/crashes"))["crashes"]) == 3
+
+
+async def test_a_crash_on_another_simulator_or_on_none_it_names_is_not_told(site: Served) -> None:
+    await up(site)
+    crashed(site, "theirs", "com.example.unreleased", coalitionName=group_of(PRO_MAX_UDID))
+    crashed(site, "nowhere", "com.example.unreleased")
+    crashed(site, "folder", APP, procPath=f"/Users/USER/Library/Developer/CoreSimulator/Devices/{BOOTED_UDID}/data/N")
+    page = await found(site, "GET", "/crashes")
+    assert [Path(crash["report"]).stem for crash in page["crashes"]] == ["folder"]
+    assert "unreleased" not in json.dumps(page) and page["more"] is False
+
+
+@pytest.mark.parametrize("path", ["/x\x00.app", "/" + "a" * 5000 + ".app"], ids=["nul", "long"])
+async def test_a_path_no_file_can_have_is_refused_in_words(site: Served, path: str) -> None:
+    await up(site)
+    answer = await ask(site, "POST", "/apps", {"path": path}, status=400)
+    assert answer.headers[REFUSED_HEADER] == "bad_arguments"
+
+
+@pytest.mark.parametrize("save", [False, True], ids=["compare", "save"])
+@pytest.mark.parametrize("name", ["~nobody-of-that-name/x.png", "a" * 300 + ".png"], ids=["home", "long"])
+async def test_a_picture_no_file_can_be_is_refused_in_words(site: Served, name: str, save: bool) -> None:
+    await up(site)
+    async with site.http() as http:
+        answer = await http.post(f"{ROUTE}/checks/compare", json={"reference": name, "save_baseline": save})
+    # Whether a name is too long is found as the path is read or as the file is, by the version of Python.
+    assert answer.status_code == 400 or (answer.status_code in (404, 502) and "a" * 300 in name), answer.text
+    assert answer.headers[REFUSED_HEADER] in ("bad_arguments", "not_found", "failed")
 
 
 async def test_a_state_is_saved_and_put_back(site: Served) -> None:
@@ -352,6 +390,43 @@ async def test_a_web_page_is_read_and_no_script_of_a_persons_is_run(site: Served
 async def test_a_check_there_is_no_such_of_is_not_found(site: Served) -> None:
     await up(site)
     await ask(site, "POST", "/checks/everything", {}, status=422)
+
+
+# -- a device stopped meanwhile, and another one's guards --------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("method", "path", "body", "needs"), CALLS, ids=IDS)
+async def test_a_device_stopped_since_the_person_pressed_stays_stopped(
+    site: Served, monkeypatch: pytest.MonkeyPatch, method: str, path: str, body: Any, needs: Capability
+) -> None:
+    await up(site)
+    call, asked = site.runtime.tools.call, len(site.rig.argv())
+
+    async def stopped_first(*given: Any) -> Any:
+        await site.runtime.manager.stop(scope(), shutdown_device=True)
+        return await call(*given)
+
+    monkeypatch.setattr(site.runtime.tools, "call", stopped_first)
+    answer = await ask(site, method, path, body, status=409)
+    assert answer.json()["detail"] == NOT_RUNNING and answer.headers[REFUSED_HEADER] == "unavailable"
+    assert site.runtime.manager.instance(scope()) is None
+    assert not [args for args in site.rig.argv()[asked:] if args[:2] == ("simctl", "boot")]
+
+
+async def test_every_look_is_of_one_device_since_another_has_guards_of_its_own(site: Served) -> None:
+    await up(site)
+    other = await site.runtime.manager.ensure(scope(), PRO_MAX_UDID)
+    assert other.task is not None
+    await other.task
+    other.busy = "running tests"
+    asked = len(site.rig.argv())
+    for udid in (PRO_MAX_UDID, SMALL_UDID):
+        looks = {"devices": [udid], "appearance": ["dark"]}
+        answer = await ask(site, "POST", "/checks/looks", looks, status=400)
+        assert "of one device" in answer.json()["detail"] and answer.headers[REFUSED_HEADER] == "bad_arguments"
+    assert len(site.rig.argv()) == asked and site.runtime.manager.instance(scope(), SMALL_UDID) is None
+    by_name = await ask(site, "POST", "/checks/looks", {"appearance": ["dark"]}, status=409, udid=PRO_MAX_UDID)
+    assert by_name.headers[REFUSED_HEADER] == "busy"
 
 
 # -- a person beside agents ------------------------------------------------------------------------------------------
