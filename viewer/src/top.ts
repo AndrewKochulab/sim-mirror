@@ -7,6 +7,7 @@
  * and the plus opens another. A tab is only what this view shows: closing one lets nothing go. In a narrow view, or one
  * that shows one device, its name stands there and opens the same list.
  */
+import { along } from './dom'
 import { escapeHTML } from './escape'
 import type { IconName, IconRenderer } from './icons'
 import type { Connection, Device, DeviceKind, DeviceState } from './protocol.generated'
@@ -109,11 +110,9 @@ export function createTop({ el, icon, onTab, onUntab }: TopOptions): Top {
     const all = [...tabs.querySelectorAll<HTMLElement>('[role="tab"]')]
     const at = all.indexOf((event.target as HTMLElement).closest<HTMLElement>('[role="tab"]')!)
     if (at < 0) return
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[event.key]
-    if (to !== undefined) {
-      event.preventDefault()
-      const pin = all[(to + all.length) % all.length].dataset.smvTab!
-      onTab(pinOf(pin))
+    const to = along(event, all, at)
+    if (to) {
+      onTab(pinOf(to.dataset.smvTab!))
       tabs.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()
     } else if (event.key === 'Delete' && all.length > 1) {
       event.preventDefault()

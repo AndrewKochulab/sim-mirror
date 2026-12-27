@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * Everything else, behind the dots: what a narrow bar has no room for, what is copied here put into the device, which
- * device the project uses, where the view stands, and the two ways to end -- letting the device go, and shutting it
- * down. A row is there only when it can be done.
+ * device the project uses, where the view stands, what the page around it brings, and the two ways to end -- letting the
+ * device go, and shutting it down. A row is there only when it can be done.
  */
 import { isReal } from './device-kind'
 import { BAR_BUTTONS } from './bar'
+import type { HostAction } from './host'
 import type { Row } from './menu'
 import type { Capability, Device, PanelButton } from './protocol.generated'
 
@@ -27,6 +28,8 @@ export interface MoreState {
   /** Where the view would go: out of the page into a window, or back; null where it cannot. */
   place: 'window' | 'dock' | null
   pageHref: string | null
+  /** What the page around the view can do. */
+  actions: readonly HostAction[]
 }
 
 export function moreRows(state: MoreState): Row[][] {
@@ -63,6 +66,7 @@ export function moreRows(state: MoreState): Row[][] {
       },
       narrow && menus.settings && { label: 'Settings', icon: 'settings', data: { smv: 'settings' } },
     ),
+    state.actions.map(({ id, label, icon }) => ({ label, icon, data: { smv: 'host', smvHost: id } })),
     rows(
       {
         label: 'Let it go', icon: 'close', data: { smv: 'stop' },

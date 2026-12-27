@@ -52,6 +52,10 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Added
 
+- A page can say in its own words who uses the device: `usage="host"` on `<sim-mirror>`, or `usage: 'host'`, leaves the
+  viewer's line about it out. Its `actions` stand behind the dots of the device and of each film and picture kept, and get
+  the file they were pressed on; `sim-mirror:saved` tells it what was recorded or photographed.
+  [What the page brings of its own](docs/embedding/web-component.md#what-the-page-brings-of-its-own).
 - `sim-mirror token renew` puts a new token in the place of one: its client keeps its id, its recordings and the tokens it
   made. `sim-mirror token recordings` gives a host what an earlier one recorded.
   [Making a host](docs/embedding/shared-daemon.md#making-a-host).

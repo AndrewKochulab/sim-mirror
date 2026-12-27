@@ -4,6 +4,7 @@
  * and where it is, and everything else behind the dots. What the device cannot do is not there, nor what the transport
  * has no call for; a narrow view keeps what matters most and has the rest behind the dots too.
  */
+import { along } from './dom'
 import { buttonsOf } from './device-kind'
 import type { IconName, IconRenderer } from './icons'
 import type { Capability, Device, PanelButton } from './protocol.generated'
@@ -79,11 +80,7 @@ export function createBar(el: HTMLElement, icon: IconRenderer): Bar {
   const onKey = (event: KeyboardEvent) => {
     const all = [...bar.querySelectorAll<HTMLButtonElement>('button')]
       .filter((one) => !one.disabled && !one.closest('[hidden]'))
-    const at = all.indexOf((event.target as HTMLElement).closest('button')!)
-    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: all.length - 1 }[event.key]
-    if (at < 0 || to === undefined) return
-    event.preventDefault()
-    all[(to + all.length) % all.length].focus()
+    along(event, all, all.indexOf((event.target as HTMLElement).closest('button')!))?.focus()
   }
   bar.addEventListener('keydown', onKey)
 

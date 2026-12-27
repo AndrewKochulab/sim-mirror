@@ -18,8 +18,9 @@ import { pickerMarkup } from './device-picker'
 import { createDisplayMenu, type DisplayMenu } from './display-menu'
 import { escapeHTML } from './escape'
 import type { Foot } from './foot'
+import type { HostAction, SavedFile } from './host'
 import type { IconRenderer } from './icons'
-import { loadPlaces } from './load-places'
+import { loadPlaces, NOT_LOADED } from './load-places'
 import { groupsMarkup } from './menu'
 import { moreRows } from './more-menu'
 import { createNote } from './note'
@@ -84,13 +85,17 @@ export interface ControlsOptions {
   /** This page can show the server's film. */
   decodes(): boolean
   /** The page is SimMirror's own, opened from a terminal. */
-  terminal: boolean
+  terminal?: boolean
   /** Show the device again, after nobody looked. */
   onShow(): void
   /** The device this view shows instead of the scope's own, by UDID, as the view was made; null to follow its own. */
   device?: string | null
   /** Told when a person picks what this view shows: a device's UDID, or null to follow the scope's own again. */
   onDevice?(udid: string | null): void
+  /** What the page around the view can do. */
+  actions?: readonly HostAction[]
+  /** Told of each film and picture made here, once it is kept. */
+  onSaved?(saved: SavedFile): void
   /** Told the settings each time they are read or changed here. */
   onSettings(view: SettingsView): void
 }
@@ -158,7 +163,7 @@ export function createControls(options: ControlsOptions): Controls {
     ? createSaved({
       root: el, row: q('[data-smv-row]'), toggle: button('beside'), icon, layers, toast, calls: kept,
       recordings: recordings?.bind(transport), file: recordingFile.bind(transport), tell: (message) => note.sayText(message),
-      onChange: () => stage.fit(),
+      onChange: () => stage.fit(), actions: options.actions,
     })
     : null
   const recording: RecordingControl | null = startRecording && stopRecording && saved
@@ -170,7 +175,7 @@ export function createControls(options: ControlsOptions): Controls {
         stopRecording: stopRecording.bind(transport),
         recordings: recordings?.bind(transport),
       },
-      device: () => stream.device, can: () => can(), onPick: (take) => input.takeNext(take), onPart: mark,
+      device: () => stream.device, can: () => can(), onSaved: options.onSaved, onPick: (take) => input.takeNext(take), onPart: mark,
       gif: readSettings && (async () => {
         const { settings: all } = await readSettings.call(transport)
         const [width, fps] = ['recording.gif_width', 'recording.gif_fps'].map((path) => all.find((one) => one.path === path)?.value)
@@ -185,7 +190,7 @@ export function createControls(options: ControlsOptions): Controls {
   let where: PlaceMenu | null = null
   async function openWhere(from?: HTMLElement): Promise<void> {
     const places = await loadPlaces(el).catch(() => null)
-    if (!places) return note.sayText('The places could not be loaded. Load the page again.')
+    if (!places) return note.sayText(NOT_LOADED)
     where ??= places.createPlaceMenu({ ...looks!, toggle: button('where'), panel: menus.where })
     where.open(from)
   }
@@ -328,6 +333,7 @@ export function createControls(options: ControlsOptions): Controls {
     turn: () => void ask('turn', calls.turn!),
     picture: (from) => void ask('picture', calls.keepPicture!, (id) => {
       saved?.changed()
+      options.onSaved?.({ id, kind: 'picture', file: id })
       toast.tell({ title: 'Picture taken', way: saved?.offered ? { label: 'Look at it', press: () => saved.look(id, from) } : undefined })
     }),
     devices: openPicker,
@@ -372,6 +378,7 @@ export function createControls(options: ControlsOptions): Controls {
     start: () => stream.restart(),
     zoom: () => stage.setBigger(!stage.bigger),
     close: () => options.onClose?.(),
+    host: (target) => options.actions!.find((one) => one.id === target.dataset.smvHost)!.run(null),
   }
 
   function onClick(event: Event): void {
@@ -387,7 +394,7 @@ export function createControls(options: ControlsOptions): Controls {
     } else if (action !== undefined && PRESSED.has(action)) {
       stream.send({ type: 'button', name: action as PanelButton })
     } else if (action !== undefined) {
-      actions[action]?.(behind && !target.dataset.smvDevice ? button('more') : target)
+      actions[action]?.(behind && !target.dataset.smvDevice && !target.dataset.smvHost ? button('more') : target)
     }
   }
   el.addEventListener('click', onClick)
@@ -407,13 +414,14 @@ export function createControls(options: ControlsOptions): Controls {
       tab: open.many ? { pinned: open.pinned, own: open.own } : null,
       place: placement === 'page' || !options.onPlace ? null : placement === 'dock' ? 'window' : 'dock',
       pageHref: placement === 'page' ? null : options.pageHref ?? null,
+      actions: options.actions ?? [],
     }
   }
 
   /** What can be offered here, for what the view says. */
   const can = (): Offers => ({
     settings: settings !== null, pick: hello === null || hello.capabilities.includes('device_list'), beside: open.many,
-    terminal: options.terminal, mac: onThisMac(),
+    terminal: options.terminal ?? false, mac: onThisMac(),
   })
 
   /** Say what is so of the device while its picture is there. */

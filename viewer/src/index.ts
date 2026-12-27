@@ -5,6 +5,7 @@ export type { Placement, ViewerOptions, ViewerState, ViewHandle } from './viewer
 export { createHttpTransport, TransportError } from './http-transport'
 export type { HttpTransportOptions } from './http-transport'
 export type { SimMirrorTransport } from './transport'
+export type { HostAction, PressedFile, SavedFile, Usage } from './host'
 export { defineSimMirrorElement, ELEMENT_NAME, SimMirrorElement } from './element'
 export { ICON_NAMES, lucideSvg } from './icons'
 export type { IconName, IconRenderer } from './icons'

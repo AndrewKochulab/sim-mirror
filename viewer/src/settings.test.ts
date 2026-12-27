@@ -74,7 +74,7 @@ describe('the settings of a view', () => {
     const { settings, tell } = setup()
     vi.mocked(loadPlaces).mockRejectedValueOnce(new Error('gone')).mockRejectedValueOnce(new Error('gone'))
     await settings.toggle()
-    expect([settings.isOpen, tell.mock.calls]).toEqual([false, [['The settings could not be loaded. Load the page again.']]])
+    expect([settings.isOpen, tell.mock.calls]).toEqual([false, [['It could not be loaded. Load the page again.']]])
     const loading = settings.toggle()
     settings.close()
     await loading

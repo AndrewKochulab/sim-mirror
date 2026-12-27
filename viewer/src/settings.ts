@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** The settings as the viewer has them: a panel (`settings-panel.ts`) that is loaded the first time it is opened. */
-import { loadPlaces } from './load-places'
+import { loadPlaces, NOT_LOADED } from './load-places'
 import type { SettingsPanel, SettingsPanelOptions } from './settings-panel'
 
 export function createSettings(options: SettingsPanelOptions): SettingsPanel {
@@ -16,7 +16,7 @@ export function createSettings(options: SettingsPanelOptions): SettingsPanel {
       panel = createSettingsPanel(options)
     } catch {
       if (coming !== mine) return
-      options.tell('The settings could not be loaded. Load the page again.')
+      options.tell(NOT_LOADED)
     }
     coming = null
     if (panel) await open(panel)
