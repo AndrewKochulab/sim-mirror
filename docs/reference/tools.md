@@ -288,7 +288,7 @@ Offered while `build.tools` is on, and refused per call where the host allows no
 
 ## `sim_test`
 
-Run the scheme's tests (unit and UI; an Android project's instrumented tests) on your device, or on another one with destination. Answers with the counts and each failure where it happened, named as only_testing takes it back -- or, when the tests do not build, with the compile errors. While they run your device takes no sim_act steps. A test that fails, is retried and then passes is reported as flaky: worth knowing before you treat a green run as a fix.
+Run the scheme's tests (unit and UI; an Android project's instrumented tests) on your device, or on another one with destination. Answers with the counts and each failure where it happened, named as only_testing takes it back -- or, when the tests do not build, with the compile errors. While they run your device takes no sim_act steps. A test that fails, is retried and then passes is reported as flaky: worth knowing before you treat a green run as a fix. coverage, checker, until_failure, language and region are Xcode's: an Android project's tests take none.
 
 Offered while `build.tools` is on, and refused per call where the host allows no commands. Needs a connector that can do `app_install`, `app_launch`, `lifecycle`.
 
@@ -308,5 +308,10 @@ Offered while `build.tools` is on, and refused per call where the host allows no
 | `skip_testing` | array of string | 0 to 50 items; tests as a failure names them: AppTests, AppTests/LoginTests or AppTests/LoginTests/testLogin | no |
 | `test_plan` | string | one of the scheme's test plans; leave out to run what the scheme runs by default | no |
 | `retries` | integer | 0 to 3; more goes for a failing test | no |
+| `until_failure` | integer | 2 to 100; run each test again until it fails, at most this many times: for one that fails now and then. Name it with only_testing. Not with retries | no |
+| `coverage` | boolean | also say how much of the app's code ran, and how that changed since the same tests ran before | no |
+| `checker` | string | `memory`, `threads`; build and run with a checker: memory (used after it was freed, or past its end) or threads (data races; not on a real device). Slower, and the app is built anew | no |
+| `language` | string | the language the tests run in, such as de or zh-Hans | no |
+| `region` | string | the region they run in, such as DE | no |
 | `destination` | object | another simulator on this Mac: {"name": "iPhone 17"} or {"udid": ...}, with "runtime": "iOS 26.5" to choose between simulators of one name; for an Android device, another one running here | no |
 | `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |

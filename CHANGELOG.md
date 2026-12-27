@@ -23,6 +23,9 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Added
 
+- `sim_test` takes more of what Xcode can do: `coverage` (how much of the app's code ran, and how that changed since the
+  same tests ran before), `checker` (`memory` or `threads`), `until_failure` (run a test again until it fails) and the
+  `language` and `region` the tests run in. None is on unless it is asked for. [Test runs](docs/test-runs.md).
 - In the viewer: more than one device open at once; where a device believes it is -- a place, a way, or none -- from the
   bar; what is copied on this computer pasted into the device; a device drawn larger than the room; a mark where a
   finger pressed, swept or pinched; and the arrow keys through the tabs, the bar and each menu.

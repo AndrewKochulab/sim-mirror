@@ -43,6 +43,7 @@ from sim_mirror.build.checkouts import FOLDER_MAX, build_folder_for
 from sim_mirror.build.derived import checkout_folder, checkout_top, mark, prune
 from sim_mirror.build.destination import ANDROID, SIMULATORS, choose_destination, described
 from sim_mirror.build.queue import Queue
+from sim_mirror.build.run_options import RunOptions, run_options
 from sim_mirror.build.stamp import discard
 from sim_mirror.build.xcodebuild import Build, BuildRefused, BuildRunner
 from sim_mirror.config.model import SimConfig
@@ -309,11 +310,20 @@ async def _team(ctx: ToolContext, config: SimConfig, folder: Path) -> str:
     return found.team if found else ""
 
 
+def _options(args: dict[str, Any]) -> RunOptions:
+    """What a test run is asked for beside its tests, or a refusal of what is no such thing."""
+    try:
+        return run_options(args)
+    except ValueError as exc:
+        raise ToolRefused(str(exc)) from exc
+
+
 async def _run(args: dict[str, Any], ctx: ToolContext, kind: str) -> Result:
     runner, home = _builds(ctx)
     wait_s = whole_arg(args.get("wait_s"), BUILD_WAIT_S, BUILD_WAIT_BOUNDS, "wait_s")
     if args.get("build_id") is not None:
         return await _result(runner, ctx, args["build_id"], wait_s)
+    options = _options(args)
     folder, notes = working_folder(args, ctx, home)
     config = ctx.settings_for(folder) if ctx.settings_for is not None and folder != home else ctx.config
     if kind == "build" and args.get("destination") is not None:
@@ -355,6 +365,7 @@ async def _run(args: dict[str, Any], ctx: ToolContext, kind: str) -> Result:
             skip_testing=args.get("skip_testing"),
             test_plan=args.get("test_plan"),
             retries=whole_arg(args.get("retries"), 0, TEST_RETRIES_BOUNDS, "retries"),
+            options=options,
             warnings=flag_arg(args.get("warnings"), "warnings"),
             test_diagnostics=config.build_test_diagnostics,
             team=await _team(ctx, config, folder) if is_device_udid(udid) else "",

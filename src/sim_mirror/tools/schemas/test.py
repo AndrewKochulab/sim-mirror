@@ -7,6 +7,7 @@ from typing import Any
 
 from sim_mirror.build.destination import KEYS as DESTINATION_KEYS
 from sim_mirror.build.destination import TEXT_MAX as DESTINATION_TEXT_MAX
+from sim_mirror.build.run_options import CHECKERS, LANGUAGE, REGION, UNTIL_FAILURE_BOUNDS
 from sim_mirror.build.runner import TEST_ID_MAX, TESTS_MAX
 from sim_mirror.tools.schemas.build import BUILD_PROPERTIES, NAME
 from sim_mirror.tools.schemas.common import Schema, schema
@@ -34,7 +35,8 @@ SCHEMA: Schema = (
     "one with destination. Answers with the "
     "counts and each failure where it happened, named as only_testing takes it back -- or, when the tests do not "
     "build, with the compile errors. While they run your device takes no sim_act steps. A test that fails, is "
-    "retried and then passes is reported as flaky: worth knowing before you treat a green run as a fix.",
+    "retried and then passes is reported as flaky: worth knowing before you treat a green run as a fix. "
+    "coverage, checker, until_failure, language and region are Xcode's: an Android project's tests take none.",
     schema(
         {
             **BUILD_PROPERTIES,
@@ -49,6 +51,34 @@ SCHEMA: Schema = (
                 "minimum": TEST_RETRIES_BOUNDS[0],
                 "maximum": TEST_RETRIES_BOUNDS[1],
                 "description": "more goes for a failing test",
+            },
+            "until_failure": {
+                "type": "integer",
+                "minimum": UNTIL_FAILURE_BOUNDS[0],
+                "maximum": UNTIL_FAILURE_BOUNDS[1],
+                "description": "run each test again until it fails, at most this many times: for one that fails now "
+                "and then. Name it with only_testing. Not with retries",
+            },
+            "coverage": {
+                "type": "boolean",
+                "description": "also say how much of the app's code ran, and how that changed since the same tests ran "
+                "before",
+            },
+            "checker": {
+                "type": "string",
+                "enum": list(CHECKERS),
+                "description": "build and run with a checker: memory (used after it was freed, or past its end) or "
+                "threads (data races; not on a real device). Slower, and the app is built anew",
+            },
+            "language": {
+                "type": "string",
+                "pattern": LANGUAGE,
+                "description": "the language the tests run in, such as de or zh-Hans",
+            },
+            "region": {
+                "type": "string",
+                "pattern": REGION,
+                "description": "the region they run in, such as DE",
             },
             "destination": _DESTINATION,
         }

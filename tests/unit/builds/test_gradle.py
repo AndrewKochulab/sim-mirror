@@ -23,6 +23,7 @@ from sim_mirror.build.gradle import (
     task,
     variant_of,
 )
+from sim_mirror.build.run_options import RunOptions
 from sim_mirror.build.runner import Build, BuildRefused, Runner
 from sim_mirror.build.source import Source
 from sim_mirror.build.stamp import APK_STAMP, apk_stamp
@@ -232,6 +233,8 @@ async def test_what_means_nothing_to_gradle_is_refused_before_it_starts(rig: Rig
             await rig.begin(**{option: value})
     with pytest.raises(BuildRefused, match="a Gradle build has no test plans"):
         await rig.begin("test", test_plan="Smoke")
+    with pytest.raises(BuildRefused, match="a Gradle build's tests take no coverage, checker: that is Xcode's"):
+        await rig.begin("test", options=RunOptions(coverage=True, checker="memory"))
     with pytest.raises(BuildRefused, match="only_testing names a test class, or one test of it"):
         await rig.begin("test", only_testing=["dev.example.Main Test"])
     with pytest.raises(BuildRefused, match="no Android SDK is set up here"):

@@ -289,6 +289,8 @@ class GradleToolchain:
                     f"{name} names an Xcode project; an Android device's build is the Gradle build in the folder, "
                     "so leave it out"
                 )
+        if asked := request.options.asked():
+            raise BuildRefused(f"a Gradle build's tests take no {', '.join(asked)}: that is Xcode's, so leave it out")
         if request.test_plan is not None:
             raise BuildRefused("a Gradle build has no test plans; name its tests with only_testing instead")
         project = find_build(request.folder)
