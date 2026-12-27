@@ -42,7 +42,7 @@ from collections.abc import Awaitable, Collection
 from typing import Any, Protocol
 
 from sim_mirror.config.model import SimConfig
-from sim_mirror.connectors.base import Capability, ConnectorError, DeviceSession
+from sim_mirror.connectors.base import Capability, ConnectorError, DeviceSession, with_calls
 from sim_mirror.core.events import Event
 from sim_mirror.core.instance import READY, STALLED, DeviceInstance
 from sim_mirror.core.manager import STOPPED_REASON, DeviceManager
@@ -188,7 +188,7 @@ class ScreenRelay:
         hello = server_hello(
             encodings=offered,
             connector=instance.connector,
-            capabilities=capability_names(instance.capabilities),
+            capabilities=capability_names(with_calls(instance.capabilities)),
             fallback_reason=instance.fallback_reason,
         )
         await self._within(self._socket.send_text(json.dumps(hello)))

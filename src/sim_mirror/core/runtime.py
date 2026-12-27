@@ -99,6 +99,12 @@ UNSETTLED = frozenset(
 )
 
 
+#: The checks that change a device again and again while they run: a person's holds it meanwhile, and waits its turn.
+LONG_CHECKS = frozenset({"sim_motion", "sim_matrix"})
+#: How a person is named where an agent has a title.
+PERSON = "a person"
+
+
 def default_recordings(
     xcrun: XcrunRunner,
     copy: HostCopy,
@@ -517,6 +523,46 @@ class Runtime:
             if fields and isinstance(result.get("structuredContent"), dict):
                 result["structuredContent"]["told"] = notes
         return result
+
+    async def press(self, scope: Scope, name: str, arguments: dict[str, Any], *, udid: str | None = None) -> Result:
+        """What a person at a viewer asks of a device, done by the same code as an agent's call of that tool, and
+        answered in fields: on the scope's own device, or on the one of its devices `udid` names, never bringing one up.
+
+        A person never waits for an agent (`core.actions`), and what keeps agents off -- observe mode, a pause, another
+        agent at work, ``agent.tools`` off -- does not keep a person off: they press the device itself just the same.
+        Agents do wait, as for any touch of a person's, and read the screen again before they trust a ref. A build or a
+        test run keeps the device to itself, and `LONG_CHECKS` take it only once no agent's call is under way on it,
+        and keep agents off until they end. What a person may install is the host's `Policy` to say, as for agents."""
+        why = await self.manager.unavailable(scope)
+        if why:
+            return refused(why, "not_allowed", fields=True)
+        instance = self.manager.instance(scope, udid)
+        if instance is None or instance.session is None:
+            return refused("the device is not running; start it first", "unavailable", fields=True)
+        caller = Caller(scope, key=f"person:{scope.id}", title=PERSON, person=True)
+        context = dataclasses.replace(
+            self.tool_context(caller), fields=True, named=instance.udid, per_agent=False, selections=None
+        )
+        context = dataclasses.replace(context, config=dataclasses.replace(context.config, agent_observe=False))
+        changing = changes_device(name, arguments) or arguments.get("baseline") == "reset"
+        if changing and instance.busy:
+            return refused(f"the device is busy: {instance.busy}", "busy", fields=True)
+        held = changing and name in LONG_CHECKS
+        if held:
+            holder = self.drivers.holder(caller, instance)
+            if instance.driver is not None and instance.driver.key == caller.key:
+                return refused("a check of yours runs on this device already", "busy", fields=True)
+            if holder is not None and holder.calls > 0:
+                said = f"{holder.title} is working on {instance.name} right now; try again once it has done its step"
+                return refused(said, "held", fields=True)
+            self.drivers.take(caller, instance, exclusive=False, steal=True)
+        if changing:
+            instance.person_touch_at = self.clock()
+        try:
+            return await self.tools.call(name, arguments, context)
+        finally:
+            if held:
+                self.drivers.let_go(caller.key, [instance])
 
     async def _drifted(self, caller: Caller, per_agent: bool) -> list[str]:
         """That this agent's device no longer matches its saved baseline, at the agent's first call on it that finds it

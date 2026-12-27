@@ -138,6 +138,39 @@ Under the prefix you give each router:
 
 Person routes answer `{"ok": true, "data": …}`; refusals are HTTP errors with a `detail`.
 
+### What a person can ask for
+
+`create_http_router` also has a route for what an agent can do on a device, so a page of yours can offer it. Each is
+the agents' tool, called by the person: the same code, the same bounds, the same fields
+([answers in fields](../answers-in-fields.md)), with the tool's text as `said`.
+
+| Route | Does |
+|---|---|
+| `POST /device/rotate` | `{"to": "landscape_left"}` turns the device |
+| `POST /device/settings` | How it looks, and where it believes it is: a place, or a way it moves along |
+| `POST /pictures` | Keeps a picture of the screen in the recordings folder, with an optional `label` and `region` |
+| `GET /apps`, `POST /apps` | The apps installed; `{"path": …}` installs a built one from a folder `Policy.install_roots` names |
+| `GET /apps/{id}` | One app, with what it may use as the device has it: read, never changed |
+| `POST /apps/{id}/launch`, `POST /apps/{id}/close` | `{"fresh": true}` starts it from new, `args` are its launch arguments |
+| `POST /link` | Opens a `url` on the device |
+| `GET /logs`, `GET /crashes` | A page: `lines` of it, `skip` for those read already, `since_s`, `app`; `filter` for the log |
+| `GET /state`, `PUT /state`, `DELETE /state` | How the device is and what was saved; save this; put the saved one back |
+| `GET /elements` | What is on the screen, as an agent reads it |
+| `POST /checks/audit`, `/compare`, `/looks`, `/motion` | `sim_audit`, `sim_compare`, `sim_matrix` and `sim_motion`, with their arguments |
+| `POST /web` | `sim_web`, all but `eval` |
+
+Each takes `?udid=` for another device of the scope, and none starts a device: without one running they answer 409. What
+the device's connector cannot do is 409 too, and the reason's [code](../answers-in-fields.md#when-it-was-not-done) is in
+the `Sim-Mirror-Refused` header. `passed` is `false` where a call was made and found something wrong, such as a picture
+that differs.
+
+Offer only what the server's hello says: `rotate`, `apps`, `logs`, `state` and `checks` are among its capabilities where
+there is something to ask. A server older than these routes says neither `apps`, `state` nor `checks`.
+
+A person never waits for an agent, and what keeps agents off a device -- observe mode, a pause, another agent at work
+-- does not keep a person off. A build or a test run does. The checks that play for a while, `/looks` and `/motion`, wait
+for an agent's call that is under way, and keep agents off until they are done.
+
 ## Settings
 
 The viewer's [settings panel](../settings.md) appears wherever its transport can read settings. A host that already

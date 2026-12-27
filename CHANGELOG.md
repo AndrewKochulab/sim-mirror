@@ -23,6 +23,13 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Added
 
+- A person's page can do what an agent can: turn the device, keep a picture, list, install, open and close its apps, open
+  a link, read the log and the crashes in pages, save how the device is and put that back, read what is on the screen,
+  and make the checks. The routes come with `create_http_router`, so a host has them without a change, and the server's
+  hello says `apps`, `state` and `checks` where there is something to offer.
+  [What a person can ask for](docs/embedding/python-fastapi.md#what-a-person-can-ask-for).
+- `sim_app` lists the apps installed (`list`) and how a simulator's apps crashed (`crashes`), and reads its log further
+  back (`skip`).
 - `sim_test` takes more of what Xcode can do: `coverage` (how much of the app's code ran, and how that changed since the
   same tests ran before), `checker` (`memory` or `threads`), `until_failure` (run a test again until it fails) and the
   `language` and `region` the tests run in. None is on unless it is asked for. [Test runs](docs/test-runs.md).

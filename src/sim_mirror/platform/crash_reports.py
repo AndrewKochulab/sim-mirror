@@ -44,14 +44,14 @@ def reports_dir(env: Mapping[str, str], home: Path | None = None) -> Path:
     return (home if home is not None else Path.home()) / "Library" / "Logs" / "DiagnosticReports"
 
 
-def new_reports(folder: Path, since: float, bundle_id: str | None) -> list[CrashReport]:
+def new_reports(folder: Path, since: float, bundle_id: str | None, *, most: int = REPORTS_MAX) -> list[CrashReport]:
     """The simulated apps' crash reports written in `folder` since `since` -- `bundle_id`'s only, when it names one --
-    oldest first."""
+    oldest first; at most the `most` newest files are looked at."""
     try:
         found = [(path.stat().st_mtime, path) for path in folder.glob("*.ips")]
     except OSError:
         return []
-    recent = sorted((entry for entry in found if entry[0] >= since), reverse=True)[:REPORTS_MAX]
+    recent = sorted((entry for entry in found if entry[0] >= since), reverse=True)[:most]
     reports = [report for at, path in recent if (report := _read(path, at, bundle_id)) is not None]
     return sorted(reports, key=lambda report: report.at)
 

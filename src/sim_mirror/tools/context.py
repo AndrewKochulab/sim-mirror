@@ -118,6 +118,8 @@ class ToolContext:
     baselines: Baselines | None = None
     #: Whether the call asked for its answer in fields too, beside the text (`Runtime.call`): what a script reads.
     fields: bool = False
+    #: The device a person's call names; None for the one its agent works on (`udid`).
+    named: str | None = None
 
     @property
     def scope(self) -> Scope:
@@ -125,8 +127,10 @@ class ToolContext:
 
     @property
     def udid(self) -> str | None:
-        """The device the calling agent works on, asked now; None for its scope's own -- it has chosen none yet, or
-        agents share their scope's device."""
+        """The device the calling agent works on, asked now -- or the one a person's call names; None for its scope's
+        own: it has chosen none yet, or agents share their scope's device."""
+        if self.named is not None:
+            return self.named
         return self.selections.of(self.caller) if self.selections is not None and self.per_agent else None
 
     def instance(self) -> DeviceInstance | None:

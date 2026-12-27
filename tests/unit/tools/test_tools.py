@@ -675,6 +675,15 @@ def _app(parent: Path, name: str = "Notes.app") -> Path:
     return app
 
 
+async def test_a_device_with_no_app_of_its_own_says_so_and_a_page_is_held_to_its_bounds(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    instance = await rig.up()
+    none = said(await use(rig, "sim_app", {"action": "list"}))
+    assert none == f"no app was installed on {instance.name}"
+    page = await use(rig, "sim_app", {"action": "logs", "skip": -1})
+    assert page["isError"] and said(page).startswith("skip")
+
+
 async def test_only_a_built_app_inside_an_allowed_folder_is_installed(tmp_path: Path) -> None:
     project = folder(tmp_path / "project")
     rig = DeviceRig(project)

@@ -8,24 +8,31 @@ may install from (`Policy.install_roots`), with every link followed first.
 ``info`` says which app is installed under a bundle id, and -- for one `sim_build_run` stamped (`build.stamp`) -- the
 commit it was built from, and whether that is the code in the folder builds run in now, so an agent can check before
 it records or reports what the app does.
+
+``logs`` and ``crashes`` answer a page: the newest, or -- with ``skip`` -- the one before what was read already, with
+whether there is more. Each call reads the device again, so a line that came meanwhile moves the pages by one.
 """
 
 from __future__ import annotations
 
+import asyncio
+import os
 import re
+import time
 from pathlib import Path
 from typing import Any
 
 from sim_mirror.build.provider import working_folder
 from sim_mirror.build.stamp import SHA_KEY, compared, described, stamp_of
 from sim_mirror.connectors.base import Capability
-from sim_mirror.core.control import AppControl, LogReader
+from sim_mirror.core.control import AppControl, AppLister, LogReader, StateProbe
 from sim_mirror.core.instance import DeviceInstance
+from sim_mirror.platform.crash_reports import new_reports, reports_dir
 from sim_mirror.protocol import DeviceKind
 from sim_mirror.tools.answers import device_fields
 from sim_mirror.tools.context import ToolContext, answer, flag_arg, make_tool, ready_device, require, whole_arg
 from sim_mirror.tools.results import Result, ToolRefused
-from sim_mirror.tools.schemas import LAUNCH_ARGS_MAX, LOG_LINES, LOG_SINCE_S
+from sim_mirror.tools.schemas import APP_ACTIONS, CRASH_SINCE_S, LAUNCH_ARGS_MAX, LOG_LINES, LOG_SINCE_S, LOG_SKIP
 
 URL_MAX = 2000
 LAUNCH_ARG_MAX = 500
@@ -37,9 +44,13 @@ NEEDS: dict[str, Capability] = {
     "install": Capability.APP_INSTALL,
     "open_url": Capability.OPEN_URL,
     "logs": Capability.LOGS,
+    "crashes": Capability.LOGS,
+    "list": Capability.APP_LAUNCH,
     "info": Capability.APP_LAUNCH,
 }
-ACTIONS = tuple(NEEDS)
+ACTIONS = APP_ACTIONS
+#: How far back crashes are looked for when a call does not say: a day.
+CRASHES_S = 86_400
 #: Schemes an agent may not open on the device: local files, inline documents, script, and the device's settings --
 #: an Android intent, which names any activity, and a content provider's data among them.
 REFUSED_SCHEMES = frozenset(
@@ -105,24 +116,92 @@ def installable(value: object, roots: tuple[Path, ...], kind: DeviceKind = "simu
     return real
 
 
-async def _logs(args: dict[str, Any], instance: DeviceInstance, control: LogReader) -> tuple[str, list[str]]:
+def _page(args: dict[str, Any], rows: list[Any]) -> tuple[list[Any], bool]:
+    """The page of `rows` -- oldest first -- a call asks for, and whether there are older ones."""
+    most = whole_arg(args.get("lines"), 50, LOG_LINES, "lines")
+    end = max(0, len(rows) - whole_arg(args.get("skip"), 0, LOG_SKIP, "skip"))
+    start = max(0, end - most)
+    return rows[start:end], start > 0
+
+
+async def _logs(args: dict[str, Any], instance: DeviceInstance, control: LogReader) -> tuple[str, dict[str, Any]]:
     since = whole_arg(args.get("since_s"), 60, LOG_SINCE_S, "since_s")
-    lines = whole_arg(args.get("lines"), 50, LOG_LINES, "lines")
+    _page(args, [])  # a page asked for wrongly is refused before the log is read
     wanted = args.get("filter")
     if wanted is not None and (not isinstance(wanted, str) or len(wanted) > FILTER_MAX):
         raise ToolRefused(f"filter is text of at most {FILTER_MAX} characters")
     bundle = _bundle(args["bundle_id"]) if args.get("bundle_id") is not None else None
     shown = await control.logs(instance.udid, since_s=since, bundle_id=bundle)
     rows = [row for row in shown if not wanted or wanted.casefold() in row.casefold()]
-    kept = rows[-lines:]
-    return "\n".join(kept) if kept else f"no log lines in the last {since}s", kept
+    kept, more = _page(args, rows)
+    said = "\n".join(kept) if kept else f"{'no more log lines' if rows else 'no log lines'} in the last {since}s"
+    return said, {"lines": kept, "more": more}
+
+
+async def _crashes(args: dict[str, Any], instance: DeviceInstance) -> tuple[str, dict[str, Any]]:
+    """How a simulator's apps crashed: the reports the Mac's own crash reporter wrote. They do not say on which
+    simulator, so the answer does not either."""
+    if instance.kind != "simulator":
+        raise ToolRefused(
+            "only a simulator's crash reports are on this Mac; its log says how an app ended", "unsupported"
+        )
+    since = whole_arg(args.get("since_s"), CRASHES_S, CRASH_SINCE_S, "since_s")
+    bundle = _bundle(args["bundle_id"]) if args.get("bundle_id") is not None else None
+    _page(args, [])
+    found = await asyncio.to_thread(
+        new_reports, reports_dir(os.environ), time.time() - since, bundle, most=LOG_SKIP[1] + LOG_LINES[1]
+    )
+    kept, more = _page(args, found)
+    lines = [
+        f"{time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(crash.at))} {crash.app} {crash.ended} · {crash.path}"
+        for crash in kept
+    ]
+    crashes = [{"at": crash.at, "app": crash.app, "ended": crash.ended, "report": str(crash.path)} for crash in kept]
+    said = (
+        "\n".join(lines) if lines else f"no {'more ' if found else ''}crash of a simulator's app in the last {since}s"
+    )
+    return said, {"crashes": crashes, "more": more}
+
+
+async def _list(instance: DeviceInstance, control: AppControl) -> tuple[str, dict[str, Any]]:
+    """The apps installed, each with whether it runs and is in front, where the device's tool can say so."""
+    if not isinstance(control, AppLister):
+        raise ToolRefused("this device's tool cannot say which apps are installed", "unsupported")
+    apps = await control.installed(instance.udid)
+    probed = await control.probe(instance.udid, ()) if isinstance(control, StateProbe) else None
+    running = set(probed.running.values()) if probed is not None else None
+    front = probed.front_app if probed is not None else None
+    listed = [
+        {
+            "bundle_id": app.bundle_id,
+            "name": app.name,
+            "version": app.version,
+            "running": None if running is None else app.bundle_id in running,
+            "in_front": None if front is None else front == app.bundle_id,
+        }
+        for app in apps
+    ]
+    lines = [
+        " · ".join(
+            part
+            for part in (
+                str(app["bundle_id"]),
+                f"{app['name']} {app['version']}".strip(),
+                "in front" if app["in_front"] else "running" if app["running"] else "",
+            )
+            if part
+        )
+        for app in listed
+    ]
+    return "\n".join(lines) if lines else f"no app was installed on {instance.name}", {"apps": listed}
 
 
 async def _info(args: dict[str, Any], instance: DeviceInstance, control: AppControl, ctx: ToolContext) -> Result:
     bundle = _bundle(args.get("bundle_id"))
     app = await control.app_info(instance.udid, bundle)
     if app is None:
-        return _did(ctx, instance, f"{bundle} is not installed on {instance.name}", bundle_id=bundle, installed=False)
+        said = f"{bundle} is not installed on {instance.name}"
+        return _did(ctx, instance, said, bundle_id=bundle, installed=False, permissions=None)
     lines = [" · ".join(part for part in (bundle, f"{app.name} {app.version}".strip(), app.location) if part)]
     mark = stamp_of(app.info) if app.info is not None else None
     if app.info is None and instance.kind == "android":
@@ -139,18 +218,29 @@ async def _info(args: dict[str, Any], instance: DeviceInstance, control: AppCont
         if ctx.builds is not None and ctx.folder is not None and ctx.config.build_tools and ctx.shells_allowed:
             folder, notes = working_folder(args, ctx, ctx.folder)
             lines += [*notes, compared(mark, await ctx.builds.source_of(folder), folder)]
+    may_use = await _may_use(instance, control, bundle) if ctx.fields else None
     return _did(
         ctx,
         instance,
         "\n".join(lines),
         bundle_id=bundle,
         installed=True,
+        permissions=may_use,
         name=app.name,
         version=app.version,
         location=app.location,
         commit=None if mark is None else mark.commit,
         dirty=None if mark is None else mark.dirty,
     )
+
+
+async def _may_use(instance: DeviceInstance, control: AppControl, bundle: str) -> dict[str, str] | None:
+    """What the device answered for each thing the app asked to use, or None where its tool cannot say. Only for an
+    answer in fields: an agent has it from ``sim_device state``, and it takes a while."""
+    if not isinstance(control, StateProbe):
+        return None
+    probed = await control.probe(instance.udid, (bundle,))
+    return {found.service: found.answer for found in probed.permissions if found.app == bundle}
 
 
 def _did(ctx: ToolContext, instance: DeviceInstance, said: str, **fields: Any) -> Result:
@@ -204,8 +294,13 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         return _did(ctx, instance, f"opened {url}", url=url)
     if action == "info":
         return await _info(args, instance, control, ctx)
-    said, rows = await _logs(args, instance, control)
-    return _did(ctx, instance, said, lines=rows)
+    if action == "list":
+        said, found = await _list(instance, control)
+    elif action == "crashes":
+        said, found = await _crashes(args, instance)
+    else:
+        said, found = await _logs(args, instance, control)
+    return _did(ctx, instance, said, **found)
 
 
 TOOL = make_tool("sim_app", (Capability.APP_LAUNCH,), run)
