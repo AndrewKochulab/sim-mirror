@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The page round the states. The viewer brings its own sheets. */
+
+html,
+body,
+#states {
+  height: 100%;
+  margin: 0;
+}
+
+:root {
+  background: #0d0e12;
+  color: #ebedf4;
+  font: 13.5px/1.5 "Geist", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+}
+
+:root[data-look="light"] {
+  background: #eff2f8;
+}
+
+.is-list {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+}
+
+.is-list nav,
+.is-list main {
+  overflow: auto;
+  padding: 16px;
+}
+
+.is-list h2 {
+  margin: 16px 8px 4px;
+  color: #a2a5af;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.is-list nav a,
+.is-list button {
+  display: block;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.is-list nav a[aria-current],
+.is-list button[aria-pressed="true"] {
+  background: #ffffff1f;
+}
+
+.is-list header {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.is-list iframe {
+  border: 1px solid #ffffff1f;
+  border-radius: 10px;
+}

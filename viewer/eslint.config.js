@@ -15,6 +15,6 @@ export default tseslint.config(
     },
   },
   {
-    ignores: ['dist/**', 'coverage/**', 'node_modules/**', '../src/**'],
+    ignores: ['dist/**', 'states-dist/**', 'coverage/**', 'node_modules/**', '../src/**'],
   },
 )

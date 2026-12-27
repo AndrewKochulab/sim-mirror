@@ -14,5 +14,5 @@
     "noEmit": true,
     "types": ["vite/client"]
   },
-  "include": ["src", "standalone", "test-support"]
+  "include": ["src", "standalone", "states", "test-support"]
 }
