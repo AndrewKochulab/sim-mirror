@@ -349,6 +349,8 @@ async def test_a_new_host_is_given_what_an_earlier_one_kept_and_the_sight_of_the
         assert left.is_dir(), "what the new one has under the same name stays its own, and the other stays here"
         (left / "report").rmdir()
         assert hand_over(movies, earlier, host_of(here, "notes")) == 0 and not left.exists()
+        # An id no host here ever had has left nothing to give.
+        assert hand_over(movies, "t99999999", host_of(here, "notes")) == 0
         here.daemon.tokens.show_shared(host_of(here, "notes").id)
         assert await listed(http, "notes:42", token) == [FILM, OLDER]
 
