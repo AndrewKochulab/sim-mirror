@@ -34,6 +34,7 @@ from pathlib import Path
 
 from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import (
+    SERVED,
     Capability,
     ConnectorError,
     ConnectorReport,
@@ -63,7 +64,7 @@ from sim_mirror.storage import app_support
 
 NAME = "native"
 #: Everything a device can be asked for; building is SimMirror's own, not a connector's.
-CAPABILITIES = frozenset(Capability) - {Capability.INPUT_POINTER, Capability.BUILD_PREVIEW}
+CAPABILITIES = frozenset(Capability) - SERVED - {Capability.INPUT_POINTER, Capability.BUILD_PREVIEW}
 #: What the helper says it can do (``features``) that a capability needs: a helper built before it could is not asked.
 FEATURES = {Capability.ROTATE: "rotate", Capability.INPUT_MULTITOUCH: "multitouch"}
 #: The helper's input transports that send two fingers at once: dtuhid's digitizer message carries one point.

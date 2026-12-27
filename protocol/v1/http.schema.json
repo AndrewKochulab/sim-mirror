@@ -285,6 +285,142 @@
       "properties": { "revoked": { "type": "boolean" } },
       "required": ["revoked"]
     },
+    "PlaceAnswer": {
+      "description": "What every one of a person's calls on a device answers: what was done or found, in words, and the fields of that call beside it. Those a call has are in the definition named after it.",
+      "type": "object",
+      "properties": {
+        "said": { "type": "string" },
+        "passed": { "type": "boolean", "description": "false when it was done and found something wrong: a comparison that differs, a state not all put back." },
+        "device": { "type": ["object", "null"], "additionalProperties": true, "description": "The device it was done on; null where the call does not say." },
+        "pictures_shown": { "type": "array", "items": { "$ref": "#/$defs/ImageContent" }, "description": "Pictures the call was asked to show." }
+      },
+      "required": ["said", "passed", "device", "pictures_shown"]
+    },
+    "InstalledApp": {
+      "description": "An app installed on the device, beside the system's own. running and in_front are null where the device's tool cannot say.",
+      "type": "object",
+      "properties": {
+        "bundle_id": { "type": "string" },
+        "name": { "type": "string" },
+        "version": { "type": "string" },
+        "running": { "type": ["boolean", "null"] },
+        "in_front": { "type": ["boolean", "null"] }
+      },
+      "required": ["bundle_id", "name", "version", "running", "in_front"]
+    },
+    "AppsAnswer": {
+      "description": "GET /apps.",
+      "allOf": [
+        { "$ref": "#/$defs/PlaceAnswer" },
+        { "type": "object", "properties": { "apps": { "type": "array", "items": { "$ref": "#/$defs/InstalledApp" } } }, "required": ["apps"] }
+      ]
+    },
+    "AppAnswer": {
+      "description": "GET /apps/{bundle_id}: one app, and what the device answered for each thing it may use. permissions is null where the device's tool cannot say, and lacks what was never asked.",
+      "allOf": [
+        { "$ref": "#/$defs/PlaceAnswer" },
+        {
+          "type": "object",
+          "properties": {
+            "bundle_id": { "type": "string" },
+            "installed": { "type": "boolean" },
+            "permissions": { "type": ["object", "null"], "additionalProperties": true }
+          },
+          "required": ["bundle_id", "installed", "permissions"]
+        }
+      ]
+    },
+    "LogAnswer": {
+      "description": "GET /logs: a page of the device's log, oldest first. more says whether there are older lines: ask again with skip raised by the number of lines read.",
+      "allOf": [
+        { "$ref": "#/$defs/PlaceAnswer" },
+        {
+          "type": "object",
+          "properties": { "lines": { "type": "array", "items": { "type": "string" } }, "more": { "type": "boolean" } },
+          "required": ["lines", "more"]
+        }
+      ]
+    },
+    "Crash": {
+      "description": "A crash report of a simulator's app: when it was written, in seconds since 1970, and where it is on this Mac.",
+      "type": "object",
+      "properties": {
+        "at": { "type": "number" },
+        "app": { "type": "string" },
+        "ended": { "type": "string" },
+        "report": { "type": "string" }
+      },
+      "required": ["at", "app", "ended", "report"]
+    },
+    "CrashesAnswer": {
+      "description": "GET /crashes: a page of them, oldest first, as GET /logs has pages.",
+      "allOf": [
+        { "$ref": "#/$defs/PlaceAnswer" },
+        {
+          "type": "object",
+          "properties": { "crashes": { "type": "array", "items": { "$ref": "#/$defs/Crash" } }, "more": { "type": "boolean" } },
+          "required": ["crashes", "more"]
+        }
+      ]
+    },
+    "StateAnswer": {
+      "description": "GET, PUT and DELETE /state: how the device is, each key in words; the state saved, or null; and how they differ.",
+      "allOf": [
+        { "$ref": "#/$defs/PlaceAnswer" },
+        {
+          "type": "object",
+          "properties": {
+            "state": { "type": "object", "additionalProperties": true },
+            "baseline": { "type": ["object", "null"], "additionalProperties": true },
+            "drift": { "type": ["array", "null"], "items": { "type": "string" } }
+          },
+          "required": ["state", "baseline", "drift"]
+        }
+      ]
+    },
+    "ElementsAnswer": {
+      "description": "GET /elements: what is on the screen, as an agent reads it. An element's x and y are where a tap on it lands, in points.",
+      "allOf": [
+        { "$ref": "#/$defs/PlaceAnswer" },
+        {
+          "type": "object",
+          "properties": {
+            "screen": {
+              "type": "object",
+              "properties": { "elements": { "type": "array", "items": { "type": "object", "additionalProperties": true } } },
+              "required": ["elements"],
+              "additionalProperties": true
+            }
+          },
+          "required": ["screen"]
+        }
+      ]
+    },
+    "PictureAnswer": {
+      "description": "POST /pictures: a picture of the screen, kept in the recordings folder; saved is where it is on this Mac.",
+      "allOf": [
+        { "$ref": "#/$defs/PlaceAnswer" },
+        {
+          "type": "object",
+          "properties": {
+            "pictures": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "width_px": { "type": "integer" },
+                  "height_px": { "type": "integer" },
+                  "saved": { "type": ["string", "null"] }
+                },
+                "required": ["width_px", "height_px", "saved"],
+                "additionalProperties": true
+              }
+            }
+          },
+          "required": ["pictures"]
+        }
+      ]
+    },
     "AgentTool": {
       "description": "A tool as an MCP manifest lists it.",
       "type": "object",

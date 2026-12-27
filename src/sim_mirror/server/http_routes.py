@@ -18,7 +18,8 @@ A host mounts the router under its own prefix, which names the scope as a path p
   ``quality``, ``preset``, ``also``, ``max_seconds`` or ``label`` the body asks for; ``DELETE /recording`` -- stop and
   keep it, or answer the one that stopped by itself, once kept or after a while still rendering (`RecordingStopped`);
   ``GET /recordings`` -- the recordings kept, and those still being rendered (`RecordingList`);
-  ``GET /recordings/{name}`` -- one of their files, only ever one the recordings folder holds.
+  ``GET /recordings/{name}`` -- one of their files, only ever one the recordings folder holds;
+* the device's apps, log, state, elements and checks (`place_routes`).
 
 Each route but ``/devices``, ``PUT /device`` and a recording's file acts on the scope's own device -- the one
 ``PUT /device`` picks -- or, given ``?udid=``, on that one of its devices instead: one it runs, or one it could use,
@@ -50,6 +51,7 @@ from sim_mirror.reasons import about_of, code_of
 from sim_mirror.scope import Scope
 from sim_mirror.seams import Authenticator, Refused
 from sim_mirror.server.envelope import RuntimeSource, ok, running
+from sim_mirror.server.place_routes import add_place_routes
 from sim_mirror.server.security import origin_of
 
 SCOPE_PARAM = "scope_id"
@@ -292,4 +294,5 @@ def create_http_router(runtime: RuntimeSource, auth: Authenticator, *, scope_par
         except RecordingRefused as exc:
             raise HTTPException(409, str(exc)) from exc
 
+    add_place_routes(router, on_device, which)
     return router

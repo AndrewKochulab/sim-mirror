@@ -55,6 +55,9 @@ token (an HMAC-SHA256 of the nonce keyed by it). Something else on the port is r
 - `sim-mirror mcp` passes its agent token to the relay in the environment, never argv, and revokes it when the client
   goes.
 - Tokens and tickets in a query string are redacted from the server's logs.
+- A viewer credential for a scope may also do on its device what the scope's agents can: read its log and its screen,
+  open an app or a link, and install a built app -- only from the folders its agents may install from. It never runs
+  script in a web page, builds nothing, and reads and saves pictures only where an agent's may be.
 - A viewer credential for a scope may choose any simulator on the Mac from the device picker, including one another
   scope uses: the picker is the person's whole Mac. The same goes for showing one with `?udid=`, which is refused only
   for a device the scope could not pick. A viewer session spent from an embed ticket lasts its 12 hours even

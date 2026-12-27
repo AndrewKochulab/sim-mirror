@@ -27,7 +27,8 @@
   hitches, jumps, settling and how regions moved, without a person watching
 - [Visual checks](visual-checks.md) -- `sim_matrix`: one screen across orientations, text sizes, appearances and
   devices; `sim_compare` and `sim-mirror compare`: a screen against its baseline or a design, in a session or in CI
-
+- [Test runs](test-runs.md) -- what `sim_test` can be asked for beside its tests: coverage and its change, the memory and
+  thread checkers, repeats until a test fails, and a language
 - [Walkthroughs](walkthroughs.md) -- a file with steps and what must be seen, played with no AI by a program that brings
   its own driver
 

@@ -137,3 +137,12 @@ def test_a_reason_names_an_emulator_or_a_phone_as_what_it_is(tmp_path: Path) -> 
         rig.manager.noun(device(ANDROID_PHONE_UDID, "android", "usb")),
         rig.manager.noun(device("U1", "simulator", None)),
     ] == ["emulator", "device", "simulator"]
+
+
+async def test_an_android_device_keeps_no_crash_report_on_this_mac_and_the_answer_says_where_to_look(
+    tmp_path: Path,
+) -> None:
+    rig = android_rig(tmp_path)
+    rig.memory.choose(CALLER.scope, False, EMULATOR_UDID)
+    refused = await use(rig, "sim_app", {"action": "crashes"})
+    assert refused["isError"] and "its log says how an app ended" in said(refused)

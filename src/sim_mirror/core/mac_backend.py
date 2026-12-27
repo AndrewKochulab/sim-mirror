@@ -43,6 +43,11 @@ class MacControl:
         app = await self.mac.app(udid)
         return InstalledApp(app.bundle_id, app.name, app.version, app.path)
 
+    async def installed(self, udid: str) -> list[InstalledApp]:
+        """The one app this device is: no other is this device's to list."""
+        app = await self.mac.app(udid)
+        return [InstalledApp(app.bundle_id, app.name, app.version, app.path)]
+
     async def launch(
         self, udid: str, bundle_id: str, args: Sequence[str] = (), *, terminate_running: bool = False
     ) -> int:

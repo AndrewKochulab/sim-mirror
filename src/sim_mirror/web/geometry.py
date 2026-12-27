@@ -20,7 +20,7 @@ from PIL import Image, ImageChops
 
 from sim_mirror.connectors.base import Screen, ScreenSource, Shot
 from sim_mirror.perception.orientation import Interface, shaped_as
-from sim_mirror.web.page import WebInspectorError, WebPage
+from sim_mirror.web.page import WebInspectorError, WebPage, measured
 
 #: The side of the square drawn, in CSS pixels.
 SQUARE = 120
@@ -44,6 +44,8 @@ SNAP = 0.0125
 SHOT_WIDTH = 2400
 #: How long the screen is given to show the square before it is looked for, in seconds.
 SETTLE_S = 0.12
+#: The smallest and largest a side of a viewport is, in CSS pixels, for its page to be looked for.
+SIDES = (1.0, 1e6)
 
 
 @dataclass(frozen=True)
@@ -69,7 +71,11 @@ class Viewport:
 
         def number(key: str, default: float = 0.0) -> float:
             value = raw.get(key)
-            return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else default
+            if not isinstance(value, int | float) or isinstance(value, bool):
+                return default
+            if not measured(value):
+                raise WebInspectorError("the page's viewport has a size no page has")
+            return float(value)
 
         return cls(
             number("iw"),
@@ -104,15 +110,18 @@ class Layout:
         return self.x + sign * x * self.scale, self.y + sign * y * self.scale
 
     def rect(self, rect: Any) -> tuple[float, float, float, float] | None:
-        """A page's rectangle (``x``, ``y``, ``w``, ``h`` in CSS pixels) in the interface's points."""
+        """A page's rectangle (``x``, ``y``, ``w``, ``h`` in CSS pixels) in the interface's points; None for what is no
+        rectangle, or one of numbers no page measures."""
         if not isinstance(rect, dict):
             return None
         try:
             x, y, w, h = (float(rect[key]) for key in ("x", "y", "w", "h"))
-            if self.flipped:
-                x, y = x + w, y + h
-        except (KeyError, TypeError, ValueError):
+        except (KeyError, OverflowError, TypeError, ValueError):
             return None
+        if not all(measured(value) for value in (x, y, w, h)):
+            return None
+        if self.flipped:
+            x, y = x + w, y + h
         left, top = self.point(x, y)
         return left, top, w * self.scale, h * self.scale
 
@@ -184,6 +193,8 @@ async def calibrate(
     """Where the page's viewport is in the interface, found by drawing a square in its middle (`find_square`)."""
     if viewport.width <= 0 or viewport.height <= 0:
         raise WebInspectorError("the page's viewport has no size: its web view may not be on screen")
+    if not all(SIDES[0] <= side <= SIDES[1] for side in (viewport.width, viewport.height)):
+        raise WebInspectorError("the page's viewport has a size no page has")
     side = min(SQUARE, viewport.width / 3, viewport.height / 3)
     # Off the middle, so a page upside down in the interface is told from one upright.
     x, y = viewport.width * PLACE - side / 2, viewport.height * PLACE - side / 2

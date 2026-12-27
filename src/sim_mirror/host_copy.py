@@ -443,6 +443,10 @@ class HostCopy:
             f"has been left alone for 2 minutes (device.exclusive, {self.settings})."
         )
 
+    def person_checks(self, device: str) -> str:
+        """Why an agent's call that would change a device is refused: a person runs a check of their own on it."""
+        return f"a person is checking {device} right now; call again when they are done."
+
     def device_bound(self, device: str, title: str, quiet_s: int) -> str:
         """Why a call that would change a device is refused: another live agent works on it (``device.exclusive``),
         and last called `quiet_s` ago."""

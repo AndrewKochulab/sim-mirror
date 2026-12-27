@@ -33,6 +33,7 @@ from sim_mirror.web.page import (
     WebInspectorError,
     evaluated,
     mapping,
+    read_json,
 )
 
 _LENGTH = struct.Struct(">I")
@@ -78,7 +79,7 @@ def json_object(raw: object) -> dict[str, Any] | None:
     if not isinstance(raw, bytes | str):
         return None
     try:
-        value = json.loads(raw)
+        value = read_json(raw)
     except ValueError:
         return None
     return value if isinstance(value, dict) else None

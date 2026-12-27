@@ -11,6 +11,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+from sim_mirror.build.coverage import Coverage, Covered
 from sim_mirror.build.runner import Build
 from sim_mirror.build.xcresult import BuildSummary, Issue, SuiteSummary, shown_path
 from sim_mirror.connectors.base import Crop, Shot
@@ -142,6 +143,13 @@ def _problems(summary: BuildSummary, root: Path) -> dict[str, Any]:
     }
 
 
+def _coverage(found: Coverage) -> dict[str, Any]:
+    def said(covered: Covered) -> dict[str, Any]:
+        return {"lines": covered.lines, "ran": covered.ran, "share": covered.share, "was": covered.was}
+
+    return said(found.total) | {"targets": [{"name": target.name} | said(target) for target in found.targets]}
+
+
 def _tests(summary: SuiteSummary, root: Path) -> dict[str, Any]:
     return {
         "passed": summary.passed_count,
@@ -160,4 +168,6 @@ def _tests(summary: SuiteSummary, root: Path) -> dict[str, Any]:
         ],
         "flaky": [{"test": flaky.test, "attempts": flaky.attempts} for flaky in summary.flaky],
         "seconds": summary.seconds,
+        "coverage": None if summary.coverage is None else _coverage(summary.coverage),
+        "checked": None if summary.checked is None else list(summary.checked),
     }

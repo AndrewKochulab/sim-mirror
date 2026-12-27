@@ -244,7 +244,7 @@ class Snapshot:
 
 
 def _kind(node: ElementNode) -> str:
-    kind = KINDS.get(node.role, (node.role or "element").lower())
+    kind = KINDS.get(node.role) or _whole(node.role).lower() or "element"
     if kind == "field" and ("SearchField" in node.traits or node.subrole == "AXSearchField"):
         return "search"
     return kind
@@ -297,6 +297,8 @@ def line_parts(node: ElementNode, screen: Screen, found: Sequence[Cover] = ()) -
     if not label and value is None and kind not in ENTRY:
         return None
     says = tuple(text for text in (_whole(node.label or node.title), _whole(node.value)) if text)
+    if node.covered:
+        return LineParts(kind, label, value, middle, _whole(node.covered), says)
     placed = place(node, screen, found) if found else None
     if placed is not None:
         return LineParts(kind, label, value, placed.middle, placed.covered_by, says)

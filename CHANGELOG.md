@@ -8,6 +8,8 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Changed
 
+- The timeline of a call tells only of crashes on its own simulator. Before, one that named no app also told of an app
+  that crashed on another simulator at that moment.
 - **The viewer is laid out anew.** The devices open in a view stand at its top, each in a tab; the device stands in its
   frame; what a hand does often is in a bar under it; and a foot says how it stands and how large it is drawn. What is
   done now and then -- letting the device go, shutting it down, a window or a page of its own, *Use for the project* --
@@ -45,6 +47,25 @@ All notable changes to SimMirror are documented here. The format follows
 - The answers about the settings carry the plain words: `said`, `hint`, `unit`, `common` and `names` at each setting,
   `said` and `under` at each section, and `tries_left` at a change that waits for its code. An older client may leave them
   unread, and the viewer shows an older daemon's settings by their names, as before.
+- A person's page can do what an agent can: turn the device, keep a picture, list, install, open and close its apps, open
+  a link, read the log and the crashes in pages, save how the device is and put that back, read what is on the screen,
+  and make the checks. The routes come with `create_http_router`, so a host has them without a change, and the server's
+  hello says `apps`, `state` and `checks` where there is something to offer.
+  [What a person can ask for](docs/embedding/python-fastapi.md#what-a-person-can-ask-for).
+- A step of `sim_act` may say what must come of it: `{"tap": {"button": "Save"}, "expect": {"see": "Saved", "within":
+  "3s"}}`. The call goes on as soon as it is so, and fails, saying what was there instead, when it is not.
+  `{"scroll_to": {"row": "Berlin"}}` scrolls until something is on the screen.
+  [Checks in a step](docs/screen-understanding.md#checks-in-a-step).
+- An app made of web pages can be driven by name on a simulator: a page's elements say what they stand in, whether they
+  are on, what is chosen and what the page draws in front of them, an icon goes by its description and a field by its
+  label rather than by what is written in it. The page is read on while the keyboard is up, and every web view shown is
+  read. A page nobody may inspect says how a test build is opened to it.
+  [In a snapshot](docs/web-content.md#in-a-snapshot).
+- `sim_app` lists the apps installed (`list`) and how the apps on its simulator crashed (`crashes`), and reads its log further
+  back (`skip`).
+- `sim_test` takes more of what Xcode can do: `coverage` (how much of the app's code ran, and how that changed since the
+  same tests ran before), `checker` (`memory` or `threads`), `until_failure` (run a test again until it fails) and the
+  `language` and `region` the tests run in. None is on unless it is asked for. [Test runs](docs/test-runs.md).
 - In the viewer: more than one device open at once; where a device believes it is -- a place, a way, or none -- from the
   bar; what is copied on this computer pasted into the device; a device drawn larger than the room; a mark where a
   finger pressed, swept or pinched; and the arrow keys through the tabs, the bar and each menu.
@@ -176,6 +197,11 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Fixed
 
+- A page that answers with thousands of elements, endless numbers or line ends in its texts can no longer hold up a
+  snapshot, break a call or write lines of its own into what an agent reads.
+  [What a page answers](docs/web-content.md#in-a-snapshot).
+- A crash is told of although other simulators crashed more often since: before, only the 20 newest reports of the whole
+  Mac were looked at.
 - A screen whose accessibility holds nothing smaller than the screen -- a web view's, or a home screen read from its
   pixels -- turned `landscape_left` with `sim_device rotate` is read `landscape_left`, not `landscape_right` with its
   text and taps mirrored. The native helper could not tell left from right there and took right; it now says when it

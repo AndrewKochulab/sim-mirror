@@ -22,7 +22,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from sim_mirror.perception.model import Frame
 from sim_mirror.perception.snapshot import Element, Snapshot
-from sim_mirror.web.page import mapping
+from sim_mirror.web.page import mapping, one_line
 
 #: The kinds of line a person acts on: what must be big enough, apart and labeled.
 CONTROLS = frozenset({"button", "link", "switch", "field", "secure", "search", "tab", "slider", "stepper", "segments",
@@ -37,6 +37,8 @@ SEVERITIES = ("error", "warning", "info")
 #: Each severity's outline in a marked screenshot.
 COLOURS = {"error": (230, 30, 60), "warning": (245, 150, 0), "info": (40, 120, 230)}
 CUT_SHORT = ("…", "...")
+#: The most of what a page calls an element, or says of it, that a finding says.
+PATH_MAX = 500
 
 
 @dataclass(frozen=True)
@@ -219,11 +221,11 @@ def web_findings(raw: Iterable[Any], place: Any) -> list[Finding]:
         severity = item.get("severity") if item.get("severity") in SEVERITIES else "warning"
         found.append(
             Finding(
-                str(item.get("kind") or "web"),
+                one_line(item.get("kind") or "web"),
                 str(severity),
-                str(item.get("path") or item.get("name") or ""),
-                str(item.get("name") or ""),
-                str(item.get("message") or ""),
+                one_line(item.get("path") or item.get("name") or "", PATH_MAX),
+                one_line(item.get("name") or "", PATH_MAX),
+                one_line(item.get("message") or "", PATH_MAX),
                 Frame(*placed) if placed is not None else None,
                 mapping(item.get("measured")),
                 "web",

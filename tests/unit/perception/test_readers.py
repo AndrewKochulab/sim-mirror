@@ -564,6 +564,34 @@ async def test_a_page_is_read_before_the_pixels_when_accessibility_says_nothing(
     assert (await turned.read_in(_ready("landscape_left"))).orientation == "landscape_left"
 
 
+def key(letter: str, x: float, y: float = 600) -> ElementNode:
+    return ElementNode(role="Button", label=letter, frame=Frame(x, y, 38, 44), traits=("KeyboardKey",), source="idb")
+
+
+async def test_what_is_behind_a_keyboard_is_read_when_the_app_says_nothing_itself() -> None:
+    from sim_mirror.perception.readers import ONLY_THE_KEYBOARD
+
+    keys = (key("a", 0), key("s", 40), replace(key("Done", 340, 560), traits=()))
+    typing = ScreenTree(roots=(ElementNode(role="Application", label="Shop"), *keys), notes=("quiet",))
+    web = ScreenTree(roots=(button("A page's text", 200, source="web"), button("Pay", 600, source="web")))
+    pixels = ScreenTree(
+        roots=(button("Cart", 100, source=PIXELS), replace(keys[0], traits=(), source=PIXELS)), pixels=True
+    )
+    composed = compose(structured=[Fixed(typing)], pixels=Fixed(pixels), mode="fallback", screen=SCREEN, web=Fixed(web))
+    assert composed is not None
+    tree = await composed.read()
+    # The keyboard stands after what it is in front of, and a letter on a key is read once.
+    labels = ["A page's text", "Pay", "Shop", "a", "s", "Done", "Cart"]
+    assert [node.label for node in tree.walk()] == labels and tree.pixels is True
+    assert tree.notes[:2] == ("quiet", ONLY_THE_KEYBOARD)
+    # An app that says one thing of its own, well above the keys, is read as it always was.
+    spoken = replace(typing, roots=(*typing.roots, button("Save", 100, source="idb")))
+    assert await FallbackReader(Fixed(spoken), Fixed(ConnectorError("unused")), screen=SCREEN).read() is spoken
+    # And with nothing else to read it, the keyboard is what there is, with why.
+    alone = await FallbackReader(Fixed(typing), Fixed(ConnectorError("no pixels")), screen=SCREEN).read()
+    assert alone.roots == typing.roots and alone.notes == ("quiet", "no pixels")
+
+
 async def _ready(orientation: Orientation) -> Orientation:
     return orientation
 

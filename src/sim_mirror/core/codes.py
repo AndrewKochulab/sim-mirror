@@ -34,6 +34,8 @@ Code = Literal[
     "not_found",
     # What is named is on the screen more than once: say which.
     "several",
+    # A step was played, and what it was to bring about did not come: the message says what was there instead.
+    "not_met",
     # The screen changed since the snapshot the ref is from: look again.
     "changed",
     # Something is in front of it, so a touch would land on that.
