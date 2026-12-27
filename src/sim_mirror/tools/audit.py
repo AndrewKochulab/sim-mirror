@@ -22,7 +22,7 @@ from sim_mirror.tools.schemas import AUDIT_CHECKS, AUDIT_FINDINGS, AUDIT_MIN_TAR
 from sim_mirror.web import scripts
 from sim_mirror.web.content import NOT_INSPECTABLE, WEB_KINDS, Device
 from sim_mirror.web.geometry import Viewport
-from sim_mirror.web.page import WebInspectorError, listed, mapping, one_line
+from sim_mirror.web.page import WebInspectorError, listed, mapping, measured, one_line
 
 #: The smallest a control should be: Apple's 44 points, and Android's 48 density-independent pixels.
 MIN_TARGET = {"android": 48}
@@ -67,7 +67,7 @@ async def _web(
         await page.close()
     findings = web_findings(listed(found.get("findings"))[:FINDINGS_MAX], layout)
     overflow = found.get("page_overflow")
-    if isinstance(overflow, int | float) and overflow > 0:
+    if isinstance(overflow, int | float) and measured(overflow) and overflow > 0:
         findings.append(
             Finding(
                 "page_overflow",
