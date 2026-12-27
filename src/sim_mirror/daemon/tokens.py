@@ -91,6 +91,9 @@ class TokenRecord:
     digest: str = ""
     #: The host token that made it; empty for one the admin made.
     host: str = ""
+    #: Of a host token: it is from before each host had a recordings folder of its own, when all of them had one
+    #: together. A token made then says nothing of it.
+    shared_folder: bool = False
 
     def covers(self, scope_id: str) -> bool:
         return any(_covered(entry, scope_id) for entry in self.scopes)
@@ -112,7 +115,7 @@ class TokenRecord:
         }
 
     def stored(self) -> dict[str, Any]:
-        return {**self.public(), "digest": self.digest}
+        return {**self.public(), "digest": self.digest, "shared_folder": self.shared_folder}
 
     @classmethod
     def read(cls, entry: object) -> TokenRecord | None:
@@ -141,6 +144,7 @@ class TokenRecord:
             when,
             cast(str, stored),
             cast(str, host),
+            kind == "host" and entry.get("shared_folder", True) is True,
         )
 
 
@@ -169,15 +173,28 @@ class TokenStore:
         return self._admin
 
     def records(self) -> list[TokenRecord]:
+        entries = self._entries()
+        if entries is None:
+            logger.warning("%s cannot be read; no scoped token is accepted until it is replaced", self.path)
+        return [record for record in map(TokenRecord.read, entries or []) if record]
+
+    def hosts(self) -> list[TokenRecord] | None:
+        """The hosts sharing the daemon, or None when that cannot be told: the file is there and cannot be read."""
+        entries = self._entries()
+        if entries is None:
+            return None
+        return [record for record in map(TokenRecord.read, entries) if record is not None and record.kind == "host"]
+
+    def _entries(self) -> list[Any] | None:
+        """What the file holds, or None when it cannot be read."""
         try:
             document = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return []
         except (OSError, ValueError):
-            logger.warning("%s cannot be read; no scoped token is accepted until it is replaced", self.path)
-            return []
+            return None
         entries = document.get("tokens") if isinstance(document, dict) else None
-        return [record for record in map(TokenRecord.read, entries if isinstance(entries, list) else []) if record]
+        return entries if isinstance(entries, list) else None
 
     def create(
         self,

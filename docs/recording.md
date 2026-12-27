@@ -197,8 +197,9 @@ without a code from the terminal. The viewer's download reads a file only by its
 in it that leads elsewhere is not followed.
 
 **Applications that share the daemon do not share recordings.** What is recorded or photographed for
-[a host](embedding/shared-daemon.md) is kept in `hosts/<its namespace>` inside the folder, and its pages list, play and
-delete only that. The pages of this Mac's own projects show what is in the folder itself, all of it together.
+[a host](embedding/shared-daemon.md#what-a-host-may-do) is kept in a folder of its own inside this one, and its pages
+list, play and delete only that. The pages of this Mac's own projects show what is in the folder itself, all of it
+together, and what a host kept that has been revoked since.
 
 ## Put a demo in a pull request
 

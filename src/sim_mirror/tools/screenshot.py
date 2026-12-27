@@ -33,6 +33,7 @@ from sim_mirror.build.provider import kept_folder
 from sim_mirror.connectors.base import Capability, Crop, Shot
 from sim_mirror.core import pressed
 from sim_mirror.core.actions import ActionError
+from sim_mirror.core.host_folders import in_another_hosts
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.pressed import HOLD_MS, cropped
 from sim_mirror.core.recordings import default_folder
@@ -202,7 +203,9 @@ def _named_file(value: str, allowed: Sequence[Path], home: Checkout | None, name
 def _inside(real: Path, allowed: Sequence[Path], value: str, home: Checkout | None, name: str) -> Path:
     """`real` -- a path with every link followed -- when it is inside one of the `allowed` folders or another checkout
     of `home`'s repository."""
-    if any(real.is_relative_to(place.resolve()) for place in allowed) or _in_checkout(real, home):
+    # The recording folder is the last of them (`places`): what is kept for another host is nobody's to name.
+    anothers = in_another_hosts(real, allowed[-1].resolve())
+    if not anothers and (any(real.is_relative_to(place.resolve()) for place in allowed) or _in_checkout(real, home)):
         return real
     places = ", ".join(str(place) for place in allowed)
     also = " or another checkout of its repository" if home is not None else ""

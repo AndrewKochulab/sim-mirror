@@ -41,7 +41,7 @@ def test_a_settings_session_says_so_and_lasts_an_hour_not_the_twelve_a_viewer_do
     settings, embed, viewer = viewers.open("tp-1", "settings"), viewers.open("tp-1", "embed"), viewers.open("tp-1")
     assert viewers.session(settings) == Pass("tp-1", "settings") and viewers.session(embed) == Pass("tp-1", "embed")
     clock.advance(SETTINGS_TTL_S)
-    assert viewers.session(settings) is None and viewers.scope_of(viewer) == "tp-1"
+    assert viewers.session(settings) is None and viewers.session(viewer) == Pass("tp-1", "viewer")
     assert SETTINGS_TTL_S < VIEWER_TTL_S
 
 
@@ -49,10 +49,11 @@ def test_a_viewer_token_is_for_its_scope_until_it_expires() -> None:
     clock = ManualClock()
     viewers = ViewerSessions(clock=clock)
     token = viewers.open("tp-1")
-    assert viewers.scope_of(token) == "tp-1" and viewers.scope_of(None) is None and viewers.scope_of("forged") is None
+    assert viewers.session(token) == Pass("tp-1", "viewer")
+    assert viewers.session(None) is None and viewers.session("forged") is None
     clock.advance(VIEWER_TTL_S)
     fresh = viewers.open("tp-2")
-    assert viewers.scope_of(token) is None and viewers.scope_of(fresh) == "tp-2"
+    assert viewers.session(token) is None and viewers.session(fresh) == Pass("tp-2", "viewer")
 
 
 @dataclass

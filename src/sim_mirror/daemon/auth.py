@@ -31,7 +31,7 @@ from urllib.parse import unquote
 
 from fastapi import Request, WebSocket
 
-from sim_mirror.daemon.passes import ViewerSessions
+from sim_mirror.daemon.passes import Pass, ViewerSessions
 from sim_mirror.daemon.tokens import ALL_SCOPES, TokenRecord, TokenStore
 from sim_mirror.mcp.relay import ROOT_PATH_MAX, ROOTS_MAX
 from sim_mirror.protocol import CLOSE_FORBIDDEN
@@ -59,6 +59,7 @@ ADMIN_ONLY = "this needs the admin token"
 HOST_ONLY = "this needs a host token"
 NAME_THE_SCOPE = "this token is for several scopes; name one in X-SimMirror-Scope"
 NO_SUCH_SCOPE = "there is no such scope"
+HOSTS_UNKNOWN = "the applications sharing this daemon cannot be read, so whose scope this is is not known"
 SETTINGS_OWN_PAGES = "settings are read and changed only from SimMirror's own pages"
 SETTINGS_NOT_IN_A_FRAME = "a framed viewer cannot see settings; open them with `sim-mirror open --settings`"
 #: What a browser says of a request from another site; `same-origin` and `none` (typed or bookmarked) are its own.
@@ -114,9 +115,21 @@ class TokenAuthenticator:
         self._viewers = viewers
         self._own_origins = own_origins
 
-    def scope(self, scope_id: str, *, status: int = 404) -> Scope:
-        """A scope by id, in its host's group when a host's namespace has it."""
+    def host_of(self, scope_id: str) -> str:
+        """The id of the host whose scope this is; empty for one of the Mac's own."""
+        host = self._tokens.host_of(scope_id)
+        return "" if host is None else host.id
+
+    def good(self, given: Pass | None) -> Pass | None:
+        """What a code or a session is for while its scope is still whose it was: a host's go with the host."""
+        return given if given is not None and self.host_of(given.scope_id) == given.host else None
+
+    def scope(self, scope_id: str, *, status: int = 404, unknown: int = 503) -> Scope:
+        """A scope by id, in its host's group when a host's namespace has it. Refused, with `unknown`, while nobody can
+        tell whose it is."""
         scope = scope_named(scope_id, status=status)
+        if ":" in scope.id and self._tokens.hosts() is None:
+            raise Refused(unknown, HOSTS_UNKNOWN)
         host = self._tokens.host_of(scope.id)
         if host is None:
             return scope
@@ -132,7 +145,7 @@ class TokenAuthenticator:
     def admin(self, request: Request) -> TokenRecord:
         """The admin credential a request carries. Raises `Refused`."""
         token, record = self._record(request.headers)
-        if record is None and self._viewers.scope_of(token) is None:
+        if record is None and self.good(self._viewers.session(token)) is None:
             raise Refused(401, AUTHENTICATION_REQUIRED)
         if record is None or record.kind != "admin":
             raise Refused(403, ADMIN_ONLY)
@@ -150,8 +163,8 @@ class TokenAuthenticator:
     async def person(self, request: Request, scope_id: str) -> Person:
         scope = self.scope(scope_id)
         token, record = self._record(request.headers)
-        session = self._viewers.scope_of(token)
-        if session == scope.id:
+        session = self.good(self._viewers.session(token))
+        if session is not None and session.scope_id == scope.id:
             return Person(scope)
         if record is None and session is None:
             raise Refused(401, AUTHENTICATION_REQUIRED)
@@ -187,7 +200,7 @@ class TokenAuthenticator:
         if request.headers.get("sec-fetch-site", "").lower() in CROSS_SITE:
             raise Refused(403, SETTINGS_OWN_PAGES)
         token, record = self._record(request.headers)
-        session = self._viewers.session(token)
+        session = self.good(self._viewers.session(token))
         if session is not None and session.scope_id == scope.id:
             if session.kind == "embed":
                 raise Refused(403, SETTINGS_NOT_IN_A_FRAME)
@@ -202,4 +215,4 @@ class TokenAuthenticator:
         return SettingsEditor(scope, may_write=admin, may_write_sensitive=admin and origin is None)
 
     async def admit_socket(self, websocket: WebSocket, scope_id: str) -> Admission:
-        return Admission(self.scope(scope_id, status=CLOSE_FORBIDDEN))
+        return Admission(self.scope(scope_id, status=CLOSE_FORBIDDEN, unknown=CLOSE_FORBIDDEN))

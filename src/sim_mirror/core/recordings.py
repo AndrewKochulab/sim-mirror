@@ -121,6 +121,13 @@ PARTIAL = "partial"
 ToolRecorder = Callable[[DeviceInstance, Path, Path, str], Awaitable[Any]]
 
 
+#: Why a host cannot change a film of the time all hosts kept theirs in one folder.
+FROM_BEFORE = (
+    "it was made before each application had a folder of its own, so it may be another's; only SimMirror's own pages "
+    "on this Mac can change it"
+)
+
+
 class RecordingRefused(Exception):
     """Why a recording cannot be started, stopped or kept, said so a person or an agent can act on it."""
 
@@ -351,6 +358,19 @@ class Renderer(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class Beside:
+    """Another folder whose films a list shows with a folder's own."""
+
+    folder: Path
+    #: Only its films from before hosts had folders of their own, to list and to play: they may be anybody's.
+    before: bool = False
+
+
+def nothing_beside(_folder: Path) -> Sequence[Beside]:
+    return ()
+
+
 def default_folder(config: SimConfig) -> Path:
     """Where recordings are kept: ``recording.folder``, else SimMirror in the person's Movies folder."""
     return Path(config.recording_folder) if config.recording_folder else Path.home() / "Movies" / "SimMirror"
@@ -479,6 +499,7 @@ class Recordings:
         *,
         tool_recorder: ToolRecorder | None = None,
         folder_for: Callable[[SimConfig], Path] = default_folder,
+        beside: Callable[[Path], Sequence[Beside]] = nothing_beside,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -489,6 +510,8 @@ class Recordings:
         #: Starts a simulator's own recording, through simctl; None where only streams are recorded.
         self._tool_recorder = tool_recorder
         self._folder_for = folder_for
+        #: What is shown with what a folder holds: a host sharing the daemon may be shown more than its own.
+        self._beside = beside
         self._clock = clock
         self._wall = wall
         self._sleep = sleep
@@ -956,19 +979,28 @@ class Recordings:
     def _kept(self, config: SimConfig) -> Kept:
         return Kept(self._folder_for(config))
 
-    def _looked_at(self, config: SimConfig) -> Kept:
-        """What is kept, without what a process that ended had put away."""
-        kept = self._kept(config)
-        kept.forget_stale()
-        return kept
+    def _own(self, config: SimConfig) -> list[Kept]:
+        """The folders this scope's person may change: its own first, then any that nobody else is left to see."""
+        own = self._kept(config)
+        return [own, *(Kept(one.folder) for one in self._beside(own.folder) if not one.before)]
+
+    def _before(self, config: SimConfig) -> list[Kept]:
+        """The folders whose films from before hosts had their own are this scope's to see too."""
+        return [Kept(one.folder) for one in self._beside(self._folder_for(config)) if one.before]
 
     def listing(self, config: SimConfig) -> list[Recording]:
-        """The recordings kept, newest first."""
-        return self._looked_at(config).films()
+        """The recordings the scope keeps, newest first."""
+        own = self._kept(config)
+        own.forget_stale()
+        return _together(own.films(), *(kept.before_hosts() for kept in self._before(config)))
 
     def with_pictures(self, config: SimConfig, devices: Iterable[str]) -> list[Recording]:
-        """The recordings and the pictures kept, together, newest first. `devices` names those there are."""
-        return self._looked_at(config).all(devices)
+        """Everything a person is shown: the recordings and the pictures, together, newest first. `devices` names those
+        there are."""
+        own, named = self._own(config), tuple(devices)
+        for kept in own:
+            kept.forget_stale()
+        return _together(*(kept.all(named) for kept in own), *(kept.before_hosts() for kept in self._before(config)))
 
     @contextlib.contextmanager
     def picture(self, config: SimConfig, device: str, label: str) -> Iterator[Path]:
@@ -982,21 +1014,47 @@ class Recordings:
             self._taken.discard((folder, stem))
 
     def file(self, config: SimConfig, name: str) -> Path | None:
-        """A kept file by its name, or None: nothing outside the folder, and nothing but a recording or a picture."""
-        return self._kept(config).file(name)
+        """A kept file by its name, or None: nothing outside the folders shown, and nothing but a recording or a
+        picture."""
+        own = (kept.file(name) for kept in self._own(config))
+        before = (kept.file_before_hosts(name) for kept in self._before(config))
+        return next((path for path in (*own, *before) if path is not None), None)
+
+    def _holding(self, config: SimConfig, identifier: str) -> Kept | None:
+        """The folder of this scope's that holds a film or a picture, when one does."""
+        return next((kept for kept in self._own(config) if kept.holds(identifier)), None)
+
+    def _to_change(self, config: SimConfig, identifier: str) -> Kept | None:
+        """The folder to change a film or a picture in. One only shown is refused."""
+        kept = self._holding(config, identifier)
+        if kept is None and self._shown_from_before(config, identifier) is not None:
+            raise RecordingRefused(FROM_BEFORE)
+        return kept
+
+    def _shown_from_before(self, config: SimConfig, identifier: str) -> Path | None:
+        shown = (
+            kept.shown(identifier)
+            for kept in self._before(config)
+            if any(film["id"] == identifier for film in kept.before_hosts())
+        )
+        return next(shown, None)
 
     def holds(self, config: SimConfig, identifier: str) -> bool:
-        """Whether a film or a picture of this id is kept."""
-        return self._kept(config).holds(identifier)
+        """Whether a film or a picture of this id is kept, or shown."""
+        return self._holding(config, identifier) is not None or self.shown_at(config, identifier) is not None
 
     def shown_at(self, config: SimConfig, identifier: str) -> Path | None:
         """Where a film or a picture is, for the Finder: its first file, or the raw recording of one that could not be
         rendered."""
-        return self._kept(config).shown(identifier)
+        kept = self._holding(config, identifier)
+        return kept.shown(identifier) if kept is not None else self._shown_from_before(config, identifier)
 
     def delete(self, config: SimConfig, identifier: str) -> bool:
         """Delete a film or a picture. It can be brought back for `BACK_FOR_S`; answers whether it was there."""
-        kept = self._looked_at(config)
+        kept = self._to_change(config, identifier)
+        if kept is None:
+            return False
+        kept.forget_stale()
         try:
             mark = kept.put_away(identifier)
         except OSError as exc:
@@ -1014,15 +1072,16 @@ class Recordings:
 
     def bring_back(self, config: SimConfig, identifier: str) -> bool:
         """Bring back what was deleted a moment ago. Answers whether it still could be."""
-        kept = self._kept(config)
         try:
-            back = kept.bring_back(identifier)
+            kept = next((kept for kept in self._own(config) if kept.bring_back(identifier)), None)
         except OSError as exc:
             raise RecordingRefused(f"it could not be brought back: {exc.strerror or exc}") from exc
+        if kept is None:
+            return False
         going = self._going.pop((kept.folder, identifier), None)
         if going is not None:
             going.cancel()
-        return back
+        return True
 
     async def can_copy(self, config: SimConfig) -> bool:
         """Whether a film kept can be copied small: this Mac renders."""
@@ -1031,7 +1090,7 @@ class Recordings:
     async def copy(self, config: SimConfig, identifier: str, preset: str) -> Recording:
         """Keep a copy of a film as a preset beside it, rendered from the MP4 it was kept as. Its touches are in that
         already, and so is its speed. Asked for twice, it is made once."""
-        kept = self._kept(config)
+        kept = self._to_change(config, identifier) or self._kept(config)
         final = kept.folder / f"{identifier}.{preset}.mp4"
         making = self._copying.get(final)
         if making is None:
@@ -1085,6 +1144,15 @@ class Recordings:
         finally:
             _partial(final).unlink(missing_ok=True)
         return film
+
+
+def _together(*lists: Sequence[Recording]) -> list[Recording]:
+    """Several folders' recordings as one list, newest first. Of two with one id the first is it, as it is the one
+    played and deleted."""
+    found: dict[str, Recording] = {}
+    for one in (one for listed in lists for one in listed):
+        found.setdefault(one["id"], one)
+    return sorted(found.values(), key=lambda one: one["started_at"], reverse=True)
 
 
 def _still_there(kept: Kept, identifier: str) -> Recording:

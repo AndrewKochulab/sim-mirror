@@ -41,12 +41,14 @@ All notable changes to SimMirror are documented here. The format follows
   something is opened over or beside the device: the settings, where the device is, a film or a picture that was kept. A
   bundler takes both along. A page that serves `index.js` by itself still shows, drives and records the device; it serves
   `places.js` beside it for the settings, and to look at and save what was recorded.
-
-- **Hosts that share the daemon no longer share recordings.** What is recorded for a host's scopes is kept in
-  `hosts/<namespace>` inside `recording.folder`, and only its own pages list and play it. Before, every page of the
-  daemon listed what all of them had recorded. Films a host made earlier stay where they are, and the Mac's own pages
-  list them. [Recordings stay apart](docs/embedding/shared-daemon.md#what-a-host-may-do). Nothing changes for a daemon
-  no host shares, nor for an application that runs SimMirror itself.
+- **Hosts that share the daemon no longer share recordings.** What is recorded for a host's scopes is kept in a folder of
+  its own inside `recording.folder`, and only its own pages and agents reach it. Before, every page of the daemon listed
+  what all of them had recorded. A host that already shares the daemon goes on listing and playing the films there are;
+  one made after the update sees only its own.
+  [Recordings stay apart](docs/embedding/shared-daemon.md#what-a-host-may-do). Nothing changes for a daemon no
+  host shares, nor for an application that runs SimMirror itself.
+- Revoking a host ends the pages it opened, at once; they lasted up to twelve hours before. Its scopes let go of their
+  devices with it.
 
 ### Added
 

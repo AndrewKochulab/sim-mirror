@@ -2,35 +2,34 @@
 """A recordings folder for each host sharing the daemon: what one kept, another neither sees nor deletes.
 
 The daemon's settings name one folder (`recording.folder`). The Mac's own scopes keep there what is recorded and
-photographed. A scope in a host's namespace keeps it in ``hosts/<namespace>`` inside that folder, and everything that
-asks for the folder -- the recordings, the pictures, what an agent may save to -- asks the settings, so it is said here
-once. The settings panel reads the settings as they are written.
+photographed. A host's scopes keep it in ``hosts/<namespace>-<the host's id>`` inside that folder (`core.host_folders`),
+and everything that asks for the folder -- the recordings, the pictures, what an agent may save to -- asks the settings,
+so it is said here once. The settings panel reads the settings as they are written. The id is the host's token's, so a
+host made later is given nothing of an earlier one of the same namespace.
+
+Two things are shown beside a folder's own (`HostFolders.beside`):
+
+* to a host that shared the daemon before each had a folder: the films of that time, which are in the folder itself and
+  do not say whose they are. It lists and plays them, as it did; only the Mac's own pages delete one.
+* to the Mac's own scopes: what a host kept that has been revoked since. Nobody else is left to see it.
 """
 
 from __future__ import annotations
 
-import re
+from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 
 from sim_mirror.config.model import SimConfig
-from sim_mirror.core.recordings import default_folder
-from sim_mirror.daemon.tokens import TokenStore
+from sim_mirror.core.host_folders import HOSTS, NOBODY, host_folder
+from sim_mirror.core.recordings import Beside, default_folder
+from sim_mirror.daemon.tokens import TokenRecord, TokenStore
 from sim_mirror.scope import Scope
 from sim_mirror.seams import ConfigSource
 
-#: The folder the hosts' folders are in.
-HOSTS = "hosts"
-_CAPITAL = re.compile(r"[A-Z]")
-
-
-def folder_of(namespace: str) -> str:
-    """A namespace as a folder's name. A Mac's disk takes ``Notes`` and ``notes`` for one name, and they may be two
-    hosts: a capital is written ``%n``, which no namespace can hold."""
-    return _CAPITAL.sub(lambda capital: f"%{capital[0].lower()}", namespace)
-
 
 class HostFolders:
-    """A `ConfigSource` that gives each host's scopes the folder of their namespace."""
+    """A `ConfigSource` that gives each host's scopes that host's folder."""
 
     def __init__(self, config: ConfigSource, tokens: TokenStore) -> None:
         self._config = config
@@ -38,7 +37,29 @@ class HostFolders:
 
     def get(self, scope: Scope) -> SimConfig:
         config = self._config.get(scope)
-        namespace, colon, _ = scope.id.partition(":")
-        if not colon or self._tokens.host_of(scope.id) is None:
-            return config
-        return replace(config, recording_folder=str(default_folder(config) / HOSTS / folder_of(namespace)))
+        within = self._within(scope.id) if ":" in scope.id else None
+        return config if within is None else replace(config, recording_folder=str(default_folder(config) / within))
+
+    def _within(self, scope_id: str) -> Path | None:
+        """Where a scope's host keeps its films, inside the Mac's folder; None for one of the Mac's own scopes. While
+        nobody can tell whose a scope is, it is not given the Mac's films."""
+        hosts = self._tokens.hosts()
+        if hosts is None:
+            return host_folder(scope_id.partition(":")[0], NOBODY)
+        return next((_folder_of(host) for host in hosts if host.covers(scope_id)), None)
+
+    def beside(self, folder: Path) -> Sequence[Beside]:
+        """What is shown with what this folder holds."""
+        known = self._tokens.hosts()
+        if known is None:
+            return ()
+        hosts = {_folder_of(host): host for host in known}
+        mine = next((host for within, host in hosts.items() if folder.parts[-2:] == within.parts), None)
+        if mine is not None:
+            return (Beside(folder.parent.parent, before=True),) if mine.shared_folder else ()
+        there = sorted(one for one in (folder / HOSTS).glob("*") if one.is_dir() and not one.is_symlink())
+        return tuple(Beside(one) for one in there if one.relative_to(folder) not in hosts)
+
+
+def _folder_of(host: TokenRecord) -> Path:
+    return host_folder(host.namespaces[0], host.id)

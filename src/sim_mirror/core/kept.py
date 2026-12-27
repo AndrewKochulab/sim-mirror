@@ -82,6 +82,11 @@ class Kept:
         found = [film for note in self._here(f"*{NOTE}") if (film := _film(note)) is not None]
         return sorted(found, key=lambda film: film["started_at"], reverse=True)
 
+    def before_hosts(self) -> list[Recording]:
+        """The films of a SimMirror whose hosts all kept theirs in one folder, newest first: their notes do not say what
+        kind of recording they are of, as every one written since does."""
+        return [film for film in self.films() if "kind" not in _said(self.folder / f"{film['id']}{NOTE}")]
+
     def pictures(self, devices: Iterable[str] = ()) -> list[Recording]:
         """The pictures kept, newest first. `devices` are the names of those there are, to know a picture's by."""
         known = {slug_of(name): name for name in devices}
@@ -102,6 +107,12 @@ class Kept:
         """A kept file by its name, or None: nothing outside the folder, and nothing but what a recording is."""
         path = self.folder / name
         return path if FILE_NAME.match(name) and self._inside(path) else None
+
+    def file_before_hosts(self, name: str) -> Path | None:
+        """A file of one of the films from before hosts had folders of their own, or None."""
+        path = self.file(name)
+        owned = (path in self._files(film["id"]) for film in self.before_hosts()) if path is not None else ()
+        return path if any(owned) else None
 
     def _inside(self, path: Path) -> bool:
         """Whether this is a file of the folder's: a link that leads out of it is not."""
@@ -211,25 +222,33 @@ def _remove(files: list[Path]) -> bool:
 def _film(note: Path) -> Recording | None:
     """What a note says was kept, or None when it is not one: a note is a film's only under the film's own name, so one
     copied by hand is not a second film. What it does not say of the film is said in its place."""
-    with contextlib.suppress(OSError, ValueError):
-        film = json.loads(note.read_text(encoding="utf-8"))
-        if _is_film(film) and note.name == f"{film['id']}{NOTE}":
-            small = note.with_name(f"{film['id']}{SMALL}")
-            # A film kept by an older SimMirror says less of itself, and nothing of whether it stutters.
-            capture = film.get("capture")
-            said = {"kind": "film", "duration_ms": 0, "title": None, "by": None, "notes": [], **film}
-            if not isinstance(film.get("device"), str):
-                said["device"] = film["id"][16:].replace("-", " ")
-            said["files"] = [_file_said(note.with_name(entry["name"]), entry) for entry in film["files"]]
-            said["capture"] = {"stutters": False, **capture} if isinstance(capture, dict) else None
-            said["small"] = small.name if small.is_file() else None
-            return cast(Recording, said)
-    return None
+    film = _said(note)
+    if not _is_film(film) or note.name != f"{film['id']}{NOTE}":
+        return None
+    small = note.with_name(f"{film['id']}{SMALL}")
+    # A film kept by an older SimMirror says less of itself, and nothing of whether it stutters.
+    capture = film.get("capture")
+    told = {"kind": "film", "duration_ms": 0, "title": None, "by": None, "notes": [], **film}
+    if not isinstance(film.get("device"), str):
+        told["device"] = film["id"][16:].replace("-", " ")
+    told["files"] = [_file_said(note.with_name(entry["name"]), entry) for entry in film["files"]]
+    told["capture"] = {"stutters": False, **capture} if isinstance(capture, dict) else None
+    told["small"] = small.name if small.is_file() else None
+    return cast(Recording, told)
+
+
+def _said(note: Path) -> Any:
+    """What a note holds, or an empty one for one that cannot be read."""
+    try:
+        return json.loads(note.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
 
 
 def _file_said(path: Path, entry: dict[str, Any]) -> dict[str, Any]:
     shape = {"format": path.suffix.removeprefix("."), "bytes": 0, "width": 0, "height": 0}
-    return {"name": path.name, "path": str(path), **shape, **entry}
+    # Where it is now: a film may have been moved here by hand, with its note.
+    return {**shape, **entry, "name": path.name, "path": str(path)}
 
 
 def _is_film(value: Any) -> bool:

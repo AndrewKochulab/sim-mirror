@@ -34,10 +34,17 @@ running, and another host's running simulators are left out of its picker. Once 
 **A host's scopes are its own group**, named for the namespace, so `device.mode = "shared"` gives each host one device,
 apart from the Mac's.
 
-**Recordings and pictures stay apart.** What is recorded for a host's scopes is kept in `hosts/<namespace>` inside the
-person's [recordings folder](../recording.md#privacy), and only that host's pages and agents reach it. A film a host made
-before SimMirror did this is still in the folder itself, where the Mac's own pages list it; moved into the host's folder,
-with the `.json` beside it, it is in the host's list again.
+**Recordings and pictures stay apart.** What is recorded for a host's scopes is kept in a folder of the host's own,
+`hosts/<namespace>-<the host's id>` inside the person's [recordings folder](../recording.md#privacy). Only that host's
+pages and agents reach it; `sim-mirror token list` says the id.
+
+- **Films from before.** Up to 3.14.0 all hosts and the Mac kept their films in one folder, and every page listed all of
+  them. A host whose token is from that time still lists and plays the films of that time, beside its own. They do not
+  say whose they are, so only the Mac's own pages delete one or copy it. A host made since does not see them.
+- **A host that is revoked** ends with its pages: they are refused at once, and its scopes let go of their devices. What
+  it kept is listed on the Mac's own pages from then on. A host made later is not given it, also when it has the same
+  namespace.
+- **To give a host a film**, move the film's files into the host's folder, its `.json` with them.
 
 **What stays shared** is the daemon itself: `device.max_booted` counts every host's devices, `server.*` and
 `security.*` are the daemon's, and settings a scope has not set come from config.toml, as for any scope.
