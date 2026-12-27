@@ -117,7 +117,7 @@ from sim_mirror.protocol import (
 from sim_mirror.seams import Caller, ConfigSource, HeldDevice, InputPause
 from sim_mirror.validation import Invalid, is_number, whole
 from sim_mirror.web.content import WEB_KINDS, Device, WebContent
-from sim_mirror.web.reader import WebContentReader
+from sim_mirror.web.reader import NO_PAGE, WebContentReader
 
 T = TypeVar("T")
 
@@ -1562,6 +1562,9 @@ class AgentActions:
                 "several": 'say which with "in" or "near", or with "nth"',
                 "covered": "scroll it clear, or put away what is in front",
             }[code]
+            if code == "not_found" and NO_PAGE in look.notes:
+                # A page nobody may inspect shows no more than its picture: what would open it is what helps.
+                hint = f"{hint}; {NO_PAGE}"
             raise ActionError(f"{missing} (#{look.digest[:4]}); {hint}", code, missing.alike) from None
 
     @staticmethod

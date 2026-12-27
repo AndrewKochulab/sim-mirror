@@ -15,6 +15,7 @@ names it, and is told of no other's apps.
 
 from __future__ import annotations
 
+import itertools
 import json
 import re
 from collections.abc import Mapping
@@ -22,18 +23,22 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CRASH_REPORTS_DIR_ENV = "SIM_MIRROR_CRASH_REPORTS_DIR"
-#: The most reports looked at in one call, newest first: a crash loop writes many, and one says enough.
+#: The most reports answered, newest first: a crash loop writes many, and one says enough.
 REPORTS_MAX = 20
+#: The most files looked at in one call, newest first, to find them: the folder is the whole Mac's, and another
+#: simulator's crash loop must not hide this one's crash.
+LOOKED_MAX = 6000
 #: Mach-O platform numbers of the simulators: iOS, tvOS, watchOS, visionOS.
 SIMULATED_PLATFORMS = frozenset({7, 8, 9, 12})
-#: The most bytes read of a report to find how it ended.
-HEAD_MAX = 64_000
+#: The most bytes read of a report to find how it ended and where it ran.
+HEAD_MAX = 1_000_000
 _UDID = rb"([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})"
 #: Where a report names its simulator: the group its processes run in, or else the folder its app ran from. Apple writes
-#: a path's slashes escaped.
+#: a path's slashes escaped, and keeps the copies of a simulator that tests run on side by side in a folder of their
+#: own, ``XCTestDevices``.
 _RAN_ON = (
     re.compile(rb'"coalitionName"\s*:\s*"com\.apple\.CoreSimulator\.SimDevice\.' + _UDID + rb'"'),
-    re.compile(rb'"procPath"\s*:\s*"[^"]*/Devices\\?/' + _UDID + rb"\\?/"),
+    re.compile(rb'"procPath"\s*:\s*"[^"]*/(?:XCTest)?Devices\\?/' + _UDID + rb"\\?/"),
 )
 
 
@@ -66,38 +71,42 @@ def new_reports(
     unsaid: bool = False,
 ) -> list[CrashReport]:
     """The simulated apps' crash reports written in `folder` since `since` -- `bundle_id`'s only, when it names one,
-    and the simulator `udid`'s only, with those that do not say theirs when `unsaid` -- oldest first; at most the
-    `most` newest files are looked at."""
+    and the simulator `udid`'s only, with those that do not say theirs when `unsaid` -- oldest first; the `most`
+    newest of those, found among the `LOOKED_MAX` newest files."""
     try:
         found = [(path.stat().st_mtime, path) for path in folder.glob("*.ips")]
     except OSError:
         return []
-    recent = sorted((entry for entry in found if entry[0] >= since), reverse=True)[:most]
-    reports = [report for at, path in recent if (report := _read(path, at, bundle_id)) is not None]
+    recent = sorted((entry for entry in found if entry[0] >= since), reverse=True)[:LOOKED_MAX]
+    asked = (report for at, path in recent if (report := _read(path, at, bundle_id)) is not None)
     if udid is not None:
-        reports = [report for report in reports if report.udid == udid.upper() or (unsaid and not report.udid)]
-    return sorted(reports, key=lambda report: report.at)
+        asked = (report for report in asked if report.udid == udid.upper() or (unsaid and not report.udid))
+    return sorted(itertools.islice(asked, most), key=lambda report: report.at)
 
 
 def _read(path: Path, at: float, bundle_id: str | None) -> CrashReport | None:
     try:
         with path.open("rb") as file:
-            head = file.read(HEAD_MAX)
+            app = _app(file.readline(HEAD_MAX))
+            if app is None or (bundle_id is not None and app != bundle_id):
+                return None
+            rest = file.read(HEAD_MAX)
     except OSError:
         return None
-    first, _, rest = head.partition(b"\n")
+    return CrashReport(at, app, _ended(rest), path, _ran_on(rest))
+
+
+def _app(first: bytes) -> str | None:
+    """The simulated app a report's first line says it is for; None when it is no simulated app's report."""
     try:
         header = json.loads(first)
-    except ValueError:
+    except (RecursionError, ValueError):
         return None
     if not isinstance(header, dict) or not (
         header.get("is_simulated") or header.get("platform") in SIMULATED_PLATFORMS
     ):
         return None
-    app = str(header.get("bundleID") or header.get("app_name") or "")
-    if bundle_id is not None and app != bundle_id:
-        return None
-    return CrashReport(at, app, _ended(rest), path, _ran_on(rest))
+    return str(header.get("bundleID") or header.get("app_name") or "")
 
 
 def _ran_on(body: bytes) -> str:
@@ -110,7 +119,7 @@ def _ended(body: bytes) -> str:
     """How a report says its app ended -- ``EXC_CRASH (SIGABRT)`` -- or that it does not say, from what was read."""
     try:
         report = json.loads(body)
-    except ValueError:
+    except (RecursionError, ValueError):
         return "a crash"
     exception = report.get("exception") if isinstance(report, dict) else None
     if not isinstance(exception, dict) or not exception.get("type"):

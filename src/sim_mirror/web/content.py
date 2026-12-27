@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -31,7 +30,7 @@ from sim_mirror.platform.simctl import Simctl, SimctlError
 from sim_mirror.web import scripts
 from sim_mirror.web.cdp import CdpPage, devtools_sockets, get_json, page_infos
 from sim_mirror.web.geometry import Layout, Viewport, calibrate
-from sim_mirror.web.page import ConsoleMessage, PageInfo, WebInspectorError, WebPage
+from sim_mirror.web.page import ConsoleMessage, PageInfo, WebInspectorError, WebPage, read_json, sound
 from sim_mirror.web.wir import Opener, WirConnection, WirPage, open_unix
 
 #: How long where a page is found is kept, while its viewport and interface stay as they were: a device turned by hand
@@ -39,13 +38,19 @@ from sim_mirror.web.wir import Opener, WirConnection, WirPage, open_unix
 LAYOUT_KEPT_S = 60.0
 #: The kinds of device whose web content SimMirror reads.
 WEB_KINDS = ("simulator", "android")
-#: Said when a device has no inspectable page.
-NOT_INSPECTABLE = (
-    "no app on this device has web content that can be inspected. A web view is inspectable only when its app says so, "
-    "in a debug build: on iOS 16.4 and later set `webView.isInspectable = true` on each WKWebView (before iOS 16.4, "
-    "any debug build's is); on Android call `WebView.setWebContentsDebuggingEnabled(true)` before the WebView is made. "
-    "Rebuild, launch, and call again"
+#: How long a page that was not found on the screen, of an app that shows several, is not looked for again: finding one
+#: draws on the screen, and a page behind another would have it drawn on every read.
+MISSED_KEPT_S = 3.0
+#: The longest answer a script may give, in characters: many times what the most elements asked for take.
+ANSWER_MAX = 2_000_000
+#: How an app's pages are opened to inspection: the one text for it, said wherever a page cannot be read.
+TEST_BUILD = (
+    "A web view is inspectable only when its app says so, in a debug build: on iOS 16.4 and later set "
+    "`webView.isInspectable = true` on each WKWebView (before iOS 16.4, any debug build's is); on Android call "
+    "`WebView.setWebContentsDebuggingEnabled(true)` before the WebView is made. Rebuild, launch, and call again"
 )
+#: Said when a device has no inspectable page.
+NOT_INSPECTABLE = f"no app on this device has web content that can be inspected. {TEST_BUILD}"
 #: Why each kind of device without an inspector SimMirror speaks is refused, and what to use instead.
 UNREACHED = {
     "physical": (
@@ -67,10 +72,15 @@ def parsed(value: Any) -> Any:
     """A script's answer: the JSON text it returned, read."""
     if not isinstance(value, str):
         raise WebInspectorError("the page's script answered nothing SimMirror could read")
+    if len(value) > ANSWER_MAX:
+        raise WebInspectorError(f"the page's script answered {len(value)} characters, more than SimMirror reads")
     try:
-        return json.loads(value)
+        answer = read_json(value)
     except ValueError as exc:
         raise WebInspectorError("the page's script answered text that is not JSON") from exc
+    if not sound(answer):
+        raise WebInspectorError("the page's script answered numbers or a nesting no page has")
+    return answer
 
 
 @dataclass(frozen=True)
@@ -126,6 +136,8 @@ class WebContent:
     clock: Callable[[], float] = time.time
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep
     layouts: dict[tuple[str, str], tuple[tuple[Any, ...], float, Layout]] = field(default_factory=dict)
+    #: Pages that were not found on the screen, with when and why, for `MISSED_KEPT_S`.
+    missed: dict[tuple[str, str], tuple[tuple[Any, ...], float, WebInspectorError]] = field(default_factory=dict)
     #: Each simulator's inspector socket, asked of simctl once while the device runs.
     sockets: dict[str, str] = field(default_factory=dict)
     watches: dict[str, _Watch] = field(default_factory=dict)
@@ -242,22 +254,43 @@ class WebContent:
         return parsed(await page.evaluate(scripts.call(script, argument)))
 
     async def layout(
-        self, device: Device, page: WebPage, viewport: Viewport, source: ScreenSource, interface: Interface
+        self,
+        device: Device,
+        page: WebPage,
+        viewport: Viewport,
+        source: ScreenSource,
+        interface: Interface,
+        *,
+        beside: tuple[str, ...] = (),
     ) -> Layout:
         """Where the page's viewport is in the interface: kept from the last time, while its viewport and the
-        interface are as they were."""
+        interface are as they were. One of several pages shown -- `beside` names the others -- that was not found is
+        not looked for again for a moment, unless which are shown changed."""
         key = Layout.key(viewport, interface)
         kept = self.layouts.get((device.udid, page.info.id))
         if kept is not None and kept[0] == key and self.clock() - kept[1] < LAYOUT_KEPT_S:
             return kept[2]
-        found = await calibrate(page, viewport, source, interface, sleep=self.sleep)
+        miss = self.missed.pop((device.udid, page.info.id), None)
+        if beside and miss is not None and miss[0] == (key, beside) and self.clock() - miss[1] < MISSED_KEPT_S:
+            self.missed[(device.udid, page.info.id)] = miss
+            raise miss[2]
+        try:
+            found = await calibrate(page, viewport, source, interface, sleep=self.sleep)
+        except WebInspectorError as exc:
+            self.missed[(device.udid, page.info.id)] = ((key, beside), self.clock(), exc)
+            raise
         self.layouts[(device.udid, page.info.id)] = (key, self.clock(), found)
         return found
 
     def moved(self, udid: str) -> None:
         """The device was turned: where its pages are is found again."""
-        for key in [key for key in self.layouts if key[0] == udid]:
-            del self.layouts[key]
+        self._lose(udid)
+
+    def _lose(self, udid: str) -> None:
+        kept: dict[tuple[str, str], Any]
+        for kept in (self.layouts, self.missed):
+            for key in [key for key in kept if key[0] == udid]:
+                del kept[key]
 
     async def console(self, device: Device, wanted: str | None) -> tuple[PageInfo, list[ConsoleMessage], float, bool]:
         """The console of a page: its messages, when they have been watched since, and whether the watch started now.
@@ -291,8 +324,7 @@ class WebContent:
 
     def forget(self, udid: str) -> None:
         """The device ended: what was kept for it goes, and its console stops being watched."""
-        for key in [key for key in self.layouts if key[0] == udid]:
-            del self.layouts[key]
+        self._lose(udid)
         self.sockets.pop(udid, None)
         watch = self.watches.pop(udid, None)
         if watch is not None:
@@ -305,3 +337,4 @@ class WebContent:
         for udid in list(self.watches):
             await self._end_watch(udid)
         self.layouts.clear()
+        self.missed.clear()

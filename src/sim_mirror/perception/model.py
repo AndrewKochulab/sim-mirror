@@ -57,6 +57,8 @@ class ElementNode:
     actions: tuple[str, ...] = ()
     #: What its role is called, in the device's language, where a reader says: ``Nav bar`` is a navigation bar.
     role_description: str = ""
+    #: What its own reader says is in front of it, so that a touch lands there: a page knows what it draws over what.
+    covered: str = ""
 
     def walk(self) -> Iterator[ElementNode]:
         """This element, then its descendants, depth first."""

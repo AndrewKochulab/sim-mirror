@@ -31,7 +31,7 @@ from sim_mirror.web import scripts
 from sim_mirror.web.console import watched as console_watched
 from sim_mirror.web.content import NOT_INSPECTABLE, UNREACHED, WEB_KINDS, Device, WebContent
 from sim_mirror.web.geometry import Layout, Viewport
-from sim_mirror.web.page import WebInspectorError, WebPage
+from sim_mirror.web.page import WebInspectorError, WebPage, mapping, one_line, reading
 
 ACTIONS = WEB_ACTIONS
 SELECTOR_MAX = WEB_SELECTOR_MAX
@@ -45,6 +45,8 @@ NODES = WEB_NODES
 SINCE_S = WEB_SINCE_S
 #: The most characters of an element's text whose glyphs are measured.
 GLYPHS_MAX = 4000
+#: The longest line said of an element, in characters: the text measured, and what is said of it.
+LINE_MAX = GLYPHS_MAX + 1000
 #: What ``style`` reads when no properties are named: what decides whether text and boxes show.
 STYLE_DEFAULT = (
     "display", "position", "width", "height", "overflow-x", "overflow-y", "text-overflow", "white-space",
@@ -154,7 +156,7 @@ def _dom_lines(found: dict[str, Any], layout: Layout | None) -> list[str]:
             continue
         said = node.get("label") or node.get("text") or ""
         parts = [
-            "  " * int(node.get("depth") or 0) + str(node.get("name")),
+            "  " * min(int(node.get("depth") or 0), DEPTH[1]) + str(node.get("name")),
             f'"{said}"' if said else "",
             _css(node.get("rect")) + _pt(node.get("rect"), layout),
             "control" if node.get("control") else "",
@@ -232,6 +234,19 @@ def _elements_lines(found: dict[str, Any], layout: Layout | None, kind: str) -> 
                 f"border {element.get('border')}" + ("" if element.get("visible", True) else ", not shown")
             )
     return lines
+
+
+def _lines(action: str, found: dict[str, Any], layout: Layout | None) -> list[str]:
+    """What a script found, each thing on a line of its own, whatever the page put into its names and texts."""
+    if action == "dom":
+        lines = _dom_lines(found, layout)
+    elif action == "text":
+        lines = _text_lines(found, layout)
+    else:
+        lines = _elements_lines(found, layout, action)
+        if found.get("matched", 0) > len(found.get("elements") or []):
+            lines.append(f"… {found['matched'] - len(found['elements'])} more match")
+    return [one_line(line, LINE_MAX) for line in lines]
 
 
 async def _pages(web: WebContent, device: Device) -> Result:
@@ -329,23 +344,16 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         try:
             if action == "eval":
                 return await _eval(page, expression)
-            found = await web.run(page, script, argument)
-            if isinstance(found, dict) and found.get("matched") == 0:
+            found = mapping(await web.run(page, script, argument))
+            if found.get("matched") == 0:
                 raise ToolRefused(f"nothing on the page matches {argument.get('selector')!r}", "not_found")
             layout, why = await _layout(web, device, page, found, instance)
         finally:
             await page.close()
+        with reading():
+            lines = [_header(found, page, layout), *_lines(action, found, layout)]
     except WebInspectorError as exc:
         raise ToolRefused(str(exc), "not_found" if str(exc) == NOT_INSPECTABLE else "failed") from None
-    lines = [_header(found, page, layout)]
-    if action == "dom":
-        lines += _dom_lines(found, layout)
-    elif action == "text":
-        lines += _text_lines(found, layout)
-    else:
-        lines += _elements_lines(found, layout, action)
-        if found.get("matched", 0) > len(found.get("elements") or []):
-            lines.append(f"… {found['matched'] - len(found['elements'])} more match")
     if why:
         lines.append(why)
     data = {"page": page.info.id, "found": found}
