@@ -53,7 +53,7 @@ class AndroidBuildRig:
         self.folder = android_project(tmp_path / "Groceries")
         self.gradle = FakeGradle()
         self.jdks: list[str] = []
-        toolchain = GradleToolchain(self.serial_of, start=self.gradle, jdk=self.jdk)
+        toolchain = GradleToolchain(self.serial_of, start=self.gradle, jdk=self.jdk, clock=lambda: 100.0)
         self.runner = BuildRunner(
             self.sim.state, xcrun=self.sim.xcrun, source=self.source, others={"android": toolchain}
         )
