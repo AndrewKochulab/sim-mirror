@@ -39,8 +39,9 @@ export const APPEARANCES = ['light', 'dark'] as const
 export type Appearance = (typeof APPEARANCES)[number]
 
 // Something a connector can do with a device. The viewer and the agent tools offer only what the connector in use
-// can do.
-export const CAPABILITIES = ['lifecycle', 'device_list', 'appearance', 'open_url', 'app_install', 'app_launch', 'logs', 'screenshot', 'stream_jpeg', 'stream_h264', 'input_touch', 'input_pointer', 'input_button', 'input_key', 'input_text', 'element_tree', 'build_preview', 'record', 'status_bar', 'location', 'accessibility', 'rotate', 'input_multitouch'] as const
+// can do. apps, state and checks are said in a server's hello only, by one that has a person's routes for them
+// (PlaceAnswer in http.schema.json).
+export const CAPABILITIES = ['lifecycle', 'device_list', 'appearance', 'open_url', 'app_install', 'app_launch', 'logs', 'screenshot', 'stream_jpeg', 'stream_h264', 'input_touch', 'input_pointer', 'input_button', 'input_key', 'input_text', 'element_tree', 'build_preview', 'record', 'status_bar', 'location', 'accessibility', 'rotate', 'input_multitouch', 'apps', 'state', 'checks'] as const
 export type Capability = (typeof CAPABILITIES)[number]
 
 // What a device is: a simulator on this Mac, a real iPhone or iPad connected to it, or an Android device -- an
@@ -597,6 +598,90 @@ export interface TokenList {
 // DELETE a token: whether there was one to revoke.
 export interface Revoked {
   revoked: boolean
+}
+
+// What every one of a person's calls on a device answers: what was done or found, in words, and the fields of that
+// call beside it. Those a call has are in the definition named after it.
+export interface PlaceAnswer {
+  said: string
+  // false when it was done and found something wrong: a comparison that differs, a state not all put back.
+  passed: boolean
+  // The device it was done on; null where the call does not say.
+  device: Record<string, unknown> | null
+  // Pictures the call was asked to show.
+  pictures_shown: ImageContent[]
+}
+
+// An app installed on the device, beside the system's own. running and in_front are null where the device's tool
+// cannot say.
+export interface InstalledApp {
+  bundle_id: string
+  name: string
+  version: string
+  running: boolean | null
+  in_front: boolean | null
+}
+
+// GET /apps.
+export interface AppsAnswer extends PlaceAnswer {
+  apps: InstalledApp[]
+}
+
+// GET /apps/{bundle_id}: one app, and what the device answered for each thing it may use. permissions is null where
+// the device's tool cannot say, and lacks what was never asked.
+export interface AppAnswer extends PlaceAnswer {
+  bundle_id: string
+  installed: boolean
+  permissions: Record<string, unknown> | null
+}
+
+// GET /logs: a page of the device's log, oldest first. more says whether there are older lines: ask again with skip
+// raised by the number of lines read.
+export interface LogAnswer extends PlaceAnswer {
+  lines: string[]
+  more: boolean
+}
+
+// A crash report of a simulator's app: when it was written, in seconds since 1970, and where it is on this Mac.
+export interface Crash {
+  at: number
+  app: string
+  ended: string
+  report: string
+}
+
+// GET /crashes: a page of them, oldest first, as GET /logs has pages.
+export interface CrashesAnswer extends PlaceAnswer {
+  crashes: Crash[]
+  more: boolean
+}
+
+// GET, PUT and DELETE /state: how the device is, each key in words; the state saved, or null; and how they differ.
+export interface StateAnswer extends PlaceAnswer {
+  state: Record<string, unknown>
+  baseline: Record<string, unknown> | null
+  drift: string[] | null
+}
+
+export interface ElementsAnswerScreen {
+  elements: Record<string, unknown>[]
+}
+
+// GET /elements: what is on the screen, as an agent reads it. An element's x and y are where a tap on it lands, in
+// points.
+export interface ElementsAnswer extends PlaceAnswer {
+  screen: ElementsAnswerScreen
+}
+
+export interface PictureAnswerPictures {
+  width_px: number
+  height_px: number
+  saved: string | null
+}
+
+// POST /pictures: a picture of the screen, kept in the recordings folder; saved is where it is on this Mac.
+export interface PictureAnswer extends PlaceAnswer {
+  pictures: PictureAnswerPictures[]
 }
 
 // A tool as an MCP manifest lists it.

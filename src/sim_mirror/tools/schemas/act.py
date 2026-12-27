@@ -29,7 +29,13 @@ SCHEMA: Schema = (
     'does not take is refused, inside a swipe or a drag too. T is a ref like "e4", a point [x, y], or a '
     'whole name on the screen as it is then: {"button": "Save"}, {"field": "Title"}, {"text": "Milk"}, {"id": '
     '"save-note"}. Two that match are refused and both listed: say which with "in", words of the row or dialog it '
-    'stands in ({"button": "Delete", "in": "Milk"}), or with "near". A pause is '
+    'stands in ({"button": "Delete", "in": "Milk"}), or with "near". {"scroll_to": {"row": "Berlin"}} scrolls until '
+    'that is on the screen, down to the end and then up ("way": "up", "left" or "right" to look there first; "in" is '
+    'the list to scroll). "expect" beside any step, or as a step of its own, is what must come of it, one check or a '
+    'list: {"see": N}, {"gone": N}, {"on": N}, {"off": N}, {"disabled": N}, {"count": 3, "of": N} or {"value": '
+    '"Milk", "of": N}, each with "within": "3s" (default 5s); N is a whole name on the screen, such as "Saved" or '
+    '{"button": "Save"}. The step goes on as soon as all of them hold; one that does not come fails the step and says '
+    "what was there instead: better than a pause and a guess. A pause is "
     "up to 30000 ms, and a call's pauses up to 120000 in all; every step is checked before any plays. wait after "
     'the steps: {"for": X}, {"gone": X}, {"stable": {"for": X, "ms": 3000}} (X on screen for all of that time) or '
     '{"settle_ms": 400} for an animation, with "timeout_ms" up to 120000 (default 5000). X is text found in a '
@@ -62,6 +68,7 @@ SCHEMA: Schema = (
                     [{"tap": "e4", "count": 2}],
                     [{"press": "w", "modifiers": ["command"]}],
                     [{"press": "e4", "hold_ms": 400, "capture": True}],
+                    [{"tap": {"button": "Save"}, "expect": {"see": "Saved", "within": "3s"}}],
                 ],
             },
             "wait": {

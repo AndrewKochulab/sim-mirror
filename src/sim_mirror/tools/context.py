@@ -53,6 +53,9 @@ STARTING_MARGIN_S = 5.0
 #: `real_devices.wda.startup_timeout` may be, and well inside the relay's own bound on a call (900 s).
 STARTING_WAIT_MAX_S = 600.0
 
+#: What a person is told whose call needs a device that does not run: a call of theirs starts none.
+NOT_RUNNING = "the device is not running; start it first"
+
 Handler = Callable[[dict[str, Any], "ToolContext"], Awaitable[Result]]
 
 
@@ -118,6 +121,8 @@ class ToolContext:
     baselines: Baselines | None = None
     #: Whether the call asked for its answer in fields too, beside the text (`Runtime.call`): what a script reads.
     fields: bool = False
+    #: The device a person's call names; None for the one its agent works on (`udid`).
+    named: str | None = None
 
     @property
     def scope(self) -> Scope:
@@ -125,8 +130,10 @@ class ToolContext:
 
     @property
     def udid(self) -> str | None:
-        """The device the calling agent works on, asked now; None for its scope's own -- it has chosen none yet, or
-        agents share their scope's device."""
+        """The device the calling agent works on, asked now -- or the one a person's call names; None for its scope's
+        own: it has chosen none yet, or agents share their scope's device."""
+        if self.named is not None:
+            return self.named
         return self.selections.of(self.caller) if self.selections is not None and self.per_agent else None
 
     def instance(self) -> DeviceInstance | None:
@@ -167,14 +174,29 @@ def flag_arg(value: object, name: str) -> bool:
     return value
 
 
-async def ready_device(ctx: ToolContext, udid: str | None = None) -> DeviceInstance:
+async def _running(ctx: ToolContext, udid: str | None) -> DeviceInstance:
+    """The device a person's call is for, as it runs. One that was stopped since they pressed stays stopped: only
+    *Start* starts a device for a person."""
+    instance = await ctx.manager.as_it_runs(ctx.scope, udid)
+    if instance is None:
+        raise ToolRefused(NOT_RUNNING, "unavailable")
+    return instance
+
+
+async def ready_device(ctx: ToolContext, udid: str | None = None, *, reopen: bool = False) -> DeviceInstance:
     """The calling agent's device, brought up if it is not, waited for, and able to do what the tool needs. An agent
     that works on no device yet works on this one from now on (`core.selections`). With `udid`, that device instead --
-    one a tool works on for this call only, beside the agent's own -- which the agent is not moved to."""
-    try:
-        instance = await ctx.manager.ensure(ctx.scope, udid if udid is not None else ctx.udid)
-    except SimulatorUnavailable as exc:
-        raise ToolRefused(str(exc), exc.code) from exc
+    one a tool works on for this call only, beside the agent's own -- which the agent is not moved to.
+
+    A person's call brings nothing up (`_running`), unless the tool itself let the device go to `reopen` it."""
+    wanted = udid if udid is not None else ctx.udid
+    if ctx.caller.person and not reopen:
+        instance = await _running(ctx, wanted)
+    else:
+        try:
+            instance = await ctx.manager.ensure(ctx.scope, wanted)
+        except SimulatorUnavailable as exc:
+            raise ToolRefused(str(exc), exc.code) from exc
     if udid is None and ctx.selections is not None and ctx.per_agent:
         ctx.selections.bind(ctx.caller, instance.udid)
     waited, limit = 0.0, READY_WAIT_S

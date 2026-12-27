@@ -61,7 +61,7 @@ from dataclasses import dataclass
 
 from sim_mirror.connectors.base import Screen
 from sim_mirror.perception.bar_names import NAVIGATION_BAR_ROLES, TAB_BAR_NAMES, TOOLBAR_NAMES
-from sim_mirror.perception.model import ElementNode, Frame, ScreenTree
+from sim_mirror.perception.model import WEB, ElementNode, Frame, ScreenTree
 
 KEYBOARD = "keyboard"
 #: The roles that cover what is under them, as a line names each.
@@ -360,6 +360,11 @@ def _holds(frame: Frame, point: tuple[float, float]) -> bool:
     return frame.x <= point[0] <= frame.x + frame.width and frame.y <= point[1] <= frame.y + frame.height
 
 
+def _under_keys(node: ElementNode, cover: Cover) -> bool:
+    """Whether this is a page's element at the keyboard: a page never draws on the keyboard, so it is under it."""
+    return cover.kind == KEYBOARD and node.source == WEB
+
+
 def place(node: ElementNode, screen: Screen, found: Sequence[Cover]) -> Placement | None:
     """Where a tap on an element lands clear of every cover, or what covers it when none of it is clear enough to tap.
 
@@ -372,7 +377,7 @@ def place(node: ElementNode, screen: Screen, found: Sequence[Cover]) -> Placemen
         for cover in found
         if id(node) not in cover.exempt
         and _shared(visible, cover.frame) is not None
-        and (cover.source == node.source or not _within(visible, cover.frame))
+        and (cover.source == node.source or _under_keys(node, cover) or not _within(visible, cover.frame))
     ]
     if not over:
         return None

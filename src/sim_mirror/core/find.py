@@ -29,6 +29,8 @@ _ALIKE: Mapping[str, frozenset[str]] = {
     "listitem": frozenset({"row", "cell", "listitem"}),
     "dialog": frozenset({"dialog", "alert"}),
     "combobox": frozenset({"combobox", "picker"}),
+    "switch": frozenset({"switch", "checkbox"}),
+    "checkbox": frozenset({"switch", "checkbox"}),
 }
 #: Kinds words are written into.
 FIELDS = _ALIKE["field"]

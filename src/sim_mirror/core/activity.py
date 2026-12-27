@@ -137,6 +137,11 @@ def of_wait(spec: object) -> str:
     return _waiting(spec, "Waiting for {}", "Waiting for {} to go")
 
 
+def of_checks(said: str) -> str:
+    """What a step's checks look for while they do, from what they ask in words (`core.checks`)."""
+    return f"Checking for {said}"
+
+
 def _waiting(spec: Mapping[str, object], present: str, gone: str) -> str:
     key, phrase = ("for", present) if "for" in spec else ("gone", gone)
     return phrase.format(quoted(_wanted(spec.get(key))))

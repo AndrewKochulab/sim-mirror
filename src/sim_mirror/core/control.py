@@ -22,7 +22,7 @@ from typing import Any, Protocol, runtime_checkable
 from urllib.parse import unquote, urlparse
 
 from sim_mirror.connectors.native.connector import DTUHID_JOB
-from sim_mirror.platform.device_data import Permission, device_data_dir, permissions
+from sim_mirror.platform.device_data import Permission, device_data_dir, installed_apps, permissions
 from sim_mirror.platform.devicectl import Devicectl, DevicectlError, text_size_name
 from sim_mirror.platform.simctl import APPEARANCES, CONTENT_SIZES, Simctl, SimctlError
 
@@ -70,6 +70,14 @@ def _process_names(bundle_id: str, executable: str | None) -> list[str]:
     return names if last in names else [*names, last]
 
 
+def _bundled(bundle_id: str, bundle: Path, info: dict[str, Any]) -> InstalledApp:
+    """An app as its bundle on this Mac says it."""
+    name = info.get("CFBundleDisplayName") or info.get("CFBundleName") or bundle.stem
+    short, build = info.get("CFBundleShortVersionString", ""), info.get("CFBundleVersion", "")
+    version = f"{short} ({build})" if short and build and short != build else str(short or build)
+    return InstalledApp(bundle_id, str(name), version, str(bundle), info)
+
+
 class AppControl(Protocol):
     """Apps on a device, and URLs opened in them."""
 
@@ -90,6 +98,13 @@ class AppControl(Protocol):
         ...
 
     async def openurl(self, udid: str, url: str) -> None: ...
+
+
+@runtime_checkable
+class AppLister(Protocol):
+    """A device's tool that can say which apps are installed: those a person or a build put there."""
+
+    async def installed(self, udid: str) -> list[InstalledApp]: ...
 
 
 class LogReader(Protocol):
@@ -271,11 +286,21 @@ class SimulatorControl:
         bundle = await self.simctl.app_container(udid, bundle_id)
         if bundle is None:
             return None
-        info = _info_plist(bundle) or {}
-        name = info.get("CFBundleDisplayName") or info.get("CFBundleName") or bundle.stem
-        short, build = info.get("CFBundleShortVersionString", ""), info.get("CFBundleVersion", "")
-        version = f"{short} ({build})" if short and build and short != build else str(short or build)
-        return InstalledApp(bundle_id, str(name), version, str(bundle), info)
+        return _bundled(bundle_id, bundle, _info_plist(bundle) or {})
+
+    async def installed(self, udid: str) -> list[InstalledApp]:
+        """Read from the simulator's own folder: simctl's list says no version, and names the system's apps too."""
+
+        def read() -> list[InstalledApp]:
+            found = []
+            for bundle in installed_apps(device_data_dir(udid, env=os.environ)):
+                info = _info_plist(bundle)
+                bundle_id = info.get("CFBundleIdentifier") if info is not None else None
+                if info is not None and isinstance(bundle_id, str):
+                    found.append(_bundled(bundle_id, bundle, info))
+            return found
+
+        return await asyncio.to_thread(read)
 
     async def launch(
         self, udid: str, bundle_id: str, args: Sequence[str] = (), *, terminate_running: bool = False
@@ -422,6 +447,9 @@ class PhysicalControl:
         """What devicectl says of an app: its name, version and where it is. Its Info.plist is not read off it."""
         found = [app for app in await self.devicectl.apps(udid, bundle_id=bundle_id) if app.bundle_id == bundle_id]
         return InstalledApp(bundle_id, found[0].name, found[0].version, found[0].url) if found else None
+
+    async def installed(self, udid: str) -> list[InstalledApp]:
+        return [InstalledApp(app.bundle_id, app.name, app.version, app.url) for app in await self.devicectl.apps(udid)]
 
     async def launch(
         self, udid: str, bundle_id: str, args: Sequence[str] = (), *, terminate_running: bool = False

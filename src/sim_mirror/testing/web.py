@@ -441,6 +441,8 @@ class CannedWeb(WebContent):
         self.listed = listed
         self.answers = answers or {}
         self.placed = placed if placed is not None else Layout(0.0, 62.0, 1.0)
+        #: Where the page with an id is, when it is not at `placed`; its answers are keyed ``"elements PID:34/1"``.
+        self.placed_by: dict[str, Layout] = {}
         self.layout_error = layout_error
         self.open_error = open_error
         #: What `CannedPage.evaluate` answers: a value, or an exception raised.
@@ -466,17 +468,24 @@ class CannedWeb(WebContent):
     async def run(self, page: WebPage, script: str, argument: dict[str, Any] | None = None) -> Any:
         name = SCRIPT_NAMES[script]
         self.ran.append((name, argument))
-        answer = self.answers.get(name)
+        answer = self.answers.get(f"{name} {page.info.id}", self.answers.get(name))
         if isinstance(answer, Exception):
             raise answer
         return answer
 
     async def layout(
-        self, device: Device, page: WebPage, viewport: Viewport, source: ScreenSource, interface: Interface
+        self,
+        device: Device,
+        page: WebPage,
+        viewport: Viewport,
+        source: ScreenSource,
+        interface: Interface,
+        *,
+        beside: tuple[str, ...] = (),
     ) -> Layout:
         if self.layout_error is not None:
             raise self.layout_error
-        return self.placed
+        return self.placed_by.get(page.info.id, self.placed)
 
     def forget(self, udid: str) -> None:
         self.forgotten.append(udid)

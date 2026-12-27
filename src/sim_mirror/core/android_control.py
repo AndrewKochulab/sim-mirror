@@ -83,6 +83,8 @@ _EXTRA = re.compile(r"\A([A-Za-z_][A-Za-z0-9_.]*)=(.*)\Z", re.S)
 _APP_FIELD = re.compile(r"^\s*(versionName|versionCode|lastUpdateTime|codePath)=(\S+(?: \S+)?)", re.M)
 #: Where an emulator keeps the stamps of the apps SimMirror built and installed, one file per package.
 STAMPS = "/data/local/tmp/sim-mirror/stamps"
+#: A line of ``pm list packages``: ``package:com.example.notes versionCode:36``.
+_LISTED = re.compile(r"^package:(\S+?)(?: versionCode:(\d+))?\s*$", re.M)
 _PACKAGE = re.compile(r"\A[A-Za-z][\w]*(?:\.[A-Za-z][\w]*)+\Z")
 
 #: The activity in front, as ``dumpsys activity activities`` says it: its package before the slash.
@@ -237,6 +239,12 @@ class AndroidControl:
             if _PACKAGE.match(bundle_id):
                 info.update(await self._stamp(udid, bundle_id, fields.get("lastUpdateTime")))
         return InstalledApp(bundle_id, bundle_id.rsplit(".", 1)[-1], version, fields.get("codePath", ""), info)
+
+    async def installed(self, udid: str) -> list[InstalledApp]:
+        """The apps installed beside the system's own: each by its package, with its version code."""
+        said = await self._run(udid, ["pm", "list", "packages", "-3", "--show-versioncode"])
+        listed = sorted(_LISTED.findall(said))
+        return [InstalledApp(package, package.rsplit(".", 1)[-1], code, "") for package, code in listed]
 
     async def _launcher(self, udid: str, bundle_id: str) -> str:
         said = await self._run(
