@@ -168,7 +168,7 @@ describe('beside the device', () => {
     const { $, view } = await page({ transport: { ...everything(), recordings: vi.fn(async () => ({ recordings: [], recording: null })) } })
     $<HTMLButtonElement>('[data-smv="beside"]').click()
     await loaded()
-    expect(noted(view)).toBe('The list could not be loaded. Load the page again.')
+    expect(noted(view)).toBe('It could not be loaded. Load the page again.')
   })
 
   it('has no button in a view that lists nothing', async () => {
@@ -216,7 +216,7 @@ describe('where it is', () => {
     vi.mocked(loadPlaces).mockRejectedValueOnce(new Error('no such script'))
     button.click()
     await loaded()
-    expect($('[data-smv-note]').textContent).toContain('The places could not be loaded.')
+    expect($('[data-smv-note]').textContent).toContain('It could not be loaded.')
     button.click()
     await loaded()
     expect(words(menu)).toEqual(['Not set', ...PLACES.map(([name]) => name), 'Move along a way'])

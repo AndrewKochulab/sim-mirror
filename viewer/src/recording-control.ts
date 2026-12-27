@@ -15,6 +15,7 @@
  * and says so once it is there, or that it could not be made when it is no longer being rendered and is not.
  */
 import { escapeHTML } from './escape'
+import type { SavedFile } from './host'
 import type { IconRenderer } from './icons'
 import { elapsed, isPrCopy, PERSON } from './kept'
 import { groupsMarkup, headMarkup } from './menu'
@@ -90,6 +91,8 @@ export interface RecordingControlOptions {
   gif?(): Promise<{ width: number; fps: number } | null>
   /** The part of the screen being recorded, to be marked on it. */
   onPart(part: RecordingPart | null): void
+  /** Told of each film made here, once it is kept. */
+  onSaved?(saved: SavedFile): void
   now?(): number
 }
 
@@ -185,6 +188,7 @@ export function createRecordingControl(options: RecordingControlOptions): Record
     last = recording
     saved.changed()
     if (!recording.files.length) return notMade(recording.notes[0] ?? '', recording.id)
+    options.onSaved?.({ id: recording.id, kind: 'film', file: recording.files[0].name })
     if (limit !== null) note.say(said.limit(recording.id, ranFor(limit), options.can()))
     else if (recording.capture?.stutters) note.say(said.stutters(recording.id, recording.capture, options.device()))
     else toast.tell({ title: `Recorded ${elapsed(recording.duration_ms)}`, way: { label: 'Look at it', press: () => look(recording.id) } })

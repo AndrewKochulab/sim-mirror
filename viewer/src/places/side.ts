@@ -4,6 +4,7 @@
  * phone one that is drawn down to close it (`sheet.ts`). It has a tab for each place in it. The device goes on beside it,
  * and takes a person's hand as before.
  */
+import { along } from '../dom'
 import type { IconName, IconRenderer } from '../icons'
 import { createSheet } from '../sheet'
 
@@ -84,10 +85,9 @@ export function createSide({ root, row, icon, places, onChange }: SideOptions): 
       return close()
     }
     const at = places.findIndex(({ id }) => id === (event.target as HTMLElement).dataset.smvPlace)
-    const to = at < 0 ? undefined : { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: places.length - 1 }[event.key]
-    if (to === undefined) return
-    event.preventDefault()
-    open(places[(to + places.length) % places.length].id)
+    const to = along(event, places, at)
+    if (!to) return
+    open(to.id)
     chosen().focus()
   })
   const sheet = createSheet({ root, panel: el, close })

@@ -165,4 +165,25 @@ describe('<sim-mirror>', () => {
     el.transport = null
     expect(el.view).toBeNull()
   })
+
+  it('leaves who uses the device to the page, tells it what is kept, and takes its actions without starting again', async () => {
+    const calls = { ...transport(), start: vi.fn(async () => ({ ...STARTED, capabilities: ['screenshot'] })), keepPicture: vi.fn(async () => 'p1.png') }
+    const el = element({ usage: 'host' })
+    const saved = vi.fn()
+    document.body.addEventListener('sim-mirror:saved', (event) => saved((event as CustomEvent).detail))
+    el.transport = calls as unknown as SimMirrorTransport
+    const run = vi.fn()
+    el.actions = [{ id: 'attach', label: 'Attach', run }]
+    document.body.appendChild(el)
+    await flush()
+    el.actions = [{ id: 'send', label: 'Send', run }]
+    expect(el.actions.map(({ id }) => id)).toEqual(['send'])
+    const $ = <T extends HTMLElement>(selector: string) => el.shadowRoot!.querySelector<T>(selector)!
+    $('[data-smv="more"]').click()
+    $('[data-smv-more] [data-smv-host="send"]').click()
+    expect([run.mock.calls, calls.start.mock.calls.length]).toEqual([[[null]], 1])
+    $('[data-smv="picture"]').click()
+    await flush()
+    expect(saved).toHaveBeenCalledExactlyOnceWith({ id: 'p1.png', kind: 'picture', file: 'p1.png' })
+  })
 })

@@ -8,6 +8,7 @@
  * something in it changed.
  */
 import { escapeHTML } from '../escape'
+import type { HostAction } from '../host'
 import type { IconRenderer } from '../icons'
 import { elapsed } from '../kept'
 import { groupsMarkup, type Row } from '../menu'
@@ -35,6 +36,8 @@ export interface SavedOptions {
   files: KeptFiles
   item: KeptItem
   now(): number
+  /** What the page around the view can do with one. */
+  actions?: readonly HostAction[]
   /** Told what the server can do with what is kept. */
   onOffers(offers: readonly Offer[]): void
 }
@@ -43,7 +46,7 @@ export function savedPlace(options: SavedOptions): Place {
   return { id: 'saved', label: 'Saved', icon: 'video', draw: (into) => drawSaved(into, options) }
 }
 
-function drawSaved(into: HTMLElement, { root, icon, layers, list, files, item, now, onOffers }: SavedOptions): Drawn {
+function drawSaved(into: HTMLElement, { root, icon, layers, list, files, item, now, actions = [], onOffers }: SavedOptions): Drawn {
   let kept: readonly Recording[] | null = null
   let offers: readonly Offer[] = []
   let making = false
@@ -156,7 +159,7 @@ function drawSaved(into: HTMLElement, { root, icon, layers, list, files, item, n
     ...(isPicture(one) ? [{ label: 'Copy', icon: 'copy' as const, data: { smvDo: 'copy' } }] : []),
     ...(offers.includes('show') ? [{ label: 'Show it in Finder', icon: 'folder' as const, data: { smvDo: 'show' } }] : []),
     ...(offers.includes('delete') ? [{ label: 'Delete it', icon: 'trash' as const, bad: true, data: { smvDo: 'delete' } }] : []),
-  ]]
+  ], one.files.length ? actions.map(({ label, icon }, at) => ({ label, icon, data: { smvDo: 'host', smvAt: String(at) } })) : []]
 
   function more(one: Recording, from: HTMLElement): void {
     const open = menu?.isOpen
@@ -175,6 +178,7 @@ function drawSaved(into: HTMLElement, { root, icon, layers, list, files, item, n
       void ({
         save: () => files.save(one.files[Number(at)]), copy: () => files.copyPicture(one), show: () => files.show(one),
         delete: () => files.delete(one),
+        host: async () => actions[Number(at)].run({ recording: one, file: one.files[0], read: () => files.file(one.files[0].name) }),
       } as Record<string, () => Promise<void>>)[what!]()
     }
   }

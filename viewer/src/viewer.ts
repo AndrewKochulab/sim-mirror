@@ -18,6 +18,7 @@ import { barMarkup } from './bar'
 import { createFoot, footMarkup } from './foot'
 import { canDecodeH264 } from './h264-stream'
 import { createHand } from './hand'
+import type { HostAction, SavedFile, Usage } from './host'
 import { lucideSvg, type IconRenderer } from './icons'
 import { createLayers } from './popover'
 import type { Capability, Device, Encoding, ServerHello } from './protocol.generated'
@@ -74,6 +75,12 @@ export interface ViewerOptions {
   /** Told when a person picks what this view shows: a device's UDID, or null to follow the scope's own again -- for a
    * page to keep it in its address. */
   onDevice?(udid: string | null): void
+  /** `host` for a page that says itself who uses the device: the viewer leaves its own line about it out. */
+  usage?: Usage
+  /** What the page can do besides, behind the dots of the device and of each film and picture kept. */
+  actions?: readonly HostAction[]
+  /** Told of each film and picture made in this view, once it is kept. */
+  onSaved?(saved: SavedFile): void
   /** The page is SimMirror's own, opened from a terminal: what helps there is said as its command. */
   terminal?: boolean
 }
@@ -177,7 +184,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
     frameBox,
     reducedMotion: options.reducedMotion,
     onActive: (on, title, activity, color) => {
-      status.setAgent(on ? title : null, activity, color)
+      if (options.usage !== 'host') status.setAgent(on ? title : null, activity, color)
       controls.agentActs(on)
     },
   })
@@ -221,15 +228,16 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
     onRefused: (message) => controls.tell(message),
   })
   const controls = createControls({
-    el, note: q('[data-smv-note]'), settingsPanel: q('[data-smv-settings]'), transport: options.transport,
+    // What the page gave for them goes on as it came.
+    ...options,
+    el, note: q('[data-smv-note]'), settingsPanel: q('[data-smv-settings]'),
     menus: {
       picker: q('[data-smv-picker]'), display: q('[data-smv-display]'), where: q('[data-smv-where]'),
       recordSize: q('[data-smv-record-size]'), more: q('[data-smv-more]'),
     },
-    stream, status, input, stage, foot, icon, layers, decodes, terminal: options.terminal ?? false, onShow: () => setActive(true),
+    stream, status, input, stage, foot, icon, layers, decodes, onShow: () => setActive(true),
     narrow: () => roomOf() !== 'wide',
-    placement: () => placement, onPlace: options.onPlace, pageHref: options.pageHref, onClose: options.onClose,
-    device: options.device, onDevice: options.onDevice,
+    placement: () => placement,
     onSettings: (view) => look.choose(view.settings.find((setting) => setting.path === APPEARANCE_PATH)?.value),
   })
   /** Lay the view out for the room it has. */

@@ -5,10 +5,7 @@
  */
 import { createDialog } from './dialog'
 import { createPlaceMenu } from './place-menu'
-import { createKeptFiles } from './places/kept-files'
-import { createKeptItem } from './places/kept-item'
-import { savedPlace } from './places/saved'
-import { createSide } from './places/side'
+import { createShelf } from './places/shelf'
 import { createSettingsPanel } from './settings-panel'
 import dialog from './styles/dialog.css?inline'
 import places from './styles/places.css?inline'
@@ -17,6 +14,6 @@ import settings from './styles/settings.css?inline'
 import walkthroughs from './styles/walkthroughs.css?inline'
 import { touchDialog } from './touch-dialog'
 
-export { createDialog, createKeptFiles, createKeptItem, createPlaceMenu, createSettingsPanel, createSide, savedPlace, touchDialog }
+export { createDialog, createPlaceMenu, createSettingsPanel, createShelf, touchDialog }
 
 export const PLACES_CSS: string = [places, dialog, saved, settings, walkthroughs].join('\n')

@@ -17,3 +17,11 @@ export function pressable(className: string, text?: string): HTMLButtonElement {
 
 /** "1 change", "3 changes". */
 export const counted = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+
+/** The one a key leads to from the one at `at`, along a row that goes round: the arrows, Home and End. */
+export function along<T>(event: KeyboardEvent, all: readonly T[], at: number): T | undefined {
+  const to = at < 0 ? undefined : { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[event.key]
+  if (to === undefined) return undefined
+  event.preventDefault()
+  return all.at(to % all.length)
+}

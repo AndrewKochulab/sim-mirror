@@ -113,7 +113,7 @@ describe('the films and pictures of a view', () => {
     vi.mocked(loadPlaces).mockRejectedValueOnce(new Error('no such script'))
     saved.toggle()
     await settled()
-    expect(tell).toHaveBeenCalledExactlyOnceWith('The list could not be loaded. Load the page again.')
+    expect(tell).toHaveBeenCalledExactlyOnceWith('It could not be loaded. Load the page again.')
     let list: (value: RecordingList) => void = () => undefined
     const late = made({ calls: { list: () => new Promise<RecordingList>((done) => { list = done }) } as never })
     late.saved.look('f1', toggle)

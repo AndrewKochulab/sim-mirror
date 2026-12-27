@@ -37,8 +37,9 @@ from one folder.
 | `token` | A viewer token for the scope, sent as `Authorization: Bearer`; absent where the page's own origin or cookie lets it in |
 | `placement` | `page` (the default), `dock` or `window` -- where the host shows it, which decides the buttons offered |
 | `device` | One of the scope's devices, by UDID, to show instead of the scope's own; absent, it follows the scope's own device |
+| `usage` | `host` for a page that says itself who uses the device; the viewer then leaves its own line about it out |
 
-Changing `server`, `scope`, `token` or `device` starts the viewer afresh; changing `placement` does not reconnect.
+Changing `server`, `scope`, `token`, `device` or `usage` starts the viewer afresh; changing `placement` does not reconnect.
 Removing the element closes its socket. It draws in an open shadow root.
 
 | Event | `detail` |
@@ -46,9 +47,33 @@ Removing the element closes its socket. It draws in an open shadow root.
 | `sim-mirror:state` | `{device, connector, capabilities, viewOnly, connected}` whenever one of them changes |
 | `sim-mirror:place` | `{placement}`: a person asked to move the viewer to a dock or a window (not offered on a page) |
 | `sim-mirror:device` | `{udid}`: a person picked what it shows -- a device's UDID, or `null` to follow the scope's own again. The `device` attribute is set or removed to match, without starting afresh |
+| `sim-mirror:saved` | `{id, kind, file}`: a film or a picture made in this viewer is kept; `kind` is `film` or `picture`, and `file` the name its transport's `recordingFile` reads |
 | `sim-mirror:close` | `null`: a person closed the viewer |
 
 Events bubble and cross the shadow boundary.
+
+### What the page brings of its own
+
+A page that already shows who works on what says so in its own words: with `usage="host"` the viewer has no line on who
+uses the device. The agent's pointer still shows where it presses.
+
+The `actions` property adds to the viewer's menus what the page can do. Each stands behind the dots of the device, and
+behind those of each film and picture kept:
+
+```js
+const viewer = document.querySelector('sim-mirror')
+viewer.actions = [{
+  id: 'attach', label: 'Attach to the note', icon: 'link',
+  async run(pressed) {
+    // Behind the dots of the device there is no file.
+    if (pressed) note.attach(await pressed.read(), pressed.file.name)
+  },
+}]
+```
+
+`icon` is one of `ICON_NAMES`, and may be left out. `pressed` has the `recording`, its first `file` -- a film at its full
+size, or the picture -- and `read()`, which answers it as a `Blob`. Other actions can be set at any time, without
+starting the viewer again.
 
 ### One device per view
 
@@ -219,6 +244,9 @@ view.setActive(true)
 | `icon(name)` | Draws the viewer's icons; Lucide's, inline, when absent |
 | `frames` | Told about each picture of the screen -- `received()`, `decoded(ms)`, `drawn()`, `dropped(count)`, each optional -- to measure how smoothly it draws; nothing of the picture itself is passed |
 | `device` | One of the scope's devices, by UDID, to show instead of its own, told to the transport's `use`; it follows the scope's own when absent, or with a transport that has no `use` |
+| `usage` | `host` for a page that says itself [who uses the device](#what-the-page-brings-of-its-own); `viewer` when absent |
+| `actions` | [What the page can do](#what-the-page-brings-of-its-own), behind the dots |
+| `onSaved(saved)` | Told of each film and picture made in this view once it is kept: `{id, kind, file}` |
 | `terminal` | Whether the page was opened from a terminal, so the viewer may give a command that helps there; false when absent |
 | `onDevice(udid)` | Told when a person picks what the view shows: a UDID, or `null` to follow the scope's own again -- to keep it in a page's address |
 
