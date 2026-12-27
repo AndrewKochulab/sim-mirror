@@ -578,6 +578,20 @@ describe('createViewer', () => {
     expect(socket().sent).toEqual([{ type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 }])
   })
 
+  it('is larger under a finger, as long as there is one', () => {
+    let turn = () => undefined as void
+    const query = { matches: true, addEventListener: (_: string, heard: () => void) => { turn = heard }, removeEventListener: vi.fn() }
+    vi.stubGlobal('matchMedia', vi.fn((asked: string) => (asked === '(pointer: coarse)' ? query : { ...query, matches: false, addEventListener: vi.fn() })))
+    const { view } = setup()
+    expect(view.el.hasAttribute('data-touch')).toBe(true)
+    query.matches = false
+    turn()
+    expect(view.el.hasAttribute('data-touch')).toBe(false)
+    view.destroy()
+    expect(query.removeEventListener).toHaveBeenCalledTimes(2)
+    vi.unstubAllGlobals()
+  })
+
   it('offers settings only through a transport that reads them, and one of the picker and settings at a time', async () => {
     const plain = await live()
     expect(plain.$<HTMLButtonElement>('[data-smv="settings"]').hidden).toBe(true)

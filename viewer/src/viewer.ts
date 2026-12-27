@@ -24,6 +24,7 @@ import type { Capability, Device, Encoding, ServerHello } from './protocol.gener
 import { createScreenCanvas, fitRect, type FrameObserver } from './screen-canvas'
 import { createStage, type Room } from './stage'
 import { createStatusView } from './status-view'
+import { watchMedia } from './media'
 import { adoptStyles } from './styles'
 import { createTextOverlay } from './text-overlay'
 import { topMarkup } from './top'
@@ -129,6 +130,10 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
   host.appendChild(el)
   adoptStyles(el)
   const look = createAppearance(el)
+  // Under a finger what is pressed is larger (`data-touch`).
+  const touched = () => void el.toggleAttribute('data-touch', finger.matches)
+  const finger = watchMedia('(pointer: coarse)', touched)
+  touched()
 
   const q = <T extends Element>(selector: string) => el.querySelector<T>(selector)!
   const canvas = q<HTMLCanvasElement>('[data-smv-canvas]')
@@ -266,6 +271,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
       hand.destroy()
       controls.destroy()
       look.destroy()
+      finger.destroy()
       cursor.destroy()
       text.destroy()
       screen.destroy()

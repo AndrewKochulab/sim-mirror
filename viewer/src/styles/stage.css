@@ -366,9 +366,8 @@
   from { transform: translateY(100%); }
 }
 
-@media (pointer: coarse) {
-  .smv-picker [role^="menuitem"] { min-height: 44px; }
-}
+/* On a phone they are larger already. */
+.smv[data-touch]:not([data-room="phone"]) .smv-picker [role^="menuitem"] { min-height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
   .smv .smv-picker { animation: smv-fade 160ms linear; }

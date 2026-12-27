@@ -79,6 +79,8 @@ export function mount(host: HTMLElement, state: State, { look, form }: { look: L
     canDecodeH264: () => false,
   })
   view.setActive(true)
+  // This page is looked at with a pointer, whichever form it draws.
+  view.el.toggleAttribute('data-touch', form === 'touch')
   const hand = createHand(view.el.querySelector<HTMLElement>('[data-smv-hands]')!)
   return {
     view,

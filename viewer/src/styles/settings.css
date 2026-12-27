@@ -717,6 +717,73 @@
   min-height: 44px;
 }
 
+/* Under a finger. */
+.smv[data-touch] .smv-settings .smv-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  font-size: 14px;
+  font-weight: var(--smv-weight-strong);
+}
+
+/* The text of a field: smaller, and a phone's browser would zoom the page to it. A host that keeps its page from that
+   sets its own size. */
+.smv[data-touch] .smv-settings :is(input, textarea) {
+  font-size: var(--sim-mirror-font-size, 16px);
+}
+
+.smv[data-touch] :is(.smv-settings, .smv-number) .smv-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.smv[data-touch] .smv-number {
+  height: 40px;
+}
+
+.smv[data-touch] .smv-switch {
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+}
+
+.smv[data-touch] .smv-switch i {
+  width: 26px;
+  height: 26px;
+}
+
+.smv[data-touch] .smv-switch[aria-checked="true"] {
+  background: var(--smv-success);
+}
+
+.smv[data-touch] .smv-switch[aria-checked="true"] i {
+  transform: translateX(20px);
+}
+
+.smv[data-touch] :is(.smv-switch, .smv-link)::after {
+  content: "";
+  position: absolute;
+  inset: -11px -4px;
+}
+
+.smv[data-touch] .smv-link {
+  position: relative;
+}
+
+.smv[data-touch][data-room="phone"] .smv-settings-main > header {
+  align-items: center;
+  padding-block: 8px;
+}
+
+.smv[data-touch][data-room="phone"] .smv-settings-main > header .smv-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.smv[data-touch][data-room="phone"] :is(.smv-settings-main > footer .smv-choice, .smv-settings-code .smv-btn) {
+  height: 44px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .smv-switch, .smv-switch i { transition: none; }
   .smv-settings [data-reading] * { animation-name: smv-fade !important; }
