@@ -64,6 +64,7 @@ lint-viewer: ## ESLint and tsc over the viewer
 
 generate: ## Rewrite every generated file from its source
 	uv run python scripts/gen_protocol.py
+	uv run python -m sim_mirror.flows.schema
 	uv run python scripts/gen_docs.py
 
 test: test-python test-viewer ## Run the Python and viewer tests
