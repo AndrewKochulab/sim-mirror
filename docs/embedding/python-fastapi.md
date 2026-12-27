@@ -20,6 +20,7 @@ package may change.
 | `ConfigSource`, `StateStore`, `Policy`, `Authenticator`, `UsageProbe`, `DeviceMemory` | The seams a host implements |
 | `InputPause` | An optional seam: a person's "hands off" for agents |
 | `FrameTimingSource` | An optional seam: frame timings measured inside the app, for `sim_motion` |
+| `FlowPlayer`, `FlowDriver` | Playing a [walkthrough](../walkthroughs.md) on something of the host's own |
 | `SimConfig`, `HostCopy` | Settings, and the words messages use |
 | `Person`, `Caller`, `Admission`, `Refused`, `HeldDevice` | What an authenticator answers, and how it refuses |
 | `create_http_router`, `create_socket_router`, `create_agent_router` | The routes to mount |
@@ -209,6 +210,11 @@ Both answer in MCP's own shapes, promised for 3.x ([stability](../stability.md#t
 an answer too: a scope that may not have the tools lists none and says why in `instructions`, and a call that cannot be
 made is a result with `isError`, never an exception. Who the caller is -- and so which agent the viewer shows at work
 -- is the host's to decide, as `Authenticator.agent` decides it for the routes.
+
+## Playing walkthroughs
+
+A host that has something else to look at and touch -- a page in a browser -- plays
+[walkthroughs](../walkthroughs.md) on it with `FlowPlayer` and a `FlowDriver` of its own.
 
 ## Testing a host
 

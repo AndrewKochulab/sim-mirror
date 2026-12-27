@@ -13,7 +13,8 @@ passes its own to `sim_mirror.api.Runtime.build`:
 * `InputPause`, optional -- whether a person has paused agents' gestures on a device, where a host knows what
   SimMirror cannot: that someone has the real phone in their hand;
 * `Policy` -- whether a scope may have a simulator, run commands, and install from which folders;
-* `Authenticator` -- who is making a request: a person, an agent, or a screen socket.
+* `Authenticator` -- who is making a request: a person, an agent, or a screen socket;
+* `FlowDriver` -- what a walkthrough is played on: a device, a page in a browser, whatever a host can look at and touch.
 
 A host that lets a page change settings -- the viewer's settings panel, `server.settings_routes` -- also implements
 `SettingsStore` (where each value comes from, and writing a change), `SettingsAuthenticator` (what the asker may do)
@@ -23,7 +24,7 @@ implements none of them and does not mount that router.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Protocol
@@ -36,6 +37,8 @@ if TYPE_CHECKING:
 
     from sim_mirror.config.model import SimConfig
     from sim_mirror.config.provenance import SettingOrigin
+    from sim_mirror.flows.driver import FlowDeed, FlowJudged, FlowLook
+    from sim_mirror.flows.model import Carried, Walkthrough
     from sim_mirror.protocol import PendingConfirmation
 
 
@@ -144,6 +147,63 @@ class FrameTimingSource(Protocol):
         timings: ``frames``, ``janky_frames``, ``frame_ms``, ``missed_vsync``, ``long_tasks`` and ``layout_shifts``
         (times as ``at_ms`` from `begin`), ``source``, ``app`` and ``note`` -- or None when nothing was. An error is
         reported in the answer, never fails the capture."""
+        ...
+
+
+class FlowDriver(Protocol):
+    """What a walkthrough is played on, for `flows.player.FlowPlayer`.
+
+    A driver says what is on the screen and does what it is told; it decides nothing. The player finds what a step
+    means, waits, and judges, so that one file has one meaning on every target. A method that cannot do what is asked
+    raises `FlowTrouble` with why. Anything else it raises, and no answer for minutes, counts as the target having gone,
+    and the walkthrough is then not judged.
+
+    `open` and `close` stand around each try: a walkthrough that is tried again is opened again."""
+
+    @property
+    def can(self) -> Collection[str]:
+        """Every word this driver knows: what a step does (`flows.schema.ACTS`, without ``use``), the rules it can judge
+        (`flows.schema.RULES`), what a walkthrough may need (`flows.schema.NEEDS`), ``picture`` and ``log`` where it has
+        them, and the host's own words. What is not among them is not judged, and never passed over in silence."""
+        ...
+
+    async def open(self, walkthrough: Walkthrough, values: Mapping[str, str]) -> Mapping[str, str] | None:
+        """Bring the target to where the walkthrough begins, as it `needs`. `values` are what fills ``{name}`` so far;
+        what this answers is added to them."""
+        ...
+
+    async def look(self, host: Mapping[str, Carried]) -> FlowLook:
+        """What is on the screen now. `host` is what stands beside the step in the host's own words: another window."""
+        ...
+
+    async def do(self, deed: FlowDeed) -> None:
+        """Do one thing, once. Raises ``moved`` before anything was done when the thing is not where it was."""
+        ...
+
+    async def check(self, rule: str, host: Mapping[str, Carried]) -> FlowJudged:
+        """Whether a rule holds since it was last asked -- or, with an empty `rule`, the step of the host's own that
+        `host` holds: done, or true. One that is not true yet is asked again while there is time."""
+        ...
+
+    async def settled(self) -> bool:
+        """Whether the screen stands still and hears a press. True where the driver cannot tell."""
+        ...
+
+    async def relaunch(self) -> None:
+        """Close the app and start it again."""
+        ...
+
+    async def picture(self) -> bytes | None:
+        """The screen now, as a PNG or a JPEG. Asked for only with ``picture`` in `can`."""
+        ...
+
+    async def log(self) -> Sequence[str]:
+        """The target's log since `open`. Asked for only with ``log`` in `can`."""
+        ...
+
+    async def close(self) -> None:
+        """Let go of the target, and put back what `open` changed. Called once after each `open`, also after one that
+        failed, and also when whoever plays it gave up."""
         ...
 
 
