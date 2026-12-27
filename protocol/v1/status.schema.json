@@ -7,11 +7,57 @@
     { "$ref": "common.schema.json#/$defs/Device" },
     {
       "type": "object",
-      "properties": { "type": { "const": "status" } },
-      "required": ["type"]
+      "properties": {
+        "type": { "const": "status" },
+        "code": {
+          "oneOf": [{ "$ref": "#/$defs/ReasonCode" }, { "type": "null" }],
+          "description": "Which reason `reason` is; null when it has no name. An older server does not send it."
+        },
+        "about": {
+          "oneOf": [{ "$ref": "#/$defs/ReasonAbout" }, { "type": "null" }],
+          "description": "What that reason speaks of. An older server does not send it."
+        }
+      },
+      "required": ["type", "code", "about"]
     }
   ],
   "$defs": {
+    "ReasonCode": {
+      "description": "Which reason a sentence is, for a viewer that has a few words of its own for it. A viewer shows the sentence beside a code it does not know.",
+      "type": "string",
+      "x-constant": "REASON_CODES",
+      "enum": [
+        "locked", "untrusted", "developer_mode_off", "allow_debugging", "incomplete_system", "unplugged",
+        "in_use", "too_many", "switched_off", "shut_down_elsewhere", "no_desktop", "no_xcode",
+        "unchosen", "first_time", "wireless", "camera_denied", "trust_developer", "ui_automation_off",
+        "helper_version", "presses_lost", "one_finger", "text_refused", "app_crashed", "app_hangs",
+        "app_not_installed", "agent_waits", "agent_moved"
+      ]
+    },
+    "ReasonAbout": {
+      "description": "What a reason speaks of, for a viewer's own words: null where it speaks of none.",
+      "type": "object",
+      "properties": {
+        "app": { "type": ["string", "null"], "description": "The app's name." },
+        "agent": { "type": ["string", "null"], "description": "The agent's title." },
+        "other": { "type": ["string", "null"], "description": "The other agent's title." },
+        "device": { "type": ["string", "null"], "description": "Another device's name." },
+        "udid": { "type": ["string", "null"], "description": "That device's UDID." },
+        "count": { "type": ["integer", "null"], "description": "How many there are." }
+      },
+      "required": ["app", "agent", "other", "device", "udid", "count"]
+    },
+    "Notice": {
+      "description": "Something a person should know about a device whose screen goes on: sent on the screen socket when it happens. An older server does not send it.",
+      "type": "object",
+      "properties": {
+        "type": { "const": "notice" },
+        "reason": { "type": "string", "description": "What happened, said so a person can act on it." },
+        "code": { "$ref": "#/$defs/ReasonCode" },
+        "about": { "oneOf": [{ "$ref": "#/$defs/ReasonAbout" }, { "type": "null" }] }
+      },
+      "required": ["type", "reason", "code", "about"]
+    },
     "ScopeStatus": {
       "description": "Whether a scope can have a simulator, why not, how its device stands, and what the viewer is offered. The HTTP status route answers with it.",
       "type": "object",
@@ -20,6 +66,14 @@
         "reason": {
           "type": ["string", "null"],
           "description": "Why the scope cannot have a simulator now; null when it can."
+        },
+        "code": {
+          "oneOf": [{ "$ref": "#/$defs/ReasonCode" }, { "type": "null" }],
+          "description": "Which reason `reason` is, or else the device's; null when it has no name. An older server does not send it."
+        },
+        "about": {
+          "oneOf": [{ "$ref": "#/$defs/ReasonAbout" }, { "type": "null" }],
+          "description": "What that reason speaks of. An older server does not send it."
         },
         "device": { "oneOf": [{ "$ref": "common.schema.json#/$defs/Device" }, { "type": "null" }] },
         "stream": {
@@ -57,13 +111,18 @@
           "type": ["string", "null"],
           "description": "Why a connector other than the one asked for is in use; null otherwise."
         },
+        "fallback_code": {
+          "oneOf": [{ "$ref": "#/$defs/ReasonCode" }, { "type": "null" }],
+          "description": "Which reason `fallback_reason` is; null when it has no name. An older server does not send it."
+        },
         "default_udid": {
           "type": ["string", "null"],
           "description": "The UDID of the scope's own device: the one a viewer that names no device shows, and a person's pick replaces. Null while the scope has none yet. An older server does not send it."
         }
       },
       "required": [
-        "enabled", "reason", "device", "stream", "cursor", "viewer", "connector", "capabilities", "fallback_reason", "default_udid"
+        "enabled", "reason", "code", "about", "device", "stream", "cursor", "viewer", "connector", "capabilities",
+        "fallback_reason", "fallback_code", "default_udid"
       ]
     },
     "Started": {

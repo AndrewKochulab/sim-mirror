@@ -35,6 +35,8 @@ def test_a_device_describes_its_state_and_screen_as_the_protocol_does() -> None:
         "runtime": "iOS 26.5",
         "state": "booting",
         "reason": None,
+        "code": None,
+        "about": None,
         "since_ms": 250,
         "viewers": 0,
         "busy": None,

@@ -65,6 +65,7 @@ from sim_mirror.protocol import (
     status_event,
     stream_start,
 )
+from sim_mirror.reasons import code_of
 from sim_mirror.scope import Scope
 
 logger = logging.getLogger(__name__)
@@ -190,6 +191,7 @@ class ScreenRelay:
             connector=instance.connector,
             capabilities=capability_names(instance.capabilities),
             fallback_reason=instance.fallback_reason,
+            fallback_code=code_of(instance.fallback_reason),
         )
         await self._within(self._socket.send_text(json.dumps(hello)))
         try:
@@ -308,6 +310,7 @@ class ScreenRelay:
                     buttons=session.pressable,
                     multitouch=session.can(Capability.INPUT_MULTITOUCH),
                     connector=session.connector,
+                    runtime=instance.runtime,
                 )
                 self._person_session = session
             try:
@@ -315,7 +318,8 @@ class ScreenRelay:
             except (ConnectorError, DeviceControlError) as exc:
                 logger.info("input to the %s %s was not taken: %s", instance.kind, instance.udid, exc)
                 noun = "device" if instance.kind == "physical" else "simulator"
-                await self._refuse(f"The {noun} did not take that: {exc}")
+                said = str(exc)
+                await self._refuse(said if code_of(said) else f"The {noun} did not take that: {exc}")
 
     async def _refuse(self, reason: str) -> None:
         """Tell this viewer its person's input was not taken, and why -- at most once each `INPUT_REFUSED_EVERY_MS`,
@@ -324,4 +328,4 @@ class ScreenRelay:
         if now - self._refused_at < INPUT_REFUSED_EVERY_MS / 1000:
             return
         self._refused_at = now
-        await self._send_event(input_refused(reason))
+        await self._send_event(input_refused(reason, code_of(reason)))

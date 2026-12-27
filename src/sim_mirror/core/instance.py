@@ -38,8 +38,11 @@ from sim_mirror.protocol import (
     DeviceKind,
     DeviceState,
     PanelButton,
+    ReasonAbout,
+    ReasonCode,
     RecordingState,
 )
+from sim_mirror.reasons import Reason, about_of, code_of, joined, reason_heard
 from sim_mirror.scope import Scope
 
 BOOTING, READY, STALLED, FAILED, STOPPED = "booting", "ready", "stalled", "failed", "stopped"
@@ -63,6 +66,13 @@ class Driver:
     since_wall: float
     last_call: float
     calls: int = 0
+
+
+class NamedDevice(Device):
+    """A device as a viewer is told about it, with the name of its reason (`sim_mirror.reasons`)."""
+
+    code: ReasonCode | None
+    about: ReasonAbout | None
 
 
 class RecordingUnderWay(Protocol):
@@ -206,8 +216,8 @@ class DeviceInstance:
         session cannot do -- then what the helper its session runs last said went wrong since it started."""
         session = self.session
         said = session.last_error() if session is not None and session.last_error is not None else None
-        helper = f"Its screen's helper said: {said}" if said else None
-        return " ".join(filter(None, (self.fallback_reason, helper))) or None
+        helper = Reason(f"Its screen's helper said: {said}", reason_heard(said)) if said else None
+        return joined(filter(None, (self.fallback_reason, helper))) or None
 
     @property
     def may_shut_down(self) -> bool:
@@ -218,7 +228,7 @@ class DeviceInstance:
         """
         return self.booted_by_us or self.created
 
-    def describe(self, now: float) -> Device:
+    def describe(self, now: float) -> NamedDevice:
         """What a viewer and the status route say about this device."""
         screen = self.screen
         return {
@@ -227,6 +237,8 @@ class DeviceInstance:
             "runtime": self.runtime,
             "state": cast(DeviceState, self.state),
             "reason": self.reason,
+            "code": code_of(self.reason),
+            "about": about_of(self.reason),
             "since_ms": max(0, round((now - self.since) * 1000)),
             "viewers": self.viewers,
             "busy": self.busy,

@@ -17,6 +17,7 @@ from sim_mirror.core.device_changes import DeviceChanges
 from sim_mirror.core.screen_input import Command, PersonInput, translate
 from sim_mirror.platform.simctl import Simctl
 from sim_mirror.protocol import SCROLL_MAX_PT, TEXT_MAX_CHARS
+from sim_mirror.reasons import code_of
 from sim_mirror.testing.fakes import BOOTED_UDID, SCREEN, FakeEngine, FakeKeyboard, FakeXcrun
 
 
@@ -77,6 +78,7 @@ def make(
     typing: str = "auto",
     us: bool = False,
     multitouch: bool = False,
+    runtime: str = "",
 ) -> tuple[PersonInput, FakeEngine, FakeXcrun, list[int]]:
     engine = engine or FakeEngine()
     xcrun = FakeXcrun()
@@ -89,6 +91,7 @@ def make(
         keyboard_is_us=FakeKeyboard(us=us),
         multitouch=multitouch,
         connector="idb",
+        runtime=runtime,
     )
     return person, engine, xcrun, touched
 
@@ -253,6 +256,16 @@ async def test_a_device_that_types_text_whole_is_sent_a_persons_text_as_it_is() 
     )
     await person.run(Command("text", text="naïve"))
     assert engine.typed == ["naïve"] and engine.hid_events == [] and xcrun.calls == []
+
+
+async def test_text_that_has_to_be_pasted_is_refused_by_name_where_a_paste_would_never_appear() -> None:
+    person, engine, xcrun, _touched = make(us=True, runtime="iOS 27.0")
+    await person.run(Command("text", text="Hi"))
+    assert len(engine.hid_events) == 6
+    with pytest.raises(ConnectorError, match="has to be pasted, since 'é' has no key") as refused:
+        await person.run(Command("text", text="é"))
+    assert code_of(str(refused.value)) == "text_refused" and "iOS 27.0 refuses that" in str(refused.value)
+    assert xcrun.calls == [] and len(engine.hid_events) == 6
 
 
 async def test_a_mirror_takes_only_the_appearance() -> None:

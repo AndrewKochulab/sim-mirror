@@ -18,6 +18,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from sim_mirror.protocol import DeviceKind
+from sim_mirror.reasons import Reason, about, because, reason_heard
 
 
 def _rewritten(copy: HostCopy, name: str) -> bool:
@@ -65,7 +66,7 @@ class HostCopy:
     touch_setup_hint: str = "press Set up touch in the viewer"
 
     def off(self) -> str:
-        return f"The iOS Simulator is off for this {self.scope_noun} ({self.settings})."
+        return Reason(f"The iOS Simulator is off for this {self.scope_noun} ({self.settings}).", "switched_off")
 
     def agent_tools_off(self) -> str:
         return f"The iOS Simulator's agent tools are off for this {self.scope_noun} ({self.settings})."
@@ -99,9 +100,10 @@ class HostCopy:
 
     def helper_mismatch(self, binary: str, found: str, wanted: str) -> str:
         """Why a native helper that runs is not used: it was built for another version of SimMirror."""
-        return (
+        return Reason(
             f"The native helper at {binary} is {found}, and this {self.owner_name} needs {wanted}. Build it again with "
-            f"`{self.helper_build_command}`."
+            f"`{self.helper_build_command}`.",
+            "helper_version",
         )
 
     def helper_input_unreachable(self, reasons: str) -> str:
@@ -111,12 +113,13 @@ class HostCopy:
     def input_path_dropped(self, transport: str | None) -> str:
         """Why a simulator's input is refused: its helper sends one way, and the simulator may have taken its first
         touch the other way, after which it drops this kind until it shuts down."""
-        return (
+        return Reason(
             f"Input is not sent to this simulator: its native helper sends through {transport}, and the simulator has "
             "taken input through dtuhid since it booted -- from another SimMirror version or another program. A "
             "simulator whose first touch came through dtuhid drops every touch sent another way until it shuts down, "
             "and answers nothing that would say so. `sim_device restart` (or shutting the simulator down) fixes it; "
-            "or set connectors.native.hid_transport to auto."
+            "or set connectors.native.hid_transport to auto.",
+            "presses_lost",
         )
 
     def mcpbridge_missing(self, developer_dir: str) -> str:
@@ -162,9 +165,11 @@ class HostCopy:
 
     def too_many_booted(self, running: int, limit: int) -> str:
         count = "1 simulator is" if running == 1 else f"{running} simulators are"
-        return (
+        return Reason(
             f"{count} already running and in use, and this Mac keeps at most {limit} booted "
-            f"({self.simulator_settings})."
+            f"({self.simulator_settings}).",
+            "too_many",
+            about(count=running),
         )
 
     def no_runtime(self, wanted: str) -> str:
@@ -173,9 +178,10 @@ class HostCopy:
         return "No iOS simulator runtime is installed. Add one in Xcode → Settings → Components."
 
     def claimed(self, owner: str, pid: int) -> str:
-        return (
+        return Reason(
             f"Another {owner} on this Mac (pid {pid}) is already showing this simulator. "
-            f"Stop it there, or give this {self.owner_name} a different device."
+            f"Stop it there, or give this {self.owner_name} a different device.",
+            "in_use",
         )
 
     def claimed_of_kind(self, owner: str, pid: int, kind: DeviceKind) -> str:
@@ -183,9 +189,10 @@ class HostCopy:
         `claimed` says it otherwise keeps those words until it rewrites this too."""
         if kind == "simulator" or _rewritten(self, "claimed"):
             return self.claimed(owner, pid)
-        return (
+        return Reason(
             f"Another {owner} on this Mac (pid {pid}) is already using this device. "
-            f"Stop it there, or give this {self.owner_name} a different device."
+            f"Stop it there, or give this {self.owner_name} a different device.",
+            "in_use",
         )
 
     def setting_command(self, path: str, scope_id: str | None) -> str:
@@ -226,9 +233,10 @@ class HostCopy:
         return f"This credential changes settings for its own {self.scope_noun}s only, one at a time."
 
     def device_in_use_elsewhere(self) -> str:
-        return (
+        return Reason(
             f"That simulator is in use by a {self.scope_noun} of another host on this daemon: choose another, or let "
-            f"{self.owner_name} make one."
+            f"{self.owner_name} make one.",
+            "in_use",
         )
 
     def in_use_elsewhere_of_kind(self, kind: DeviceKind) -> str:
@@ -237,9 +245,10 @@ class HostCopy:
         too."""
         if kind == "simulator" or _rewritten(self, "device_in_use_elsewhere"):
             return self.device_in_use_elsewhere()
-        return (
+        return Reason(
             f"That device is in use by a {self.scope_noun} of another host on this daemon: choose another device, or a "
-            "simulator."
+            "simulator.",
+            "in_use",
         )
 
     def settings_code_wrong(self) -> str:
@@ -248,7 +257,7 @@ class HostCopy:
     def no_such_device(self, kind: str) -> str:
         """Why a device a person picked cannot be used: it is not there."""
         if kind == "physical":
-            return "That device is not connected to this Mac."
+            return Reason("That device is not connected to this Mac.", "unplugged")
         if kind == "android":
             return "That Android emulator or phone is not on this Mac: its AVD is gone, or the phone is unplugged."
         if kind == "mac":
@@ -272,7 +281,10 @@ class HostCopy:
             said.append(f"It cannot be touched or read yet: {wda}")
         elif not touch:
             said.append(f"Touching and reading it needs WebDriverAgent, which is off here ({self.settings}).")
-        return " ".join(said) or None
+        # What a person can put right counts first; that there is no cable is known where nothing stands in its way.
+        withheld = Reason(cable, reason_heard(cable)) if cable else None
+        wireless = None if live or cable else Reason(said[0], "wireless")
+        return because(" ".join(said), withheld, wda, wireless) or None
 
     def android_limits(self, *, scrcpy: str | None = None, locked: bool = False) -> str | None:
         """What an Android device cannot do as it is shown, and what would let it; None when it can do everything.
@@ -284,7 +296,7 @@ class HostCopy:
             said.append(f"It shows screenshots and is touched slowly through adb alone: {scrcpy}")
         if locked:
             said.append("Its screen is locked: unlock it on the device, as SimMirror never types a passcode.")
-        return " ".join(said) or None
+        return because(" ".join(said), Reason("", "locked") if locked else None) or None
 
     def wda_needs_team(self) -> str:
         """Why WebDriverAgent cannot be built or started: no team is known to sign it."""
@@ -367,7 +379,8 @@ class HostCopy:
                     " Authentication canceled can also mean a passcode prompt on the device was cancelled: unlock "
                     "it, start it again, and enter the passcode if it asks."
                 )
-        return f"WebDriverAgent ended as it started ({said or 'it said nothing'}). {steps} Its log is {log}."
+        text = f"WebDriverAgent ended as it started ({said or 'it said nothing'}). {steps} Its log is {log}."
+        return Reason(text, reason_heard(said))
 
     def wda_stopped(self, code: int, said: str, log: str) -> str:
         """Why a device WebDriverAgent was driving is not driven any more: it ended, and what it last said."""
@@ -398,18 +411,19 @@ class HostCopy:
 
     def not_usable(self, name: str, detail: str | None) -> str:
         """Why a device that is listed cannot be picked now: what stands in its way."""
-        return f"{name} cannot be used now ({detail or 'it is not ready'}): plug it in and unlock it, or pick another."
+        text = f"{name} cannot be used now ({detail or 'it is not ready'}): plug it in and unlock it, or pick another."
+        return because(text, detail)
 
     def not_usable_after(self, name: str, detail: str | None, last_error: str | None) -> str:
         """Why a device that is listed cannot be picked now, and what kept WebDriverAgent from driving it last, when
         something did. A host whose own `not_usable` says it otherwise keeps those words until it rewrites this too."""
         if not last_error or _rewritten(self, "not_usable"):
             return self.not_usable(name, detail)
-        return f"{self.not_usable(name, detail)} WebDriverAgent's last error there: {last_error}"
+        return because(f"{self.not_usable(name, detail)} WebDriverAgent's last error there: {last_error}", detail)
 
     def not_connected(self, name: str) -> str:
         """Why a real device a person picked cannot be used now: it is not reachable."""
-        return f"{name} is not connected: plug it in and unlock it, or pick a simulator."
+        return Reason(f"{name} is not connected: plug it in and unlock it, or pick a simulator.", "unplugged")
 
     def kind_unavailable(self, kind: str) -> str:
         """Why a scope cannot have its device: this host does not drive that kind of device."""

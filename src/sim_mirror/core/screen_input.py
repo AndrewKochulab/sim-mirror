@@ -39,7 +39,7 @@ from sim_mirror.connectors.base import (
 )
 from sim_mirror.core import gestures
 from sim_mirror.core.device_changes import Changes
-from sim_mirror.core.text_entry import text_entry
+from sim_mirror.core.text_entry import paste_refused, text_entry, text_refusal
 from sim_mirror.platform.keyboard import KeyboardCheck, mac_keyboard_is_us
 from sim_mirror.protocol import APPEARANCES, KEY_NAMES, PANEL_BUTTONS, SCROLL_MAX_PT, TEXT_MAX_CHARS, TOUCH_PHASES
 
@@ -166,11 +166,14 @@ class PersonInput:
         buttons: Sequence[str] = IOS_BUTTONS,
         multitouch: bool = False,
         connector: str = "this device's connector",
+        runtime: str = "",
     ) -> None:
         self._sink = sink
         #: Whether the device takes two fingers at once (``INPUT_MULTITOUCH``), and what to name when it does not.
         self._multitouch = multitouch
         self._connector = connector
+        #: What the device runs, as a person says it: from iOS 27 on, a paste it did not ask for is refused.
+        self._runtime = runtime
         #: The buttons this device has: a person's press of another is refused before it reaches the connector.
         self._buttons = buttons
         #: What types text whole on this device, when it can: then no key is pressed and nothing pasted.
@@ -227,6 +230,9 @@ class PersonInput:
         else:
             entry = await text_entry(command.text, self._typing, self._keyboard_is_us)
             if entry.pasted:
+                if paste_refused(self._runtime):
+                    # It would be put on the pasteboard and never appear, and nothing would say so.
+                    raise ConnectorError(text_refusal(entry, self._runtime))
                 await self._control.pbcopy(self._udid, entry.pasted)
             events = entry.events
         await sink.hid(gestures.play(events))

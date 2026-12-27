@@ -20,6 +20,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
+from sim_mirror.reasons import Reason
+
 SDK_ENVS = ("ANDROID_HOME", "ANDROID_SDK_ROOT")
 AVD_HOME_ENV = "ANDROID_AVD_HOME"
 EMULATOR_HOME_ENV = "ANDROID_EMULATOR_HOME"
@@ -129,12 +131,14 @@ def _problem(folder: Path, image: Path | None, sdk: AndroidSdk | None) -> str | 
     if sdk is None:
         return "no Android SDK was found to run it"
     if image is None or not image.is_dir():
-        return "its system image is not installed: install it in Android Studio's SDK Manager"
+        said = "its system image is not installed: install it in Android Studio's SDK Manager"
+        return Reason(said, "incomplete_system")
     missing = [file for file in IMAGE_FILES if not (image / file).is_file()]
     if missing:
-        return (
+        return Reason(
             f"its system image is incomplete ({', '.join(missing)} missing): install it again in Android Studio's "
-            "SDK Manager"
+            "SDK Manager",
+            "incomplete_system",
         )
     return None
 

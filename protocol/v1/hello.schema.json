@@ -27,9 +27,13 @@
         "fallback_reason": {
           "type": ["string", "null"],
           "description": "Why a connector other than the one asked for is in use; null otherwise."
+        },
+        "fallback_code": {
+          "oneOf": [{ "$ref": "status.schema.json#/$defs/ReasonCode" }, { "type": "null" }],
+          "description": "Which reason `fallback_reason` is; null when it has no name. An older server does not send it."
         }
       },
-      "required": ["type", "v", "server", "encodings", "connector", "capabilities", "fallback_reason"]
+      "required": ["type", "v", "server", "encodings", "connector", "capabilities", "fallback_reason", "fallback_code"]
     },
     "ClientHello": {
       "description": "The client's answer: the encodings it decodes, most preferred first. A server ignores encodings it does not know.",

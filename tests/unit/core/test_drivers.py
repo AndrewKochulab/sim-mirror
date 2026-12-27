@@ -13,10 +13,11 @@ from pathlib import Path
 import pytest
 
 from sim_mirror.core.actions import AgentActions
-from sim_mirror.core.drivers import HOLD_S, Drivers, Held, changes_device, exclusive
-from sim_mirror.core.instance import Driver
+from sim_mirror.core.drivers import HOLD_S, TELL_EVERY_S, Drivers, Held, changes_device, exclusive
+from sim_mirror.core.instance import DeviceInstance, Driver
 from sim_mirror.core.runtime import Runtime
 from sim_mirror.host_copy import HostCopy
+from sim_mirror.reasons import about
 from sim_mirror.seams import Caller
 from sim_mirror.testing.fakes import PHONE_UDID, FakeConnector, FakePhoneBackend, fixture_udid, no_wait
 from sim_mirror.testing.rig import DeviceRig, scope
@@ -403,3 +404,39 @@ def test_a_hold_says_when_the_device_is_free_or_how_long_after_a_running_call_it
     assert drivers.free(None, HOLD_S) == (
         "A call of that agent's is running: the device is free 120 s after it ends, if no other comes."
     )
+
+
+def test_who_watches_a_device_is_told_that_another_agent_waits_for_it_and_that_its_agent_went_on() -> None:
+    now = [1000.0]
+    drivers = Drivers(clock=lambda: now[0])
+
+    def device(udid: str, name: str) -> DeviceInstance:
+        return DeviceInstance(udid, name, "iOS 26.5", CALLER.scope, "", {"tp-1"}, False, "idb", frozenset())
+
+    here, there = device("U1", "iPhone Air"), device("U2", "Pixel 10")
+    heard = here.events.subscribe()
+    drivers.take(CALLER, here, exclusive=True, steal=False)
+    for after in (0.0, 30.0, TELL_EVERY_S):
+        now[0] += after
+        with pytest.raises(Held):
+            drivers.take(OTHER, here, exclusive=True, steal=False)
+    waits = {
+        "type": "notice",
+        "reason": "Codex · checkout wants this device too, and Claude Code · checkout works on it.",
+        "code": "agent_waits",
+        "about": about(agent=CALLER.title, other=OTHER.title),
+    }
+    assert [heard.get_nowait() for _ in range(heard.qsize())] == [waits, waits], "again after a while"
+    drivers.take(CALLER, there, exclusive=True, steal=False)
+    assert heard.get_nowait() == {
+        "type": "notice",
+        "reason": "Claude Code · checkout works on Pixel 10 now.",
+        "code": "agent_moved",
+        "about": about(agent=CALLER.title, device="Pixel 10", udid="U2"),
+    }
+    # Another agent took the first device meanwhile: nobody left it.
+    drivers.done(CALLER, here)
+    now[0] += HOLD_S
+    drivers.take(OTHER, here, exclusive=True, steal=False)
+    drivers.take(CALLER, here, exclusive=True, steal=True)
+    assert heard.empty()

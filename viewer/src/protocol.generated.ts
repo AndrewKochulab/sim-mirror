@@ -110,6 +110,11 @@ export type SettingsAccess = (typeof SETTINGS_ACCESS)[number]
 export const SETTINGS_TARGETS = ['scope', 'all'] as const
 export type SettingsTarget = (typeof SETTINGS_TARGETS)[number]
 
+// Which reason a sentence is, for a viewer that has a few words of its own for it. A viewer shows the sentence
+// beside a code it does not know.
+export const REASON_CODES = ['locked', 'untrusted', 'developer_mode_off', 'allow_debugging', 'incomplete_system', 'unplugged', 'in_use', 'too_many', 'switched_off', 'shut_down_elsewhere', 'no_desktop', 'no_xcode', 'unchosen', 'first_time', 'wireless', 'camera_denied', 'trust_developer', 'ui_automation_off', 'helper_version', 'presses_lost', 'one_finger', 'text_refused', 'app_crashed', 'app_hangs', 'app_not_installed', 'agent_waits', 'agent_moved'] as const
+export type ReasonCode = (typeof REASON_CODES)[number]
+
 // A fraction of the screen: 0 at its left or top edge, 1 at its right or bottom edge.
 export type Share = number
 
@@ -361,6 +366,8 @@ export interface ServerHello {
   capabilities: Capability[]
   // Why a connector other than the one asked for is in use; null otherwise.
   fallback_reason: string | null
+  // Which reason `fallback_reason` is; null when it has no name. An older server does not send it.
+  fallback_code: ReasonCode | null
 }
 
 // The client's answer: the encodings it decodes, most preferred first. A server ignores encodings it does not know.
@@ -633,6 +640,8 @@ export interface InputRefused {
   type: 'input_refused'
   // Why, said so a person can act on it.
   reason: string
+  // Which reason it is; null when it has no name. An older server does not send it.
+  code: ReasonCode | null
 }
 
 // A line of text read from the screen's pixels, and the box around it as shares of the screen.
@@ -805,6 +814,32 @@ export interface SettingsRefusal {
   confirmation: PendingConfirmation | null
 }
 
+// What a reason speaks of, for a viewer's own words: null where it speaks of none.
+export interface ReasonAbout {
+  // The app's name.
+  app: string | null
+  // The agent's title.
+  agent: string | null
+  // The other agent's title.
+  other: string | null
+  // Another device's name.
+  device: string | null
+  // That device's UDID.
+  udid: string | null
+  // How many there are.
+  count: number | null
+}
+
+// Something a person should know about a device whose screen goes on: sent on the screen socket when it happens. An
+// older server does not send it.
+export interface Notice {
+  type: 'notice'
+  // What happened, said so a person can act on it.
+  reason: string
+  code: ReasonCode
+  about: ReasonAbout | null
+}
+
 export interface ScopeStatusStream {
   encoding: EncodingSetting
   fps: number
@@ -826,6 +861,10 @@ export interface ScopeStatus {
   enabled: boolean
   // Why the scope cannot have a simulator now; null when it can.
   reason: string | null
+  // Which reason `reason` is, or else the device's; null when it has no name. An older server does not send it.
+  code: ReasonCode | null
+  // What that reason speaks of. An older server does not send it.
+  about: ReasonAbout | null
   device: Device | null
   stream: ScopeStatusStream
   cursor: ScopeStatusCursor
@@ -836,6 +875,8 @@ export interface ScopeStatus {
   capabilities: Capability[]
   // Why a connector other than the one asked for is in use; null otherwise.
   fallback_reason: string | null
+  // Which reason `fallback_reason` is; null when it has no name. An older server does not send it.
+  fallback_code: ReasonCode | null
   // The UDID of the scope's own device: the one a viewer that names no device shows, and a person's pick replaces.
   // Null while the scope has none yet. An older server does not send it.
   default_udid: string | null
@@ -872,6 +913,10 @@ export interface DeviceChoice {
 // How the device stands: sent on the screen socket after the stream starts, and whenever that changes.
 export interface StatusEvent extends Device {
   type: 'status'
+  // Which reason `reason` is; null when it has no name. An older server does not send it.
+  code: ReasonCode | null
+  // What that reason speaks of. An older server does not send it.
+  about: ReasonAbout | null
 }
 
 // The encoding the server chose from the client's hello. Binary frames in that encoding follow.

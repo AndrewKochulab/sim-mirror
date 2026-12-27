@@ -11,6 +11,7 @@ from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.platform.simctl import Device, runtime_label
 from sim_mirror.protocol import Capability as CapabilityName
 from sim_mirror.protocol import DeviceChoice, ScopeStatus
+from sim_mirror.reasons import about_of, code_of
 
 
 def capability_names(capabilities: Iterable[Capability]) -> list[CapabilityName]:
@@ -33,9 +34,12 @@ def scope_status(
         connector = report.name if report is not None else None
         capabilities = report.capabilities if report is not None else frozenset()
         fallback = selection.fallback_reason if selection is not None else None
+    reason = verdict.reason or (None if instance is None else instance.reason)
     return {
         "enabled": config.enabled,
         "reason": verdict.reason,
+        "code": code_of(reason),
+        "about": about_of(reason),
         "device": None if instance is None else instance.describe(now),
         "stream": {"encoding": config.stream_encoding, "fps": config.stream_fps},
         "cursor": {"enabled": config.agent_cursor, "lead_ms": config.cursor_lead_ms},
@@ -43,6 +47,7 @@ def scope_status(
         "connector": connector,
         "capabilities": capability_names(capabilities),
         "fallback_reason": fallback,
+        "fallback_code": code_of(fallback),
         "default_udid": default_udid,
     }
 

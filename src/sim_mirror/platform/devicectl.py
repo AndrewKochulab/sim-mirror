@@ -23,6 +23,7 @@ from typing import Any
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.identifiers import is_device_udid
 from sim_mirror.platform.xcrun import XcrunResult, XcrunRunner, run_xcrun
+from sim_mirror.reasons import Reason
 
 _BUNDLE_ID = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9.-]{0,254}\Z")
 #: How long a call that installs an app may take.
@@ -69,11 +70,11 @@ class PhysicalDevice:
     def detail(self) -> str | None:
         """Why it cannot be used now, said so a person can act on it; None when it can."""
         if not self.paired:
-            return "Not paired: unlock it and choose Trust"
+            return Reason("Not paired: unlock it and choose Trust", "untrusted")
         if not self.connected:
-            return "Not connected"
+            return Reason("Not connected", "unplugged")
         if self.developer_mode is False:
-            return "Developer Mode off"
+            return Reason("Developer Mode off", "developer_mode_off")
         return None
 
 

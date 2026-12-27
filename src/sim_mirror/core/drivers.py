@@ -20,15 +20,20 @@ on a device another live agent works on (`core.selections`), before the call run
 from __future__ import annotations
 
 import time
+import weakref
 from collections.abc import Callable, Iterable
 
 from sim_mirror.core.instance import DeviceInstance, Driver
 from sim_mirror.core.lanes import of_connection
 from sim_mirror.host_copy import HostCopy
+from sim_mirror.protocol import notice
+from sim_mirror.reasons import about
 from sim_mirror.seams import Caller
 
 #: How long after its last call a driver holds a device.
 HOLD_S = 120.0
+#: How seldom who watches a device is told that one agent waits for another there.
+TELL_EVERY_S = 60.0
 #: The tools that change a device, and -- where only some of a tool's actions do -- those actions.
 CHANGING: dict[str, frozenset[str] | None] = {
     "sim_act": None,
@@ -93,6 +98,10 @@ class Drivers:
         self._copy = copy or HostCopy()
         self._clock = clock
         self._wall = wall
+        #: The device each agent last drove, by its key.
+        self._drove: weakref.WeakValueDictionary[str, DeviceInstance] = weakref.WeakValueDictionary()
+        #: When a device's viewers were last told that an agent waits for it, by its key and the holder's.
+        self._told: dict[tuple[str, str], float] = {}
 
     def holder(self, caller: Caller, instance: DeviceInstance) -> Driver | None:
         """Another agent that holds the device now: a call of its under way, or one within `HOLD_S`; else None."""
@@ -137,10 +146,31 @@ class Drivers:
         holder = self.holder(caller, instance)
         if holder is not None:
             if exclusive and not steal:
+                self._tell_waits(caller, holder, instance)
                 raise self.held(holder, instance)
             note = self._copy.also_drove(holder.title, round(now - holder.last_call))
         instance.driver = Driver(caller.scope.id, caller.key, caller.title, now, self._wall(), now, calls=1)
+        self._tell_moved(caller, instance)
         return note
+
+    def _tell_waits(self, caller: Caller, holder: Driver, instance: DeviceInstance) -> None:
+        """Tell who watches a device that another agent wants it: once per two of them in `TELL_EVERY_S`."""
+        pair, now = (caller.key, holder.key), self._clock()
+        if now - self._told.get(pair, float("-inf")) < TELL_EVERY_S:
+            return
+        self._told = {told: at for told, at in self._told.items() if now - at < TELL_EVERY_S} | {pair: now}
+        said = f"{caller.title} wants this device too, and {holder.title} works on it."
+        instance.events.publish(notice("agent_waits", said, about(agent=holder.title, other=caller.title)))
+
+    def _tell_moved(self, caller: Caller, instance: DeviceInstance) -> None:
+        """Tell who watches the device an agent worked on until now that it works on this one."""
+        left = self._drove.get(caller.key)
+        self._drove[caller.key] = instance
+        if left is None or left is instance or left.driver is None or left.driver.key != caller.key:
+            return
+        said = f"{caller.title} works on {instance.name} now."
+        moved = about(agent=caller.title, device=instance.name, udid=instance.udid)
+        left.events.publish(notice("agent_moved", said, moved))
 
     def done(self, caller: Caller, instance: DeviceInstance) -> None:
         """A call that changed the device has ended: its last call is now, and the device is held `HOLD_S` from here

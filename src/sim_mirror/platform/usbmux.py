@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sim_mirror.platform.errors import DeviceControlError
+from sim_mirror.reasons import Reason
 
 USBMUXD_ENV = "SIM_MIRROR_USBMUXD"
 USBMUXD = "/var/run/usbmuxd"
@@ -182,7 +183,9 @@ class Usbmux:
         answer = self.request({"MessageType": "ReadPairRecord", "PairRecordID": udid})
         data = answer.get("PairRecordData")
         if not isinstance(data, bytes):
-            raise UsbmuxError(f"this Mac has no pairing record for {udid}: unlock the device and choose Trust")
+            raise UsbmuxError(
+                Reason(f"this Mac has no pairing record for {udid}: unlock the device and choose Trust", "untrusted")
+            )
         record = plistlib.loads(data)
         if not isinstance(record, dict):
             raise UsbmuxError(f"the pairing record for {udid} is not a dictionary")
