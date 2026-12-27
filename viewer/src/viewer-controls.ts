@@ -1,99 +1,65 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * The viewer's toolbar: the device's buttons -- Home and Lock, and an Android device's Back, Recents and volume --,
- * the appearance, recording and how big it is kept (`recording-control.ts`), how the device looks for a demo
- * (`display-menu.ts`), the device picker, where the view is placed, letting the device go, and closing. A button the
- * device cannot press is not offered once the server has said what it can do, nor one the transport has no call for.
+ * What the viewer's buttons do: those at the top (`top.ts`), in the bar under the device (`bar.ts`) and in its foot
+ * (`foot.ts`), and the menus they open. A button the device cannot press is not there once the server has said what the
+ * device can do, nor one the transport has no call for.
  *
- * The picker is a menu (`popover.ts`): Escape closes it and gives focus back to its button, and the arrow keys walk its
- * rows. It lists this Mac's simulators, the iPhones and iPads connected to it, then the Android emulators and phones --
- * each with how it is connected, what stands in its way, and which agents work on it. Through a transport that can
- * show any of the scope's devices (`use`), a row shows that device in this view alone -- the scope's own device and
- * its agents stay where they are -- and the picker also offers to make the device shown the scope's own (Use for the
- * project, `choose`), and, in a view showing a device of its own, to follow the scope's own again. Through any other
- * transport a row picks the scope's own device, as it always did. Settings open in a panel of their own
- * (`settings-panel.ts`), offered only by a transport that reads settings. The badge beside the name says what would let
- * the device be touched, or touched quickly: a real device's and an Android device's is Set up touch
- * (`touch-setup.ts`), and a simulator's opens the settings where its connector is chosen.
+ * Each menu stands at the button that opened it, and is walked with the arrow keys; Escape closes it and gives focus back
+ * to that button (`popover.ts`). The list of devices (`device-picker.ts`) opens one beside the others, or -- through a
+ * transport that shows only the scope's own -- picks the scope's own (`open-devices.ts`). Everything done now and then is
+ * behind the dots (`more-menu.ts`). Settings open in a panel of their own (`settings-panel.ts`), offered only by a
+ * transport that reads settings. The badge in the foot says what would let the device be touched, or touched quickly: a
+ * real device's and an Android device's is Set up touch (`touch-setup.ts`), and a simulator's opens the settings where its
+ * connector is chosen.
  */
-import { buttonsOf, connectionLabel, deviceNoun, isReal } from './device-kind'
+import { createBar, pressable, BAR_BUTTONS, type BarState, type HandCalls } from './bar'
+import { deviceNoun } from './device-kind'
+import { pickerMarkup } from './device-picker'
 import { createDisplayMenu, type DisplayMenu } from './display-menu'
 import { escapeHTML } from './escape'
-import type { IconName, IconRenderer } from './icons'
+import type { Foot } from './foot'
+import type { IconRenderer } from './icons'
+import { groupsMarkup } from './menu'
+import { moreRows } from './more-menu'
 import { createNote } from './note'
+import { createOpenDevices } from './open-devices'
+import { createPlaceMenu, type PlaceMenu } from './place-menu'
 import { createPopover, type Layers } from './popover'
 import { createRecordingControl, type RecordingControl } from './recording-control'
 import { createSettingsPanel, type SettingsPanel } from './settings-panel'
+import type { Stage } from './stage'
+import { createTop } from './top'
 import { createTouchSetup, type TouchSetupControl } from './touch-setup'
+import { TEXT_MAX_CHARS } from './protocol.generated'
 import type { Capability, Device, DeviceChoice, PanelButton, ServerHello, SettingsView } from './protocol.generated'
-import { STATE_LABELS, type StatusView } from './status-view'
+import type { StatusView } from './status-view'
 import type { SimMirrorTransport } from './transport'
 import type { ViewerInput } from './viewer-input'
 import type { ViewerStream } from './viewer-stream'
 
 export type Placement = 'dock' | 'window' | 'page'
 
-/** The buttons that need the connector to be able to do something. */
-const NEEDS: ReadonlyArray<[action: string, capability: Capability]> = [
-  ['appearance', 'appearance'], ['devices', 'device_list'],
-]
-
-/** The device's own buttons the toolbar offers, in its order, with what each is called. */
-export const BAR_BUTTONS: ReadonlyArray<[button: PanelButton & IconName, title: string]> = [
-  ['back', 'Back'], ['home', 'Home'], ['app_switch', 'Recent apps'], ['lock', 'Lock'],
-  ['volume_down', 'Volume down'], ['volume_up', 'Volume up'],
-]
 const PRESSED = new Set<string>(BAR_BUTTONS.map(([button]) => button))
-
-export function barMarkup(icon: IconRenderer): string {
-  const button = (action: string, name: IconName, title: string, extra = '') =>
-    `<button type="button" class="smv-icon" data-smv="${action}" title="${title}" aria-label="${title}"${extra}>`
-    + `${icon(name)}</button>`
-  // Home and Lock until the device says which it has: what a viewer of an older server always showed.
-  const pressed = BAR_BUTTONS.map(([name, title]) =>
-    button(name, name, title, name === 'home' || name === 'lock' ? '' : ' hidden')).join('\n      ')
-  return `<div class="smv-bar" part="bar">
-      <span class="smv-name" data-smv-name>iOS Simulator</span>
-      <span class="smv-kind" data-smv-kind hidden></span>
-      <span class="smv-state" data-smv-state data-state="stopped">${STATE_LABELS.stopped}</span>
-      <button type="button" class="smv-mode" data-smv="mode" data-smv-mode hidden>View only</button>
-      <span class="smv-app" data-smv-app hidden></span>
-      <span class="smv-rec" data-smv-rec hidden></span>
-      <span class="smv-spacer"></span>
-      ${pressed}
-      ${button('appearance', 'moon', 'Dark appearance', ' aria-pressed="false"')}
-      ${button('record', 'record', 'Record the screen', ' aria-pressed="false" hidden')}
-      <button type="button" class="smv-icon smv-size" data-smv="record-size" title="Recording size: Full size"
-         aria-label="Recording size: Full size" aria-haspopup="menu" aria-expanded="false" hidden></button>
-      ${button('display', 'contrast', 'Display', ' aria-haspopup="menu" aria-expanded="false" hidden')}
-      ${button('devices', 'devices', 'Choose a device', ' aria-haspopup="menu" aria-expanded="false"')}
-      ${button('settings', 'settings', 'Settings', ' aria-haspopup="dialog" aria-expanded="false" hidden')}
-      ${button('place', 'undock', 'Undock into a window')}
-      <a class="smv-icon" data-smv-page target="_blank" rel="noopener" title="Open on its own page"
-         aria-label="Open on its own page">${icon('page')}</a>
-      ${button('stop', 'power', 'Let the simulator go')}
-      ${button('close', 'close', 'Close')}
-    </div>`
-}
 
 export interface ControlsOptions {
   el: HTMLElement
-  picker: HTMLElement
-  /** The Display menu's panel. */
-  display: HTMLElement
-  /** The recording size menu's panel. */
-  recordSize: HTMLElement
+  /** Where each menu is drawn. */
+  menus: Record<'picker' | 'display' | 'where' | 'recordSize' | 'more', HTMLElement>
   /** The note over the screen. */
   note: HTMLElement
   /** Where the settings panel is drawn. */
   settingsPanel: HTMLElement
-  transport: SimMirrorTransport
+  transport: SimMirrorTransport & HandCalls
   stream: ViewerStream
   status: StatusView
   input: ViewerInput
+  stage: Stage
+  foot: Foot
   icon: IconRenderer
   layers: Layers
   placement(): Placement
+  /** Whether the view has no room for all of its buttons. */
+  narrow(): boolean
   onPlace?(next: 'dock' | 'window'): void
   pageHref?: string
   onClose?(): void
@@ -105,16 +71,9 @@ export interface ControlsOptions {
   onSettings(view: SettingsView): void
 }
 
-/** What a view that can show any of the scope's devices tells its picker. */
-export interface TabChoice {
-  /** The device the view shows instead of the scope's own, or null while it follows the scope's own. */
-  pinned: string | null
-  /** The scope's own device, as the server last said; null when it did not say. */
-  own: string | null
-}
-
 export interface Controls {
-  paintPlacement(): void
+  /** Draw every button again: the view is somewhere else, or has more or less room. */
+  paint(): void
   applyHello(hello: ServerHello | null): void
   /** How the device stands: what it is, whether it is dark, and whether it is being recorded. */
   applyDevice(device: Device | null): void
@@ -123,72 +82,27 @@ export interface Controls {
   destroy(): void
 }
 
-/** How a device the picker lists reaches this Mac: a real device by cable or network, an emulator on it. */
-function reached(choice: DeviceChoice): string {
-  if (choice.kind === 'physical') return ` · ${connectionLabel(choice.connection)}`
-  if (choice.kind === 'android') return ` · ${choice.connection ? connectionLabel(choice.connection) : 'Emulator'}`
-  return ''
-}
-
-/** Which agents work on a device the picker lists; an older server does not say. */
-function workedOn(choice: DeviceChoice): string {
-  const titles = (choice.agents ?? []).map((agent) => agent.title)
-  return titles.length ? ` · used by ${titles.join(', ')}` : ''
-}
-
-/** A device the picker lists, grouped by kind: simulators first. */
-function choiceRow(choice: DeviceChoice, current: string | undefined): string {
-  const how = reached(choice)
-  const usable = choice.usable !== false
-  const why = choice.detail ? ` title="${escapeHTML(choice.detail)}"` : ''
-  return `<button type="button" role="menuitemradio" aria-checked="${choice.udid === current}"`
-    + `${usable ? '' : ' aria-disabled="true"'}${why} data-smv-udid="${escapeHTML(choice.udid)}">`
-    + `${escapeHTML(choice.name)}<span>${escapeHTML(choice.runtime + how)}`
-    + `${choice.detail ? ` · ${escapeHTML(choice.detail)}` : ''}${escapeHTML(workedOn(choice))}</span></button>`
-}
-
-/** What a view that can show any of the scope's devices offers beside its rows: making the device it shows the scope's
- * own, and -- showing one of its own -- following the scope's own again. */
-function tabMarkup(tab: TabChoice, current: Device | null): string {
-  const own = current !== null && current.udid !== tab.own
-    ? '<button type="button" role="menuitem" data-smv="use-for-project"'
-      + ` data-smv-device="${escapeHTML(current.udid)}">Use for the project</button>` : ''
-  const follow = tab.pinned !== null
-    ? '<button type="button" role="menuitem" data-smv="follow">Follow the project</button>' : ''
-  return own + follow
-}
-
-export function pickerMarkup(choices: DeviceChoice[], current: Device | null, tab?: TabChoice): string {
-  const groups: Array<[label: string, rows: DeviceChoice[]]> = [
-    // An older server says no kind: its choices are simulators.
-    ['Simulators', choices.filter((choice) => choice.kind !== 'physical' && choice.kind !== 'android' && choice.kind !== 'mac')],
-    ['iPhones and iPads', choices.filter((choice) => choice.kind === 'physical')],
-    ['Android', choices.filter((choice) => choice.kind === 'android')],
-    ['macOS apps', choices.filter((choice) => choice.kind === 'mac')],
-  ]
-  const listed = groups.filter(([, rows]) => rows.length)
-  const body = listed.map(([label, rows]) =>
-    (listed.length > 1 ? `<p class="smv-picker-group" role="presentation">${label}</p>` : '')
-    + rows.map((choice) => choiceRow(choice, current?.udid)).join('')).join('')
-  // A real device -- an iPhone, an Android phone -- is never shut down: it is only let go.
-  const shutdown = isReal(current)
-    ? '' : '<button type="button" role="menuitem" data-smv="shutdown">Shut down this device</button>'
-  const heading = tab && body ? '<p class="smv-picker-group" role="presentation">Show in this tab</p>' : ''
-  return heading + (body || '<p class="smv-picker-note">No simulators or devices on this Mac.</p>')
-    + (tab ? tabMarkup(tab, current) : '') + shutdown
-}
-
 export function createControls(options: ControlsOptions): Controls {
-  const { el, picker, transport, stream, status, input, icon, layers } = options
+  const { el, menus, transport, stream, status, input, stage, foot, icon, layers } = options
   const q = <T extends Element>(selector: string) => el.querySelector<T>(selector)!
+  const button = (action: string) => q<HTMLButtonElement>(`[data-smv="${action}"]`)
   const note = createNote(options.note, icon)
-  const recordButton = q<HTMLButtonElement>('[data-smv="record"]')
-  const { startRecording, stopRecording, recordingFile, recordings, changeDevice } = transport
+  const bar = createBar(el, icon)
   // Bound, since a host's transport may be an object whose methods use `this`.
+  const calls: HandCalls = { turn: transport.turn?.bind(transport), keepPicture: transport.keepPicture?.bind(transport) }
+  let hello: ServerHello | null = null
+  let dark = false
+
+  const open = createOpenDevices({
+    transport, stream, status, note, device: options.device, onDevice: options.onDevice, onChange: () => paint(),
+  })
+  const top = createTop({ el, icon, onTab: (pin) => void open.show(pin), onUntab: (pin) => open.close(pin) })
+
+  const { startRecording, stopRecording, recordingFile, recordings, changeDevice } = transport
   const recording: RecordingControl | null = startRecording && stopRecording && recordingFile
     ? createRecordingControl({
-      button: recordButton, clock: q('[data-smv-rec]'), noteEl: options.note, note, icon, root: el, layers,
-      sizeToggle: q('[data-smv="record-size"]'), sizePanel: options.recordSize,
+      button: button('record'), clock: q('[data-smv-rec]'), noteEl: options.note, note, icon, root: el, layers,
+      sizeToggle: button('record-size'), sizePanel: menus.recordSize,
       transport: {
         startRecording: startRecording.bind(transport),
         stopRecording: stopRecording.bind(transport),
@@ -197,32 +111,11 @@ export function createControls(options: ControlsOptions): Controls {
       },
     })
     : null
-  const display: DisplayMenu | null = changeDevice
-    ? createDisplayMenu({
-      root: el, toggle: q('[data-smv="display"]'), panel: options.display, layers, note,
-      changeDevice: changeDevice.bind(transport),
-    })
-    : null
-  let hello: ServerHello | null = null
-  const placeButton = q<HTMLButtonElement>('[data-smv="place"]')
-  const pageLink = q<HTMLAnchorElement>('[data-smv-page]')
-  const closeButton = q<HTMLButtonElement>('[data-smv="close"]')
-  const appearanceButton = q<HTMLButtonElement>('[data-smv="appearance"]')
-  const devicesButton = q<HTMLButtonElement>('[data-smv="devices"]')
-  const settingsButton = q<HTMLButtonElement>('[data-smv="settings"]')
-  let dark = false
-  // Bound, since a host's transport may be an object whose methods use `this`.
-  const use = transport.use?.bind(transport)
-  /** The device this view shows instead of the scope's own: only through a transport that can show one. */
-  let pinned: string | null = use ? options.device ?? null : null
-  /** The scope's own device, as the server last said. */
-  let own: string | null = null
-
-  const menu = createPopover({
-    root: el, toggle: devicesButton, panel: picker, layers, onClose: () => { picker.innerHTML = '' },
-  })
-
-  const closePicker = () => menu.close('toggle')
+  const looks = changeDevice && { root: el, layers, note, icon, changeDevice: changeDevice.bind(transport) }
+  const display: DisplayMenu | null = looks
+    ? createDisplayMenu({ ...looks, toggle: button('display'), panel: menus.display }) : null
+  const where: PlaceMenu | null = looks
+    ? createPlaceMenu({ ...looks, toggle: button('where'), panel: menus.where }) : null
 
   const { settings: readSettings, changeSettings } = transport
   const told = (view: SettingsView) => {
@@ -231,15 +124,13 @@ export function createControls(options: ControlsOptions): Controls {
   }
   const settings: SettingsPanel | null = readSettings && changeSettings
     ? createSettingsPanel({
-      root: el, toggle: settingsButton, panel: options.settingsPanel, layers, icon,
-      // Bound, since a host's transport may be an object whose methods use `this`.
+      root: el, toggle: button('settings'), panel: options.settingsPanel, layers, icon,
       transport: {
         settings: () => readSettings.call(transport).then(told),
         changeSettings: (change) => changeSettings.call(transport, change).then(told),
       },
     })
     : null
-  settingsButton.hidden = settings === null
 
   const { touch, setUpTouch } = transport
   const touchSetup: TouchSetupControl | null = touch && setUpTouch
@@ -251,77 +142,39 @@ export function createControls(options: ControlsOptions): Controls {
     })
     : null
 
-  async function togglePicker(): Promise<void> {
-    if (menu.isOpen) return closePicker()
-    menu.open()
-    picker.innerHTML = '<p class="smv-picker-note">Looking for devices…</p>'
+  const picker = createPopover({
+    root: el, toggle: button('devices'), panel: menus.picker, layers, onClose: () => { menus.picker.innerHTML = '' },
+  })
+  const more = createPopover({ root: el, toggle: button('more'), panel: menus.more, layers })
+
+  /** Fill the open list of devices, or say why there is none. */
+  async function list(): Promise<void> {
+    menus.picker.innerHTML = '<p class="smv-picker-note">Looking for devices…</p>'
+    picker.place()
     let choices: DeviceChoice[]
     try {
-      const listing = transport.devices()
-      // Which device is the scope's own, for a view that can show another: an older server does not say.
-      const standing = use ? transport.status().catch(() => null) : null
-      choices = await listing
-      own = (await standing)?.default_udid ?? null
+      choices = await open.list()
     } catch (err) {
-      if (menu.isOpen) {
+      if (picker.isOpen) {
         const message = (err as Error).message || 'The devices could not be listed.'
-        picker.innerHTML = `<p class="smv-picker-note">${escapeHTML(message)}</p>`
+        menus.picker.innerHTML = `<p class="smv-picker-note">${escapeHTML(message)}</p>`
       }
       return
     }
-    if (!menu.isOpen) return
-    picker.innerHTML = pickerMarkup(choices, stream.device, use ? { pinned, own } : undefined)
-    menu.focusItem('checked')
+    if (!picker.isOpen) return
+    menus.picker.innerHTML = pickerMarkup(choices, stream.device, icon)
+    picker.place()
+    picker.focusItem('checked')
   }
 
-  /** Show this device in this view alone, or -- with null -- the scope's own again: the scope's own device and its
-   * agents stay where they are. A view already on that device's screen only changes where it comes back to. */
-  async function show(udid: string | null): Promise<void> {
-    const here = stream.device?.udid
-    if (udid !== null && udid === pinned && udid === here) return
-    pinned = udid
-    await use!(udid)
-    options.onDevice?.(udid)
-    if (udid !== null ? udid === here : own !== null && own === here) return
-    stream.close()
-    status.say('Switching devices…')
-    await stream.connect()
-  }
-
-  /** Make the device this view shows the scope's own: the views following the scope's own come to it, and its agents
-   * working on the old one with them. This view then follows the scope's own, which this device now is. */
-  async function useForProject(udid: string): Promise<void> {
-    closePicker()
-    try {
-      await transport.choose(udid)
-    } catch (err) {
-      note.sayText((err as Error).message || 'That device could not be used.')
-      return
-    }
-    own = udid
-    if (pinned !== null) await show(null)
-  }
-
-  async function pick(row: HTMLElement): Promise<void> {
-    if (row.getAttribute('aria-disabled') === 'true') return
-    const udid = row.dataset.smvUdid!
-    closePicker()
-    if (use) return show(udid)
-    if (udid === stream.device?.udid) return
-    try {
-      await transport.choose(udid)
-    } catch (err) {
-      // The device in use is still in use: its screen stays, and the note says why the other could not be.
-      note.sayText((err as Error).message || 'That device could not be used.')
-      return
-    }
-    stream.close()
-    status.say('Switching devices…')
-    await stream.connect()
+  function openPicker(from: HTMLElement): void {
+    if (picker.isOpen) return picker.close('toggle')
+    settings?.close()
+    picker.open(from)
+    void list()
   }
 
   function letGo(shutdown: boolean): void {
-    closePicker()
     input.flushTyped()
     const noun = deviceNoun(stream.device)
     stream.end(shutdown ? 'The device is shut down.'
@@ -332,111 +185,158 @@ export function createControls(options: ControlsOptions): Controls {
     void transport.stop(shutdown).catch(() => undefined)
   }
 
-  function paintAppearance(): void {
-    appearanceButton.setAttribute('aria-pressed', String(dark))
-    appearanceButton.title = dark ? 'Light appearance' : 'Dark appearance'
-    appearanceButton.setAttribute('aria-label', appearanceButton.title)
-    appearanceButton.innerHTML = icon(dark ? 'sun' : 'moon')
-  }
-
-  function paintPlacement(): void {
-    const placement = options.placement()
-    el.dataset.placement = placement
-    const undock = placement === 'dock'
-    placeButton.hidden = placement === 'page' || !options.onPlace
-    placeButton.title = undock ? 'Undock into a window' : 'Dock beside the page'
-    placeButton.setAttribute('aria-label', placeButton.title)
-    placeButton.innerHTML = icon(undock ? 'undock' : 'dock')
-    pageLink.hidden = placement === 'page' || !options.pageHref
-    pageLink.setAttribute('href', options.pageHref ?? '')
-    closeButton.hidden = !options.onClose
-  }
-
-  el.addEventListener('click', (event) => {
-    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-smv], [data-smv-udid]')
-    if (!target) return
-    if (target.dataset.smvUdid !== undefined) {
-      void pick(target)
+  /** Type what was copied on this computer into the device. */
+  async function paste(): Promise<void> {
+    let text: string
+    try {
+      text = await navigator.clipboard.readText()
+    } catch {
+      note.sayText('This page may not read what you copied. Allow it in the browser, or press the keys to paste.')
       return
     }
-    const action = target.dataset.smv
-    if (action !== undefined && PRESSED.has(action)) {
-      stream.send({ type: 'button', name: action as PanelButton })
-    } else if (action === 'appearance') {
-      if (stream.send({ type: 'appearance', mode: dark ? 'light' : 'dark' })) {
-        dark = !dark
-        paintAppearance()
+    if (!text) return note.sayText('Nothing is copied.')
+    input.flushTyped()
+    for (let at = 0; at < text.length; at += TEXT_MAX_CHARS) {
+      if (!stream.send({ type: 'text', text: text.slice(at, at + TEXT_MAX_CHARS) })) {
+        return note.sayText('That did not reach the device: its screen is not connected.')
       }
-    } else if (action === 'devices') {
-      settings?.close()
-      void togglePicker()
-    } else if (action === 'settings') {
-      closePicker()
-      void settings?.toggle()
-    } else if (action === 'mode') {
-      closePicker()
+    }
+  }
+
+  /** Do what takes the device a moment, once at a time, and say when it could not. */
+  async function ask(action: 'turn' | 'picture', call: () => Promise<unknown>): Promise<void> {
+    const pressed = button(action)
+    if (pressed.disabled) return
+    pressed.disabled = true
+    try {
+      const said = await call()
+      if (typeof said === 'string') note.sayText(said)
+    } catch (error) {
+      note.sayText((error as Error).message || 'The device did not do that.')
+    } finally {
+      pressed.disabled = false
+    }
+  }
+
+  const actions: Record<string, (target: HTMLElement) => void> = {
+    appearance() {
+      if (!stream.send({ type: 'appearance', mode: dark ? 'light' : 'dark' })) return
+      dark = !dark
+      paint()
+    },
+    turn: () => void ask('turn', calls.turn!),
+    picture: () => void ask('picture', calls.keepPicture!),
+    devices: openPicker,
+    which: openPicker,
+    'look-again': () => void list(),
+    display: (from) => display?.open(from),
+    where: (from) => where?.open(from),
+    more(from) {
+      if (more.isOpen) return more.close('toggle')
+      more.open(from)
+      menus.more.innerHTML = groupsMarkup(moreRows(moreState()), icon)
+      more.place()
+      more.focusItem('first')
+    },
+    settings: (from) => void settings?.toggle(from),
+    mode() {
       const kind = stream.device?.kind
       if (kind !== undefined && kind !== 'simulator' && touchSetup) void touchSetup.open()
       // Where what would let the device be touched is set.
       else void settings?.show(kind === 'physical' ? 'real_devices' : kind === 'android' ? 'android' : 'connectors')
-    } else if (action === 'use-for-project') {
-      void useForProject(target.dataset.smvDevice!)
-    } else if (action === 'follow') {
-      closePicker()
-      void show(null)
-    } else if (action === 'shutdown' || action === 'stop') {
-      letGo(action === 'shutdown')
-    } else if (action === 'place') {
-      options.onPlace?.(options.placement() === 'dock' ? 'window' : 'dock')
-    } else if (action === 'start') {
-      stream.restart()
-    } else if (action === 'close') {
-      options.onClose?.()
-    }
-  })
-
-  /** The device's buttons it can press: those it has, while its connector can press any. */
-  function paintButtons(device: Device | null): void {
-    const pressable = hello === null || hello.capabilities.includes('input_button')
-    const has = buttonsOf(device)
-    for (const [name] of BAR_BUTTONS) q<HTMLButtonElement>(`[data-smv="${name}"]`).hidden = !pressable || !has.includes(name)
+    },
+    paste: () => void paste(),
+    'use-for-project': (target) => void open.useForProject(target.dataset.smvDevice!),
+    follow: () => void open.show(null),
+    shutdown: () => letGo(true),
+    stop: () => letGo(false),
+    place: () => options.onPlace?.(options.placement() === 'dock' ? 'window' : 'dock'),
+    start: () => stream.restart(),
+    zoom: () => stage.setBigger(!stage.bigger),
+    close: () => options.onClose?.(),
   }
 
-  /** A simulator's motion is not the viewer's to reduce; any other device's is. */
-  const reducesMotion = (device: Device | null) => device !== null && device.kind !== 'simulator'
+  function onClick(event: Event): void {
+    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-smv], [data-smv-udid], [data-smv-page]')
+    if (!target || target.getAttribute('aria-disabled') === 'true') return
+    const { smv: action, smvUdid: udid } = target.dataset
+    // What a row behind the dots opens stands at the dots, which are still there when the row is not.
+    const behind = menus.more.contains(target)
+    if (behind) more.close('api')
+    if (udid !== undefined) {
+      picker.close('api')
+      void open.pick(udid)
+    } else if (action !== undefined && PRESSED.has(action)) {
+      stream.send({ type: 'button', name: action as PanelButton })
+    } else if (action !== undefined) {
+      actions[action]?.(behind && !target.dataset.smvDevice ? button('more') : target)
+    }
+  }
+  el.addEventListener('click', onClick)
+
+  const capabilities = (): readonly Capability[] | null => hello?.capabilities ?? null
+  const barState = (): BarState => ({ device: stream.device, capabilities: capabilities(), narrow: options.narrow(), dark, calls })
+
+  function moreState(): Parameters<typeof moreRows>[0] {
+    const state = barState()
+    const placement = options.placement()
+    return {
+      ...state,
+      buttons: pressable(state).more,
+      menus: { display: display?.offered ?? false, where: where?.offered ?? false, settings: settings !== null },
+      turn: calls.turn !== undefined && button('turn').hidden,
+      clipboard: typeof navigator.clipboard?.readText === 'function',
+      tab: open.many ? { pinned: open.pinned, own: open.own } : null,
+      place: placement === 'page' || !options.onPlace ? null : placement === 'dock' ? 'window' : 'dock',
+      pageHref: placement === 'page' ? null : options.pageHref ?? null,
+    }
+  }
+
+  function paint(): void {
+    const { device } = stream
+    const narrow = options.narrow()
+    const can = device?.state === 'ready' ? capabilities() ?? [] : []
+    recording?.offer(can.includes('record'))
+    // A simulator's motion is not the viewer's to reduce; any other device's is.
+    display?.offer(can, device !== null && device.kind !== 'simulator')
+    where?.offer(can.includes('location'))
+    bar.paint(barState())
+    foot.paint({ device, capabilities: capabilities(), own: open.own, narrow })
+    top.paint(open.all, open.shown, open.many && !narrow)
+    const lists = hello === null || hello.capabilities.includes('device_list')
+    if (!lists) button('devices').hidden = true
+    button('which').disabled = !lists
+    button('settings').hidden = settings === null || narrow
+    button('close').hidden = !options.onClose
+    el.dataset.placement = options.placement()
+  }
+  paint()
 
   return {
-    paintPlacement,
+    paint,
     applyHello(next) {
       hello = next
-      for (const [action, capability] of NEEDS) {
-        q<HTMLButtonElement>(`[data-smv="${action}"]`).hidden = next !== null && !next.capabilities.includes(capability)
-      }
-      paintButtons(stream.device)
-      recording?.offer(next !== null && next.capabilities.includes('record'))
-      display?.offer(next?.capabilities ?? [], reducesMotion(stream.device))
+      paint()
     },
     applyDevice(device) {
       // The device says whether it is dark -- after a reconnect, a switch, or another viewer's or an agent's change.
       // An older server does not, and the button keeps what this viewer last set.
       const appearance = device?.appearance
-      if (appearance === 'dark' || appearance === 'light') {
-        dark = appearance === 'dark'
-        paintAppearance()
-      }
-      const stop = q<HTMLButtonElement>('[data-smv="stop"]')
-      stop.title = `Let the ${deviceNoun(device)} go`
-      stop.setAttribute('aria-label', stop.title)
-      paintButtons(device)
+      if (appearance === 'dark' || appearance === 'light') dark = appearance === 'dark'
       recording?.applyDevice(device)
-      display?.offer(hello?.capabilities ?? [], reducesMotion(device))
+      open.stands(device)
     },
     tell: (message) => note.sayText(message),
     destroy() {
-      menu.destroy()
+      el.removeEventListener('click', onClick)
+      picker.destroy()
+      more.destroy()
+      top.destroy()
+      bar.destroy()
       settings?.destroy()
       recording?.destroy()
       display?.destroy()
+      where?.destroy()
       touchSetup?.destroy()
       note.destroy()
     },

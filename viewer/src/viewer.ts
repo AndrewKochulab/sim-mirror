@@ -14,16 +14,21 @@
  */
 import { createAgentCursor } from './agent-cursor'
 import { APPEARANCE_PATH, createAppearance } from './appearance'
+import { barMarkup } from './bar'
+import { createFoot, footMarkup } from './foot'
 import { canDecodeH264 } from './h264-stream'
+import { createHand } from './hand'
 import { lucideSvg, type IconRenderer } from './icons'
 import { createLayers } from './popover'
 import type { Capability, Device, Encoding, ServerHello } from './protocol.generated'
 import { createScreenCanvas, fitRect, type FrameObserver } from './screen-canvas'
+import { createStage, type Room } from './stage'
 import { createStatusView } from './status-view'
 import { adoptStyles } from './styles'
 import { createTextOverlay } from './text-overlay'
+import { topMarkup } from './top'
 import type { SimMirrorTransport } from './transport'
-import { barMarkup, createControls, type Placement } from './viewer-controls'
+import { createControls, type Placement } from './viewer-controls'
 import { attachInput } from './viewer-input'
 import { createViewerStream } from './viewer-stream'
 
@@ -83,26 +88,44 @@ export interface ViewHandle {
   destroy(): void
 }
 
-const STAGE = `
-    <div class="smv-stage" data-smv-stage part="stage">
-      <canvas class="smv-canvas" data-smv-canvas tabindex="0" aria-label="iOS Simulator screen" part="screen"></canvas>
-      <div class="smv-overlay" data-smv-overlay></div>
-      <div class="smv-badge" data-smv-badge hidden></div>
-      <div class="smv-empty" data-smv-empty hidden></div>
-      <div class="smv-picker" data-smv-picker role="menu" hidden></div>
-      <div class="smv-picker" data-smv-display role="menu" aria-label="Display" hidden></div>
-      <div class="smv-picker" data-smv-record-size role="menu" aria-label="Recording size" hidden></div>
-      <div class="smv-note" data-smv-note hidden></div>
-      <div class="smv-settings" data-smv-settings role="dialog" hidden></div>
-    </div>`
+const menuMarkup = (name: string, label: string) =>
+  `<div class="smv-picker" data-smv-${name} role="menu" aria-label="${label}" hidden></div>`
+
+/** The whole view: the top, the stage with the device and what is under it, and the menus over all of it. */
+const viewMarkup = (icon: IconRenderer) => `${topMarkup(icon)}
+    <div class="smv-body">
+      <div class="smv-stage" data-smv-stage part="stage">
+        <div class="smv-note" data-smv-note hidden></div>
+        <div class="smv-room">
+          <div class="smv-device" data-smv-device>
+            <canvas class="smv-canvas" data-smv-canvas tabindex="0" aria-label="iOS Simulator screen" part="screen"></canvas>
+            <div class="smv-overlay" data-smv-overlay></div>
+            <div class="smv-hands" data-smv-hands aria-hidden="true"></div>
+          </div>
+        </div>
+        <div class="smv-empty" data-smv-empty hidden></div>
+        ${barMarkup(icon)}
+        ${footMarkup(icon)}
+      </div>
+    </div>
+    <div class="smv-settings" data-smv-settings role="dialog" hidden></div>
+    ${menuMarkup('picker', 'Devices')}
+    ${menuMarkup('display', 'How it looks')}
+    ${menuMarkup('where', 'Where it is')}
+    ${menuMarkup('record-size', 'How it is recorded')}
+    ${menuMarkup('more', 'More')}`
+
+/** Under this width a page has no room for all of its buttons, nor for a tab for each device. */
+const NARROW = 700
 
 export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOptions): ViewHandle {
-  const icon = options.icon ?? lucideSvg
+  // A host's own icons may be older than this viewer, and not know each name.
+  const icon: IconRenderer = (name) => options.icon?.(name) || lucideSvg(name)
   const el = document.createElement('div')
   el.className = 'smv'
   // Before anything is asked of the server: every call is then about that device.
   if (options.device) void options.transport.use?.(options.device)
-  el.innerHTML = barMarkup(icon) + STAGE
+  el.innerHTML = viewMarkup(icon)
   host.appendChild(el)
   adoptStyles(el)
   const look = createAppearance(el)
@@ -114,10 +137,20 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
   let destroyed = false
   let placement: Placement = options.placement ?? 'page'
 
+  /** How much room the view has. A page on a phone is laid out for a hand; beside or over a page, for a column. */
+  const roomOf = (): Room => {
+    const small = el.clientWidth > 0 && el.clientWidth < NARROW
+    return placement !== 'page' ? 'narrow' : small ? 'phone' : 'wide'
+  }
+  const foot = createFoot(el)
+  const stage = createStage({
+    stage: q('[data-smv-stage]'), frame: q('[data-smv-device]'), note: q('[data-smv-note]'), room: roomOf,
+    onScale: (scale) => foot.scaled(scale, stage.bigger),
+  })
   const screen = createScreenCanvas(canvas, { fit: 'contain', frames: options.frames })
   const status = createStatusView({
-    canvas, empty: q('[data-smv-empty]'), badge: q('[data-smv-badge]'), name: q('[data-smv-name]'),
-    kind: q('[data-smv-kind]'), state: q('[data-smv-state]'), mode: q('[data-smv-mode]'), app: q('[data-smv-app]'),
+    canvas, empty: q('[data-smv-empty]'), badge: q('[data-smv-badge]'), state: q('[data-smv-state]'),
+    mode: q('[data-smv-mode]'), app: q('[data-smv-app]'),
   })
   /** The screen's shape: the device's points once it says, the canvas's until then. */
   const unitsOf = () => stream.device?.screen?.points ?? { w: canvas.width, h: canvas.height }
@@ -144,6 +177,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
     },
     onChange: () => {
       controls.applyDevice(stream.device)
+      stage.show(stream.device, unitsOf())
       const hello = stream.hello
       options.onState?.({
         device: stream.device, connector: hello?.connector ?? null, capabilities: hello?.capabilities ?? [],
@@ -155,20 +189,40 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
   })
   /** Menus open over the screen; while one is, the screen's input holds back. */
   const layers = createLayers()
+  const hand = createHand(q('[data-smv-hands]'))
   const input = attachInput({
-    canvas, screen, send: (message) => stream.send(message), allows: stream.allows, blocked: () => layers.open,
+    canvas, screen,
+    send: (message) => {
+      const sent = stream.send(message)
+      if (sent) hand.sent(message)
+      return sent
+    }, allows: stream.allows, blocked: () => layers.open,
     onUnsent: () => controls.tell('That did not reach the device: its screen is not connected.'),
     onRefused: (message) => controls.tell(message),
   })
   const controls = createControls({
-    el, picker: q('[data-smv-picker]'), display: q('[data-smv-display]'), recordSize: q('[data-smv-record-size]'),
-    note: q('[data-smv-note]'), settingsPanel: q('[data-smv-settings]'), transport: options.transport, stream,
-    status, input, icon, layers,
+    el, note: q('[data-smv-note]'), settingsPanel: q('[data-smv-settings]'), transport: options.transport,
+    menus: {
+      picker: q('[data-smv-picker]'), display: q('[data-smv-display]'), where: q('[data-smv-where]'),
+      recordSize: q('[data-smv-record-size]'), more: q('[data-smv-more]'),
+    },
+    stream, status, input, stage, foot, icon, layers, narrow: () => roomOf() !== 'wide',
     placement: () => placement, onPlace: options.onPlace, pageHref: options.pageHref, onClose: options.onClose,
     device: options.device, onDevice: options.onDevice,
     onSettings: (view) => look.choose(view.settings.find((setting) => setting.path === APPEARANCE_PATH)?.value),
   })
-  controls.paintPlacement()
+  /** Lay the view out for the room it has. */
+  function layOut(): void {
+    el.dataset.room = roomOf()
+    controls.paint()
+    stage.fit()
+  }
+  layOut()
+  const watch = typeof ResizeObserver === 'function'
+    ? new ResizeObserver(() => {
+      if (el.dataset.room !== roomOf()) layOut()
+    }) : null
+  watch?.observe(el)
 
   return {
     el,
@@ -196,14 +250,17 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
     },
     setPlacement(next) {
       placement = next
-      controls.paintPlacement()
+      layOut()
     },
     focus: () => canvas.focus(),
     destroy() {
       destroyed = true
       status.stopBootTimer()
       stream.cancelReconnect()
+      watch?.disconnect()
+      stage.destroy()
       input.destroy()
+      hand.destroy()
       controls.destroy()
       look.destroy()
       cursor.destroy()

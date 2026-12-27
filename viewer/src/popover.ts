@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
  * A menu or panel that opens over the screen: shown and hidden with its toggle's `aria-expanded`, and closed by Escape
- * or -- unless told otherwise -- by a press anywhere outside it. A menu is also closed by Tab and walked with the arrow keys, Home and End; a dialog
- * (`menu: false`) leaves those keys to its own fields.
+ * or -- unless told otherwise -- by a press anywhere outside it. A menu is also closed by Tab and walked with the arrow
+ * keys, Home, End and the first letter of a row; a dialog (`menu: false`) leaves those keys to its own fields.
+ *
+ * A menu stands at the button that opened it: under it, or above it from the lower half of the view, with the left edges
+ * equal -- the right ones where it would otherwise leave the view, which it never does.
  *
  * While any one is open its `Layers` say so, and the screen's input holds back (`viewer-input.ts`): a key typed into an
  * open menu, or the press that closes it, is the person talking to the menu, not to the device. Escape is heard in the
@@ -30,6 +33,28 @@ export function createLayers(): Layers {
   }
 }
 
+/** Between a menu and its button, and between a menu and the edge of the view. */
+const GAP = 6
+const EDGE = 8
+
+/** Stand a menu at its button, inside the view. */
+export function placeAt(root: HTMLElement, button: HTMLElement, panel: HTMLElement): void {
+  // On a phone a menu is a sheet at the foot of the view, wherever its button is.
+  if (root.dataset.room === 'phone') return panel.removeAttribute('style')
+  const room = root.getBoundingClientRect()
+  const by = button.getBoundingClientRect()
+  const up = by.top - room.top > room.height * 0.52
+  const left = by.left - room.left
+  const width = panel.offsetWidth
+  const inside = left + width <= room.width - EDGE ? left : Math.max(EDGE, by.right - room.left - width)
+  const free = up ? by.top - room.top : room.bottom - by.bottom
+  panel.style.left = `${Math.round(inside)}px`
+  panel.style.top = up ? 'auto' : `${Math.round(by.bottom - room.top + GAP)}px`
+  panel.style.bottom = up ? `${Math.round(room.bottom - by.top + GAP)}px` : 'auto'
+  panel.style.maxHeight = `${Math.max(0, Math.round(free - GAP - EDGE))}px`
+  panel.toggleAttribute('data-up', up)
+}
+
 export interface PopoverOptions {
   /** The viewer's root: keys anywhere inside it reach an open popover first. */
   root: HTMLElement
@@ -47,7 +72,10 @@ export interface PopoverOptions {
 
 export interface Popover {
   readonly isOpen: boolean
-  open(): void
+  /** Open it, at its toggle -- or at `from`, another button that leads here, which then gets focus back. */
+  open(from?: HTMLElement): void
+  /** Stand it where it belongs again, after its rows changed. */
+  place(): void
   close(reason?: DismissReason): void
   /** Focus an item: the checked one, else the first, or the first or last. Nothing when there is none. */
   focusItem(which: 'checked' | 'first' | 'last'): void
@@ -61,6 +89,7 @@ export function createPopover(
 ): Popover {
   const doc = root.ownerDocument
   let isOpen = false
+  let from = toggle
 
   const itemsIn = () => [...panel.querySelectorAll<HTMLElement>(items)].filter((item) => !item.hidden)
 
@@ -86,21 +115,37 @@ export function createPopover(
     found[next].focus()
   }
 
-  function open(): void {
+  /** Walk to the next row that begins with this letter. */
+  function jump(letter: string): boolean {
+    const found = itemsIn()
+    const at = found.indexOf(focused() as HTMLElement)
+    const next = [...found.slice(at + 1), ...found.slice(0, at + 1)]
+      .find((item) => (item.textContent ?? '').trim().toLowerCase().startsWith(letter.toLowerCase()))
+    next?.focus()
+    return next !== undefined
+  }
+
+  const place = () => {
+    if (isOpen && menu) placeAt(root, from, panel)
+  }
+
+  function open(button: HTMLElement = toggle): void {
     if (isOpen) return
     isOpen = true
+    from = button
     panel.hidden = false
-    toggle.setAttribute('aria-expanded', 'true')
+    from.setAttribute('aria-expanded', 'true')
     layers.add(popover)
+    place()
   }
 
   function close(reason: DismissReason = 'api'): void {
     if (!isOpen) return
     isOpen = false
     panel.hidden = true
-    toggle.setAttribute('aria-expanded', 'false')
+    from.setAttribute('aria-expanded', 'false')
     layers.remove(popover)
-    if (reason === 'escape') toggle.focus()
+    if (reason === 'escape') from.focus()
     onClose?.(reason)
   }
 
@@ -118,11 +163,15 @@ export function createPopover(
     } else if (event.key === 'Tab') {
       // Only when moving on from the menu itself: closed from the screen, the screen would hear the Tab once it had.
       const target = event.target as Node
-      if (panel.contains(target) || toggle.contains(target)) close('tab')
+      if (panel.contains(target) || from.contains(target)) close('tab')
     } else if (moves[event.key]) {
       event.preventDefault()
       event.stopPropagation()
       moves[event.key]()
+    } else if (event.key.length === 1 && event.key !== ' ' && !event.metaKey && !event.ctrlKey && !event.altKey
+        && panel.contains(event.target as Node) && jump(event.key)) {
+      event.preventDefault()
+      event.stopPropagation()
     }
   }
 
@@ -130,22 +179,25 @@ export function createPopover(
   function onPress(event: Event): void {
     if (!isOpen || !outside) return
     const path = event.composedPath()
-    if (!path.includes(panel) && !path.includes(toggle)) close('outside')
+    if (!path.includes(panel) && !path.includes(toggle) && !path.includes(from)) close('outside')
   }
 
   root.addEventListener('keydown', onKey, true)
   doc.addEventListener('pointerdown', onPress)
+  doc.defaultView?.addEventListener('resize', place)
 
   const popover: Popover = {
     get isOpen() {
       return isOpen
     },
     open,
+    place,
     close,
     focusItem,
     destroy() {
       root.removeEventListener('keydown', onKey, true)
       doc.removeEventListener('pointerdown', onPress)
+      doc.defaultView?.removeEventListener('resize', place)
       layers.remove(popover)
     },
   }

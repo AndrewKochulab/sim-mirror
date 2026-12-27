@@ -8,7 +8,8 @@
  * standard contrast -- and follows what it is asked to change here. What the device did, or why not, is said in the
  * note over the screen.
  */
-import { escapeHTML } from './escape'
+import type { IconRenderer } from './icons'
+import { headMarkup, rowMarkup, type Row } from './menu'
 import type { Note } from './note'
 import { createPopover, type Layers } from './popover'
 import type { Capability } from './protocol.generated'
@@ -26,29 +27,29 @@ export interface DisplayMenuOptions {
   panel: HTMLElement
   layers: Layers
   note: Note
+  icon: IconRenderer
   changeDevice(change: DeviceChange): Promise<string>
 }
 
 export interface DisplayMenu {
-  /** What the device's connector can change, and whether it is a real device: the rows follow. */
   /** What the device's connector can change, and whether it can reduce motion -- any device but a simulator: the
    * rows follow. */
   offer(capabilities: readonly Capability[], motion: boolean): void
+  readonly offered: boolean
+  /** Open it at its button, or at another that leads here; or close it. */
+  open(from?: HTMLElement): void
   destroy(): void
 }
 
-interface Row {
+interface Choice extends Pick<Row, 'label' | 'detail' | 'checked' | 'icon' | 'off'> {
   id: string
-  label: string
-  /** For a switch: whether it is on. */
-  checked?: boolean
   change(): DeviceChange
   /** What changes here once the device has made the change. */
   done(): void
 }
 
 export function createDisplayMenu(options: DisplayMenuOptions): DisplayMenu {
-  const { toggle, panel, note } = options
+  const { toggle, panel, note, icon } = options
   let offered: { statusBar: boolean, accessibility: boolean, motion: boolean } = {
     statusBar: false, accessibility: false, motion: false,
   }
@@ -59,31 +60,29 @@ export function createDisplayMenu(options: DisplayMenuOptions): DisplayMenu {
 
   const menu = createPopover({ root: options.root, toggle, panel, layers: options.layers })
 
-  function rows(): Row[] {
-    const found: Row[] = []
+  function choices(): Choice[] {
+    const found: Choice[] = []
     if (offered.statusBar) {
       found.push({
-        id: 'status', label: 'Demo status bar', checked: demo,
+        id: 'status', label: 'Demo status bar', icon: 'clock', checked: demo,
         change: () => ({ action: 'status_bar', preset: demo ? 'clear' : 'demo' }), done: () => { demo = !demo },
       })
     }
     if (offered.accessibility) {
-      const step = (by: 1 | -1): Row => ({
-        id: by > 0 ? 'larger' : 'smaller',
-        label: `${by > 0 ? 'Larger' : 'Smaller'} text`,
-        change: () => ({ action: 'text_size', size: TEXT_SIZES[size + by] }),
-        done: () => { size += by },
+      const step = (by: 1 | -1): Choice => ({
+        id: by > 0 ? 'larger' : 'smaller', label: `${by > 0 ? 'Larger' : 'Smaller'} text`, icon: 'text_size',
+        detail: by > 0 ? `Now ${TEXT_SIZES[size].replaceAll('-', ' ')}` : undefined,
+        off: TEXT_SIZES[size + by] === undefined,
+        change: () => ({ action: 'text_size', size: TEXT_SIZES[size + by] }), done: () => { size += by },
       })
-      if (size < TEXT_SIZES.length - 1) found.push(step(1))
-      if (size > 0) found.push(step(-1))
-      found.push({
-        id: 'contrast', label: 'Increase contrast', checked: contrast,
+      found.push(step(1), step(-1), {
+        id: 'contrast', label: 'More contrast', icon: 'contrast', checked: contrast,
         change: () => ({ action: 'contrast', on: !contrast }), done: () => { contrast = !contrast },
       })
     }
     if (offered.motion) {
       found.push({
-        id: 'motion', label: 'Reduce motion', checked: reduced,
+        id: 'motion', label: 'Less motion', icon: 'route', checked: reduced,
         change: () => ({ action: 'reduce_motion', on: !reduced }), done: () => { reduced = !reduced },
       })
     }
@@ -91,16 +90,14 @@ export function createDisplayMenu(options: DisplayMenuOptions): DisplayMenu {
   }
 
   function paint(): void {
-    panel.innerHTML = rows().map((row) => {
-      const role = row.checked === undefined ? 'menuitem' : 'menuitemcheckbox'
-      const checked = row.checked === undefined ? '' : ` aria-checked="${row.checked}"`
-      return `<button type="button" role="${role}"${checked} data-smv-display="${row.id}">${escapeHTML(row.label)}</button>`
-    }).join('') + `<p class="smv-picker-note">Text: ${TEXT_SIZES[size].split('-').join(' ')}</p>`
+    panel.innerHTML = headMarkup('How it looks') + choices().map(({ id, label, detail, checked, icon: name, off }) =>
+      rowMarkup({ label, detail, checked, icon: name, off, toggle: true, data: { smvDisplay: id } }, icon)).join('')
+    menu.place()
   }
 
   async function choose(id: string): Promise<void> {
-    const row = rows().find((candidate) => candidate.id === id)
-    if (!row) return
+    const row = choices().find((candidate) => candidate.id === id)
+    if (!row || row.off) return
     try {
       note.sayText(await options.changeDevice(row.change()))
       row.done()
@@ -113,9 +110,9 @@ export function createDisplayMenu(options: DisplayMenuOptions): DisplayMenu {
     }
   }
 
-  const onToggle = () => {
+  function open(from?: HTMLElement): void {
     if (menu.isOpen) return menu.close('toggle')
-    menu.open()
+    menu.open(from)
     paint()
     menu.focusItem('first')
   }
@@ -123,7 +120,6 @@ export function createDisplayMenu(options: DisplayMenuOptions): DisplayMenu {
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-smv-display]')
     if (target) void choose(target.dataset.smvDisplay!)
   }
-  toggle.addEventListener('click', onToggle)
   panel.addEventListener('click', onPanel)
 
   return {
@@ -137,8 +133,11 @@ export function createDisplayMenu(options: DisplayMenuOptions): DisplayMenu {
       if (toggle.hidden) menu.close('api')
       else if (menu.isOpen) paint()
     },
+    get offered() {
+      return !toggle.hidden
+    },
+    open,
     destroy() {
-      toggle.removeEventListener('click', onToggle)
       panel.removeEventListener('click', onPanel)
       menu.destroy()
     },
