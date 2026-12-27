@@ -35,6 +35,7 @@
 
 - [Step timeline](step-timeline.md) -- `timeline: true` on `sim_act` and `sim_motion`: the log lines, crashes and
   web console lines that came while each step played
+- [What the viewer says](what-the-viewer-says.md) -- each reason a device cannot be seen or touched, and what helps
 - [The settings panel](settings.md) -- every setting from the viewer, and a code at the terminal for the ones a page
   cannot change alone
 

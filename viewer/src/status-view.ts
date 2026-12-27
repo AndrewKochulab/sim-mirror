@@ -120,13 +120,13 @@ export function createStatusView(parts: StatusParts, { icon, can }: StatusOption
     parts.canvas.hidden = words !== null
     parts.stage.toggleAttribute('data-blank', blank !== null)
     parts.blank.hidden = blank === null
-    parts.blank.innerHTML = blank === null ? '' : `${icon(blank.icon)}${titleMarkup(blank)}<p>${escapeHTML(blank.more ?? '')}</p>`
+    parts.blank.innerHTML = blank === null ? '' : `${icon(blank.icon)}${titleMarkup(blank)}<p>${escapeHTML(blank.more)}</p>`
       + `${blank.command ? `<code>${escapeHTML(blank.command)}</code>` : ''}${waysMarkup(blank)}`
     parts.screen.hidden = screen === null
     // What counts up is not read out each time it does.
     parts.screen.innerHTML = screen === null ? ''
       : `${screen.going === 'line' ? '<i class="smv-line"><u></u></i>' : screen.going ? '<i class="smv-spin"></i>' : ''}`
-        + `${titleMarkup(screen)}<span${screen.going === 'line' ? ' aria-live="off"' : ''}>${escapeHTML(screen.more ?? '')}</span>`
+        + `${titleMarkup(screen)}<span${screen.going === 'line' ? ' aria-live="off"' : ''}>${escapeHTML(screen.more)}</span>`
         + waysMarkup(screen)
     if (words?.foot) parts.state.textContent = words.foot
   }

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -89,6 +90,11 @@ def test_what_a_real_or_an_android_device_cannot_do_is_named_by_what_a_person_ca
     assert code_of(copy.iphone_limits(live=True)) is None and copy.iphone_limits(live=True, touch=True) is None
     assert code_of(copy.android_limits(scrcpy="no Java", locked=True)) == "locked"
     assert code_of(copy.android_limits(scrcpy="no Java")) is None and copy.android_limits() is None
+
+
+def test_each_reason_a_viewer_knows_is_explained_to_people() -> None:
+    page = (Path(__file__).parents[2] / "docs" / "what-the-viewer-says.md").read_text()
+    assert [code for code in REASON_CODES if f"| `{code}` |" not in page] == []
 
 
 def test_every_name_is_one_word_a_program_can_read() -> None:

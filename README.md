@@ -105,7 +105,7 @@ With an iPhone plugged in, unlocked and in Developer Mode:
 
 > Switch to my iPhone, build and run the app on it, walk through sign-up and record it as a GIF.
 
-The first time, press **Set up touch** in the viewer: it builds WebDriverAgent with your project's own signing team.
+The first time, press **Set up touch** over the device in the viewer: it builds WebDriverAgent with your project's own signing team.
 
 [Getting started](docs/getting-started.md) explains what happens along the way.
 

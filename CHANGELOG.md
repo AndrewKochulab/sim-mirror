@@ -24,12 +24,24 @@ All notable changes to SimMirror are documented here. The format follows
   `config.toml` under it. Their pages stand at the side, *Most used* first; one field finds a setting on any of them; what
   is changed is counted over all the pages and saved together; and the box for the terminal's code says how many tries
   are left. No setting, name, value or rule changed. [The settings panel](docs/settings.md).
+- **The viewer says what is in the way in one sentence, with a way on.** Over the device while its picture is there, on the
+  device's own dark screen while it is not, and on the empty stage where there is no device to draw. What touching a real
+  device needs is said there by itself, before anybody asks, and is set up in a dialog that can be closed while it goes
+  on. A page opened with a link that was used, a daemon that stopped and another program on its port say so in the viewer
+  as well. [What the viewer says](docs/what-the-viewer-says.md).
+- A pinch that a device's connector cannot play is refused as *idb touches the screen with one finger at a time, so it
+  cannot pinch or use two fingers*, without *The simulator did not take that* before it.
 - The viewer library is two scripts now: `dist/index.js` as before, and `dist/places.js`, which it loads the first time the
   settings are opened. A bundler takes both along. A page that serves `index.js` by itself still shows and drives the
   device; it serves `places.js` beside it to offer the settings.
 
 ### Added
 
+- A `code` beside each reason the server knows, and what it speaks of (`about`): in the screen socket's status, in input
+  that was refused, in the scope's status, and in a refused start. `fallback_code` says the same of `fallback_reason`. An
+  older client may leave them unread, and an older server does not send them.
+- The screen socket's `notice`: another agent waits for the device a person watches, or the agent on it went to another
+  one. The screen goes on, and an older viewer hears nothing.
 - The answers about the settings carry the plain words: `said`, `hint`, `unit`, `common` and `names` at each setting,
   `said` and `under` at each section, and `tries_left` at a change that waits for its code. An older client may leave them
   unread, and the viewer shows an older daemon's settings by their names, as before.

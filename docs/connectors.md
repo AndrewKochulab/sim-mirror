@@ -49,7 +49,7 @@ acts through the linked Debug SDK, a registered Debug web bridge, or per-process
 input. Select sheets or popovers by their own window IDs; unsupported operations refuse explicitly.
 See [macOS apps](macos.md) for setup, permissions, the three app types and action limits.
 
-![The viewer on the simctl connector: a View only badge, and the buttons that need touch gone](media/view-only.png)
+![The viewer until 3.14 on the simctl connector: a View only badge, and the buttons that need touch gone](media/view-only.png)
 
 ### native
 

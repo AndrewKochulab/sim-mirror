@@ -19,8 +19,8 @@ from pathlib import Path
 from _repo import REPO_ROOT
 
 BUNDLE_DIR = "src/sim_mirror/server/static/viewer"
-#: The most each script may weigh, gzipped, with what it loads at once from beside it: what every page loads, and what is loaded once something is opened over or
-#: beside the device.
+#: The most each script may weigh, gzipped, with what it loads at once from beside it: what every page loads, and what
+#: is loaded once something is opened over or beside the device.
 BUDGETS = {
     "viewer/dist/index.js": 45_000,
     f"{BUNDLE_DIR}/start.js": 45_000,
