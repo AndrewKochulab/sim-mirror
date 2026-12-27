@@ -58,8 +58,8 @@ from sim_mirror.api import DaemonHost
 
 host = DaemonHost("http://127.0.0.1:7466", token=NOTES_TOKEN, token_id=NOTES_TOKEN_ID)
 
-host.start("notes:42")  # bring the device up
-page_url = host.embed_url("notes:42")  # frame this; its ticket works once, within a minute
+host.start("notes:42")                       # bring the device up
+page_url = host.embed_url("notes:42")        # frame this; its ticket works once, within a minute
 host.change_settings("notes:42", {"stream.fps": 20})
 
 access = host.agent("notes:42", label="Notes agent", roots=["/Users/me/Projects/Notes"])
@@ -68,8 +68,8 @@ access = host.agent("notes:42", label="Notes agent", roots=["/Users/me/Projects/
 host.keep(access)
 host.revoke(access.token_id)
 
-host.pause("notes:42", seconds=60)  # the person has the phone in hand: agents keep their hands off
-host.resume("notes:42")  # or let it run out
+host.pause("notes:42", seconds=60)           # the person has the phone in hand: agents keep their hands off
+host.resume("notes:42")                      # or let it run out
 ```
 
 `host.agent(..., run_dir=...)`, given the daemon's run folder (`~/.sim-mirror/run`), lets the agent's relay follow a

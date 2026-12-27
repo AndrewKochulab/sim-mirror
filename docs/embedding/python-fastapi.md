@@ -100,11 +100,8 @@ pauses through the daemon instead: `DaemonHost.pause(scope_id, seconds)`, which 
 
 ```python
 from sim_mirror.api import (
-    JsonDeviceMemory,
-    Runtime,
-    create_agent_router,
-    create_http_router,
-    create_socket_router,
+    JsonDeviceMemory, Runtime,
+    create_agent_router, create_http_router, create_socket_router,
 )
 
 runtime = Runtime.build(
@@ -184,16 +181,7 @@ from sim_mirror.api import Person, Refused
 
 #: What this app has no page for, by how its address goes on after the scope's own.
 NOT_OFFERED = (
-    "/apps",
-    "/link",
-    "/logs",
-    "/crashes",
-    "/state",
-    "/elements",
-    "/pictures",
-    "/checks",
-    "/web",
-    "/device/rotate",
+    "/apps", "/link", "/logs", "/crashes", "/state", "/elements", "/pictures", "/checks", "/web", "/device/rotate",
 )
 
 
@@ -240,7 +228,7 @@ transport offers the panel by having `settings()` and `changeSettings()`; `creat
 from sim_mirror.api import relay_command
 
 argv = relay_command(
-    url_env="MY_TOOLS_URL",  # where the agent routes are
+    url_env="MY_TOOLS_URL",                                        # where the agent routes are
     headers={"X-My-Session": "MY_SESSION", "X-My-Scope": "MY_SCOPE"},  # header name -> environment variable
     client_header="X-My-Client",
     server_name="simulator",
