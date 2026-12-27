@@ -31,6 +31,7 @@ any toolchain; this is the toolchain for Apple's devices, `XcodeToolchain`, and 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -610,7 +611,7 @@ class XcodeToolchain:
         summary_of_tests = replace(
             summary_of_tests,
             coverage=await self._coverage(build) if asked.coverage else None,
-            checked=reports(build.log) if asked.checker else None,
+            checked=await asyncio.to_thread(reports, build.log) if asked.checker else None,
         )
         build.state, build.found = "succeeded" if summary_of_tests.passed else "failed", summary_of_tests
         lines = xcresult.render_tests(

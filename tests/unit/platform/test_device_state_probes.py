@@ -129,6 +129,20 @@ def test_new_crash_reports_are_the_simulated_apps_since_a_moment_oldest_first(tm
     assert new_reports(tmp_path / "missing", 0, None) == []
 
 
+def test_the_reports_of_one_simulator_are_those_that_say_so(tmp_path: Path) -> None:
+    mine, theirs = "4A2C1D52-9C1B-4E0E-8B53-0F6E3B1C7A11", "9F0B7C44-1D2E-4C5A-A6B7-2B7E5D3C1F22"
+    head: dict[str, object] = {"bundleID": "com.example.Notes", "platform": 7}
+    group = '"coalitionName" : "com.apple.CoreSimulator.SimDevice.%s"'
+    ran = r'"procPath" : "\/Users\/USER\/Library\/Developer\/CoreSimulator\/Devices\/%s\/data\/Containers\/N"'
+    by_group = _report(tmp_path, "a.ips", head, "{" + group % mine + "}", 1_000)
+    by_path = _report(tmp_path, "b.ips", head, "{" + ran % mine.lower() + "}", 1_001)
+    _report(tmp_path, "c.ips", head, "{" + group % theirs + ", " + ran % mine + "}", 1_002)
+    unsaid = _report(tmp_path, "d.ips", head, json.dumps({"note": group % mine}), 1_003)
+    found = [report.path for report in new_reports(tmp_path, 0, None, udid=mine)]
+    assert found == [by_group, by_path], "what an app wrote into its report names no simulator"
+    assert [report.path for report in new_reports(tmp_path, 0, None, udid=mine, unsaid=True)] == [*found, unsaid]
+
+
 def test_a_report_that_cannot_be_opened_is_left_out(tmp_path: Path) -> None:
     path = _report(tmp_path, "Notes.ips", {"bundleID": "a", "platform": 7}, "{}", 2_000)
     path.chmod(0)

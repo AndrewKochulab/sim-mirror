@@ -176,6 +176,15 @@ def destination(
         return None
     if not isinstance(value, str) or not value.strip() or len(value) > SAVE_TO_MAX or "\x00" in value:
         raise ToolRefused(f"{name} is a file name or a path of at most {SAVE_TO_MAX} characters")
+    try:
+        return _named_file(value, allowed, home, name, suffix)
+    except (OSError, ValueError, RuntimeError):
+        # A home folder of nobody's, or a name longer than a file may have.
+        raise ToolRefused(f"{name} is not a path a file can have on this Mac") from None
+
+
+def _named_file(value: str, allowed: Sequence[Path], home: Checkout | None, name: str, suffix: str) -> Path:
+    """The file `value` names, held to what `destination` allows."""
     asked = Path(value).expanduser()
     real = _inside((asked if asked.is_absolute() else allowed[0] / asked).resolve(), allowed, value, home, name)
     if not real.suffix:

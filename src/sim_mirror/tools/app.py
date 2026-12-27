@@ -107,8 +107,12 @@ def installable(value: object, roots: tuple[Path, ...], kind: DeviceKind = "simu
     what = "an .apk, or a folder of an app's split APKs" if kind == "android" else "a built .app"
     if not isinstance(value, str) or not value.startswith("/"):
         raise ToolRefused(f"path must be the absolute path of {what}")
-    real = Path(value).resolve()
-    if not _built(real, kind):
+    try:
+        real = Path(value).resolve()
+        built = _built(real, kind)
+    except (OSError, ValueError, RuntimeError):
+        raise ToolRefused(f"path must be one a file can have, of {what}") from None
+    if not built:
         raise ToolRefused(f"{value} is not {what}", "not_found")
     if not any(real.is_relative_to(root.resolve()) for root in roots):
         places = ", ".join(str(root) for root in roots) or "no folder here"
@@ -139,8 +143,8 @@ async def _logs(args: dict[str, Any], instance: DeviceInstance, control: LogRead
 
 
 async def _crashes(args: dict[str, Any], instance: DeviceInstance) -> tuple[str, dict[str, Any]]:
-    """How a simulator's apps crashed: the reports the Mac's own crash reporter wrote. They do not say on which
-    simulator, so the answer does not either."""
+    """How this simulator's apps crashed: the reports the Mac's own crash reporter wrote that say they are its. They
+    are all in one folder, those of other scopes' and other hosts' simulators too, and one of those is never told."""
     if instance.kind != "simulator":
         raise ToolRefused(
             "only a simulator's crash reports are on this Mac; its log says how an app ended", "unsupported"
@@ -149,7 +153,12 @@ async def _crashes(args: dict[str, Any], instance: DeviceInstance) -> tuple[str,
     bundle = _bundle(args["bundle_id"]) if args.get("bundle_id") is not None else None
     _page(args, [])
     found = await asyncio.to_thread(
-        new_reports, reports_dir(os.environ), time.time() - since, bundle, most=LOG_SKIP[1] + LOG_LINES[1]
+        new_reports,
+        reports_dir(os.environ),
+        time.time() - since,
+        bundle,
+        most=LOG_SKIP[1] + LOG_LINES[1],
+        udid=instance.udid,
     )
     kept, more = _page(args, found)
     lines = [
@@ -158,7 +167,9 @@ async def _crashes(args: dict[str, Any], instance: DeviceInstance) -> tuple[str,
     ]
     crashes = [{"at": crash.at, "app": crash.app, "ended": crash.ended, "report": str(crash.path)} for crash in kept]
     said = (
-        "\n".join(lines) if lines else f"no {'more ' if found else ''}crash of a simulator's app in the last {since}s"
+        "\n".join(lines)
+        if lines
+        else f"no {'more ' if found else ''}crash of an app on {instance.name} in the last {since}s"
     )
     return said, {"crashes": crashes, "more": more}
 
@@ -269,7 +280,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
             # A window, SDK listing and helper all belong to one process lifetime. Close them before returning,
             # rather than waiting for the old helper's process watcher to notice a relaunch.
             await ctx.manager.let_go(instance.udid)
-            instance = await ready_device(ctx)
+            instance = await ready_device(ctx, reopen=True)
         if pid is not None:
             instance.launched[bundle] = pid
         said = f"{verb}ed {bundle}" + (f" (pid {pid})" if pid else "")
