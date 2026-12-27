@@ -12,11 +12,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from sim_mirror.config import schema
+from sim_mirror.config import schema, words
 from sim_mirror.config.model import SimConfig
 from sim_mirror.config.provenance import SettingOrigin
 from sim_mirror.host_copy import HostCopy
-from sim_mirror.protocol import SettingEntry, SettingsAccess, SettingsView
+from sim_mirror.protocol import SettingEntry, SettingsAccess, SettingsView, ValueName
 from sim_mirror.scope import Scope
 from sim_mirror.seams import SettingsEditor
 
@@ -32,6 +32,12 @@ def access_of(editor: SettingsEditor) -> SettingsAccess:
 
 def json_value(value: Any) -> Any:
     return list(value) if isinstance(value, tuple) else value
+
+
+def names_of(rule: Mapping[str, Any]) -> list[ValueName]:
+    """What the values a rule offers are called, where they have a name other than themselves."""
+    offered = rule.get("options") or rule.get("suggestions") or ()
+    return [{"value": value, "said": words.VALUES[value]} for value in offered if value in words.VALUES]
 
 
 def locked_reason(origin: SettingOrigin, copy: HostCopy) -> str | None:
@@ -50,14 +56,15 @@ def settings_view(
     copy: HostCopy,
     suggestions: Mapping[str, Sequence[str]] | None = None,
 ) -> SettingsView:
-    """Every setting as `editor.scope` sees it; those only the whole daemon reads, as the daemon does.
+    """Every setting as `editor.scope` sees it; those only the whole daemon reads, as the daemon does. They stand in
+    the order of `config.words`, which puts what most people look for first.
 
     `suggestions` are, by path, values a text setting's field offers to pick from -- the connectors installed, for
     ``connectors.preferred`` -- while any other its rule allows may still be typed.
     """
     scope: Scope = editor.scope
     entries: list[SettingEntry] = []
-    for setting in schema.SETTINGS:
+    for setting in (schema.BY_PATH[path] for path in words.WORDS):
         whole = setting.reach == "global"
         config, origins = (daemon, daemon_origins) if whole else (scoped, scoped_origins)
         origin = origins[setting.key]
@@ -79,13 +86,27 @@ def settings_view(
                 "sensitive": setting.sensitive,
                 "locked": locked_reason(origin, copy),
                 "command": copy.setting_command(setting.path, None if whole else scope.id),
+                "said": setting.said,
+                "hint": setting.hint,
+                "unit": setting.unit,
+                "common": setting.common,
+                "names": names_of(rule),
             }
         )
     access = access_of(editor)
     return {
         "scope": scope.id,
         "access": access,
-        "notice": copy.settings_read_only() if access == "read" else None,
-        "sections": [{"id": section.id, "title": section.title, "doc": section.doc} for section in schema.SECTIONS],
+        "notice": copy.settings_notice() if access == "read" else None,
+        "sections": [
+            {
+                "id": section.id,
+                "title": section.title,
+                "doc": section.doc,
+                "said": section.said,
+                "under": section.under,
+            }
+            for section in schema.SECTIONS
+        ],
         "settings": entries,
     }

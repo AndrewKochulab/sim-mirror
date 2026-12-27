@@ -2,11 +2,12 @@
 """Write the reference pages that restate the code, from the code, so they cannot drift from it.
 
 * ``docs/reference/tools.md`` -- every agent tool: what it does, what its connector must do, its arguments;
-* ``docs/reference/configuration.md`` -- every setting, from `sim_mirror.config.schema`;
+* ``docs/reference/configuration.md`` -- every setting and its plain words, from `sim_mirror.config`;
 * ``docs/reference/cli.md`` -- every command and flag, from the argument parser;
 * ``docs/reference/protocol.md`` -- the screen protocol's close codes and constants, from ``protocol/v1``;
 * ``docs/compatibility.md`` -- where SimMirror is expected to work and where it was checked, from
-  ``compat/matrix.toml``.
+  ``compat/matrix.toml``;
+* ``viewer/states/settings.json`` -- every setting as a server answers it, for the page that draws the viewer's states.
 
     uv run python scripts/gen_docs.py            # write them (`make generate`)
     uv run python scripts/gen_docs.py --check    # exit 1 if one is stale, writing nothing
@@ -29,7 +30,12 @@ from sim_mirror.build.provider import BuildToolProvider
 from sim_mirror.cli.main import parser as cli_parser
 from sim_mirror.config import schema
 from sim_mirror.config.model import SimConfig
+from sim_mirror.config.provenance import DEFAULT
 from sim_mirror.connectors.base import Capability
+from sim_mirror.host_copy import HostCopy
+from sim_mirror.scope import Scope
+from sim_mirror.seams import SettingsEditor
+from sim_mirror.server.settings_view import settings_view
 from sim_mirror.tools.context import Tool
 from sim_mirror.tools.registry import DeviceToolProvider, ToolRegistry
 
@@ -182,6 +188,8 @@ def setting_block(setting: schema.Setting) -> str:
     lines = [
         f"### `{setting.path}`",
         "",
+        f"**{setting.said}**" + (f" -- {setting.hint}" if setting.hint else ""),
+        "",
         setting.doc,
         "",
         f"- Default: {value(setting.default)}"
@@ -217,7 +225,8 @@ def configuration_page() -> str:
         "5. values given on the command line.\n\n"
         "A value its rule refuses is reported (`sim-mirror config validate`) and reads as the next lower one. "
         "`sim-mirror config set <setting> <value>` edits the file in place, keeping its comments, and tells a running "
-        "daemon to reload -- a switch turned off is off before the command returns.",
+        "daemon to reload -- a switch turned off is off before the command returns.\n\n"
+        "Under each name stands what the viewer's settings panel calls it, and what it says beside it.",
         "## Defaults\n\n```toml\n" + tomlkit.dumps(defaults).strip() + "\n```",
     ]
     for name, settings in sections.items():
@@ -360,6 +369,24 @@ def compatibility_page(path: Path) -> str:
     return page("Compatibility", *blocks)
 
 
+# -- the settings as a server answers them --------------------------------------------------------------------------
+
+
+def settings_answer() -> str:
+    """Every setting at its default, as a standalone server answers a person who may change what is not sensitive."""
+    origins = {setting.key: DEFAULT for setting in schema.SETTINGS}
+    view = settings_view(
+        SettingsEditor(Scope(id="demo", group="demo", label="demo"), may_write=True),
+        scoped=SimConfig.defaults(),
+        daemon=SimConfig.defaults(),
+        scoped_origins=origins,
+        daemon_origins=origins,
+        copy=HostCopy(),
+        suggestions={"connectors.preferred": ["auto", "native", "idb", "simctl", "mcpbridge"]},
+    )
+    return json.dumps(view, ensure_ascii=False, indent=1) + "\n"
+
+
 # -- all -----------------------------------------------------------------------------------------------------------
 
 
@@ -370,6 +397,7 @@ def pages(root: Path) -> dict[Path, str]:
         root / "docs" / "reference" / "cli.md": cli_page(),
         root / "docs" / "reference" / "protocol.md": protocol_page(root),
         root / "docs" / "compatibility.md": compatibility_page(root / MATRIX),
+        root / "viewer" / "states" / "settings.json": settings_answer(),
     }
 
 

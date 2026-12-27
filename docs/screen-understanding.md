@@ -253,7 +253,7 @@ accessibility said nothing on this screen, so its pixels were read -- if the app
   never reads them.
 - **How it reads** is the scope's too: `perception.ocr_level` (`accurate`, or `fast`), `perception.ocr_languages`
   (codes such as `en-US, uk-UA`; empty to detect them), `perception.ocr_correction`, `perception.ocr_min_confidence` and
-  `perception.ocr_timeout_ms` -- all in the settings panel's **Screen reading** tab.
+  `perception.ocr_timeout_ms` -- all on the settings panel's **Reading the screen** page.
 - **The reader is SimMirror's own**: a small Swift helper it compiles with the scope's Xcode the first time a screen is
   read, and keeps under its state folder until a new SimMirror or a new Xcode compiles it again. `sim-mirror doctor`
   compiles it and reads a test picture. Measured on macOS 26.6 (2026-09-17): the first compile took 6 to 7 seconds with

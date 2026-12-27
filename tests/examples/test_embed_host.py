@@ -74,12 +74,14 @@ def fetch(url: str, method: str = "GET") -> tuple[int, dict[str, str], bytes]:
 
 def test_a_ticket_is_minted_with_the_token_and_only_the_ticket_reaches_the_page(tmp_path: Path) -> None:
     daemon = Daemon()
-    library = tmp_path / "index.js"
-    library.write_text("export {}")
+    library = tmp_path / "dist"
+    library.mkdir()
+    for name in host.SCRIPTS:
+        (library / name).write_text(f"export {{}} // {name}")
     with serving(page(tmp_path / "page"), daemon, library) as base:
         status, headers, body = fetch(base + host.TICKET_PATH, "POST")
         index = fetch(base + "/")
-        script = fetch(base + host.LIBRARY_PATH)
+        scripts = [fetch(f"{base}{host.LIBRARY_PATH}{name}") for name in host.SCRIPTS]
         wrong = fetch(base + "/api/other", "POST")
     assert status == 200 and headers["Cache-Control"] == "no-store"
     assert headers["Content-Security-Policy"] == "frame-ancestors 'self'"
@@ -94,15 +96,17 @@ def test_a_ticket_is_minted_with_the_token_and_only_the_ticket_reaches_the_page(
     assert request.full_url == f"{DAEMON}/api/v1/scopes/demo/embed-tickets" and request.get_method() == "POST"
     assert request.get_header("Authorization") == "Bearer viewer-token"
     assert index[0] == 200 and index[2] == b"<p>my page</p>"
-    assert script[0] == 200 and script[1]["Content-Type"].startswith("text/javascript") and script[2] == b"export {}"
+    assert [script[0] for script in scripts] == [200, 200]
+    assert all(script[1]["Content-Type"].startswith("text/javascript") for script in scripts)
+    assert [script[2] for script in scripts] == [b"export {} // index.js", b"export {} // places.js"]
     assert wrong[0] == 404
 
 
 def test_the_page_is_told_why_there_is_no_ticket_or_library(tmp_path: Path) -> None:
     daemon = Daemon(error=refused(401, b'{"detail": "authentication required"}'))
-    with serving(page(tmp_path / "page"), daemon, tmp_path / "not-built.js") as base:
+    with serving(page(tmp_path / "page"), daemon, tmp_path / "not-built") as base:
         status, _, body = fetch(base + host.TICKET_PATH, "POST")
-        missing = fetch(base + host.LIBRARY_PATH)
+        missing = fetch(f"{base}{host.LIBRARY_PATH}index.js")
     assert status == 502
     assert json.loads(body) == {"error": "SimMirror refused the ticket (HTTP 401): authentication required"}
     assert missing[0] == 404 and json.loads(missing[2]) == {"error": host.NOT_BUILT}

@@ -80,6 +80,7 @@ class PendingChanges:
             "summary": held.summary,
             "command": CONFIRM_COMMAND,
             "expires_in_s": held.expires_in_s(now),
+            "tries_left": ATTEMPTS - held.wrong,
         }
 
     def confirm(self, digest: str, code: str) -> bool:

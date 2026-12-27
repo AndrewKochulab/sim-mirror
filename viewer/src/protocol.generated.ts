@@ -706,12 +706,23 @@ export interface SettingOrigin {
   detail: string | null
 }
 
-// A tab of the panel: a top-level table of config.toml.
+// A part of the panel: a top-level table of config.toml.
 export interface SettingsSection {
   // The table's name; empty for the top of the file.
   id: string
   title: string
   doc: string
+  // Its title in plain words, for a panel that shows each setting's sentence. An older server does not send it.
+  said: string
+  // The id of the section such a panel shows its settings in, when it has too few for a page of its own. An older
+  // server does not send it.
+  under: string | null
+}
+
+// What a value a setting offers is called.
+export interface ValueName {
+  value: string
+  said: string
 }
 
 export interface SettingEntry {
@@ -732,6 +743,16 @@ export interface SettingEntry {
   locked: string | null
   // How to change it at the terminal instead.
   command: string
+  // What it is, in plain words its value completes or answers. An older server does not send it, nor what follows.
+  said: string
+  // What helps to choose its value, in a few words; empty when nothing needs to be said.
+  hint: string
+  // What a number counts, written after it; empty for anything else.
+  unit: string
+  // Its place among the few most people change, the first being 1; null for every other.
+  common: number | null
+  // What the values it offers are called. One that is not here is shown as it is.
+  names: ValueName[]
 }
 
 // Every setting as a scope sees it, grouped into sections, and what the asker may do with them.
@@ -772,6 +793,9 @@ export interface PendingConfirmation {
   // The command that shows the change and its code.
   command: string
   expires_in_s: number
+  // How many more codes may be tried before the change is dropped and needs a new one; null where nobody counts. An
+  // older server does not send it.
+  tries_left: number | null
 }
 
 // A change refused, with each setting's problem, or the confirmation it waits for.

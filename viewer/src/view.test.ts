@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeSocket } from '../test-support/fake-socket'
 import { settingsView } from '../test-support/settings'
-import { DEVICE, FULL, HELLO, behind, flush, live, setup, socket, type SetupOptions } from '../test-support/viewer-harness'
+import { DEVICE, FULL, HELLO, behind, flush, loaded, live, setup, socket, type SetupOptions } from '../test-support/viewer-harness'
 import { PLACES } from './place-menu'
 import { TEXT_MAX_CHARS, type Capability, type Device } from './protocol.generated'
 
@@ -106,7 +106,7 @@ describe('the bar', () => {
     const dots = $<HTMLElement>('[data-smv="more"]')
     for (const [action, menu] of [['display', '[data-smv-display]'], ['where', '[data-smv-where]'], ['settings', '[data-smv-settings]']]) {
       behind(view, action)!.click()
-      await flush()
+      await loaded()
       expect($<HTMLElement>(menu).hidden, action).toBe(false)
       expect($<HTMLElement>('[data-smv-more]').hidden).toBe(true)
       view.el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))

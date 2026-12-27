@@ -18,7 +18,7 @@ vi.mock('./h264-decoder', () => ({
 
 import { FakeSocket } from '../test-support/fake-socket'
 import {
-  CLOCK, DEVICE, FULL, HELLO, INPUT_CLOCK, RECT, VIEW_ONLY, behind, flush, frame, hear, live, pointer, said, setup, socket,
+  CLOCK, DEVICE, FULL, HELLO, INPUT_CLOCK, RECT, VIEW_ONLY, behind, flush, loaded, frame, hear, live, pointer, said, setup, socket,
   started,
 } from '../test-support/viewer-harness'
 import { ACTIVE_MS, ONGOING_MS, THINK_AFTER_MS } from './agent-cursor'
@@ -591,9 +591,9 @@ describe('createViewer', () => {
     $<HTMLButtonElement>('[data-smv="devices"]').click()
     await flush()
     gear.click()
-    await flush()
+    await loaded()
     expect([panel.hidden, $<HTMLElement>('[data-smv-picker]').hidden, settings.mock.calls.length]).toEqual([false, true, 1])
-    expect(panel.querySelectorAll('[role="tab"]')).toHaveLength(3)
+    expect(panel.querySelectorAll('[role="tab"]')).toHaveLength(4)
     // While the panel is open, nothing typed reaches the device.
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))
     expect(socket().sent).toEqual([])
@@ -601,9 +601,11 @@ describe('createViewer', () => {
     await flush()
     expect([panel.hidden, $<HTMLElement>('[data-smv-picker]').hidden]).toEqual([true, false])
     gear.click()
-    await flush()
+    await loaded()
+    // What was changed and not saved is said once the panel is gone.
+    panel.querySelector<HTMLButtonElement>('.smv-settings-body button:not(.smv-link)')!.click()
     gear.click()
-    expect(panel.hidden).toBe(true)
+    expect([panel.hidden, $<HTMLElement>('[data-smv-note]').textContent]).toEqual([true, 'Closed. Nothing was saved.'])
     view.destroy()
   })
 

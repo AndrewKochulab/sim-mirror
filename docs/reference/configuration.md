@@ -12,6 +12,8 @@ SimMirror reads its settings on every operation; each setting below says when a 
 
 A value its rule refuses is reported (`sim-mirror config validate`) and reads as the next lower one. `sim-mirror config set <setting> <value>` edits the file in place, keeping its comments, and tells a running daemon to reload -- a switch turned off is off before the command returns.
 
+Under each name stands what the viewer's settings panel calls it, and what it says beside it.
+
 ## Defaults
 
 ```toml
@@ -174,6 +176,8 @@ frame_ancestors = []
 
 ### `enabled`
 
+**Devices are used at all** -- Off stops them
+
 Whether devices are booted and connectors started at all. Turning it off stops them.
 
 - Default: `true` (a host embedding SimMirror: `false`)
@@ -186,6 +190,8 @@ Whether devices are booted and connectors started at all. Turning it off stops t
 ## `[connectors]`
 
 ### `connectors.preferred`
+
+**How devices are driven** -- The fastest that works is chosen by itself
 
 Which connector drives devices. `auto` uses the native helper, the fastest, falls back to idb when the helper cannot reach the device and idb_companion is installed, and to simctl, which can only show the screen. `mcpbridge` shows the screen and reads it through Xcode 27, without touching it, and is used only when named.
 
@@ -200,6 +206,8 @@ Which connector drives devices. `auto` uses the native helper, the fastest, fall
 
 ### `connectors.native.helper_path`
 
+**Another native helper** -- Empty uses the one that comes with SimMirror
+
 The native helper to run. Empty: the one shipped with SimMirror, else the one `sim-mirror helper build` built.
 
 - Default: empty
@@ -212,6 +220,8 @@ The native helper to run. Empty: the one shipped with SimMirror, else the one `s
 
 ### `connectors.native.hid_transport`
 
+**How touches are sent** -- By itself is right for almost everybody
+
 How the native helper sends touches, buttons and keys. A booted simulator takes touches only the way the first one reached it, so `auto` sends the way the app a person sees it in does, and their clicks keep working: SimulatorKit's Indigo messages, as Simulator.app sends, with an Xcode that has Simulator.app, and dtuhid, the input service simulators run with CoreSimulator 1155.4 or later, with one that has Device Hub instead -- each falling back to the other. Once dtuhid has reached a simulator since it booted, `auto` sends through dtuhid, which it then always takes. `dtuhid` or `indigo` uses only that one; `indigo` on a simulator dtuhid has reached refuses input, since its touches may be dropped.
 
 - Default: `auto`
@@ -223,6 +233,8 @@ How the native helper sends touches, buttons and keys. A booted simulator takes 
 
 ### `connectors.native.startup_timeout`
 
+**The helper has to answer within**
+
 How many seconds the native helper has to reach a device and open its screen before SimMirror gives up on it, and `auto` falls back to idb.
 
 - Default: `15`
@@ -233,6 +245,8 @@ How many seconds the native helper has to reach a device and open its screen bef
 - Key in a host's flat settings: `native_startup_timeout`
 
 ### `connectors.native.idle_key_frames`
+
+**Show a still screen at once** -- For somebody who opens it later
 
 Whether the native helper's H.264 stream sends a key frame every second while the screen is still, so a viewer that joins then sees the screen at once rather than when something next moves.
 
@@ -246,6 +260,8 @@ Whether the native helper's H.264 stream sends a key frame every second while th
 ## `[connectors.idb]`
 
 ### `connectors.idb.companion_path`
+
+**Another idb_companion** -- Empty uses the one that is installed
 
 The idb_companion to run. Empty: the one on PATH, else where Homebrew installs it.
 
@@ -261,6 +277,8 @@ The idb_companion to run. Empty: the one on PATH, else where Homebrew installs i
 
 ### `connectors.mcpbridge.merge`
 
+**Also read with Xcode 27** -- Adds web pages and widgets. A little slower
+
 Whether an agent's snapshots also read the screen through Xcode 27's UI hierarchy (mcpbridge) when another connector drives the device, adding what accessibility leaves out: a web page's text and links, a widget's text, the status bar. Each snapshot takes 0.2 to 0.9 seconds longer. Needs Xcode 27, and Xcode's approval (`sim-mirror xcode approve`).
 
 - Default: `false`
@@ -274,6 +292,8 @@ Whether an agent's snapshots also read the screen through Xcode 27's UI hierarch
 
 ### `connectors.app.merge`
 
+**Also read what the app itself shares** -- Needs the SimMirror SDK in your app
+
 Whether an agent's snapshots also read the view hierarchy an app shares through SimMirror's debug SDK, when a debug build with it runs in front: what accessibility leaves out is added -- a tappable card, a custom control -- and what it found without a label is named. Nothing changes while no app shares one.
 
 - Default: `true`
@@ -284,6 +304,8 @@ Whether an agent's snapshots also read the view hierarchy an app shares through 
 - Key in a host's flat settings: `app_merge`
 
 ### `connectors.app.name_unlabeled`
+
+**Use the app’s names for icons**
 
 Whether the app's hierarchy also names what accessibility found without a label -- an icon button, an empty field -- and what the app's developer named with `.simMirror`, rather than only adding what accessibility missed. A named element keeps its place, so a tap lands where it did.
 
@@ -296,6 +318,8 @@ Whether the app's hierarchy also names what accessibility found without a label 
 
 ### `connectors.app.timeout_ms`
 
+**The app has to answer within**
+
 How long a snapshot waits for the app to answer with its hierarchy, in milliseconds, before going on without it. An app that reads SwiftUI's debug data answers in about 150 ms; allow 1000 for it.
 
 - Default: `500`
@@ -306,6 +330,8 @@ How long a snapshot waits for the app to answer with its hierarchy, in milliseco
 - Key in a host's flat settings: `app_timeout_ms`
 
 ### `connectors.app.max_nodes`
+
+**Read at most**
 
 The most views an app's hierarchy is read for. A larger one is cut short, and the snapshot says so.
 
@@ -320,6 +346,8 @@ The most views an app's hierarchy is read for. A larger one is cut short, and th
 
 ### `device.developer_dir`
 
+**Another Xcode** -- Empty uses the one this Mac uses
+
 The Xcode to use, as its Contents/Developer folder. Empty: the one `xcode-select` names.
 
 - Default: empty
@@ -332,6 +360,8 @@ The Xcode to use, as its Contents/Developer folder. Empty: the one `xcode-select
 
 ### `device.type`
 
+**New simulators are** -- Empty takes the newest iPhone
+
 The device type to create, such as iPhone 17 Pro. Empty: the newest iPhone the runtime offers.
 
 - Default: empty
@@ -342,6 +372,8 @@ The device type to create, such as iPhone 17 Pro. Empty: the newest iPhone the r
 - Key in a host's flat settings: `device_type`
 
 ### `device.runtime`
+
+**With this iOS** -- Empty takes the newest one
 
 The runtime to create devices with, such as iOS 26.5. Empty: the newest iOS runtime installed.
 
@@ -354,6 +386,8 @@ The runtime to create devices with, such as iOS 26.5. Empty: the newest iOS runt
 
 ### `device.mode`
 
+**Each project has its own device**
+
 `per_scope` gives every scope a device of its own, so agents never tap on each other's apps; `shared` gives a whole group one device.
 
 - Default: `per_scope`
@@ -364,6 +398,8 @@ The runtime to create devices with, such as iOS 26.5. Empty: the newest iOS runt
 - Key in a host's flat settings: `device_mode`
 
 ### `device.name_prefix`
+
+**Names of new simulators begin with**
 
 How devices SimMirror creates are named in Xcode's device list: the prefix, then the scope.
 
@@ -376,6 +412,8 @@ How devices SimMirror creates are named in Xcode's device list: the prefix, then
 
 ### `device.max_booted`
 
+**At the same time, at most**
+
 How many devices are kept booted at once. Each takes 2-3 GB of memory.
 
 - Default: `2`
@@ -386,6 +424,8 @@ How many devices are kept booted at once. Each takes 2-3 GB of memory.
 - Key in a host's flat settings: `max_booted`
 
 ### `device.idle_minutes`
+
+**Stop a device nobody uses after**
 
 A device nobody watches, no agent holds and nothing builds on is stopped after this many minutes.
 
@@ -398,6 +438,8 @@ A device nobody watches, no agent holds and nothing builds on is stopped after t
 
 ### `device.agent_idle_minutes`
 
+**An agent lets go after**
+
 An agent holds its device from its first tool call for as long as calls keep coming; one that has made none for this many minutes lets it go, and the device is then stopped as idle like any other. Its next call holds it again.
 
 - Default: `30`
@@ -408,6 +450,8 @@ An agent holds its device from its first tool call for as long as calls keep com
 - Key in a host's flat settings: `agent_idle_minutes`
 
 ### `device.shutdown_on_idle`
+
+**Shut it down too** -- Only one that SimMirror started
 
 Whether stopping an idle device also shuts it down, when SimMirror booted or created it.
 
@@ -420,6 +464,8 @@ Whether stopping an idle device also shuts it down, when SimMirror booted or cre
 
 ### `device.typing`
 
+**How text is typed**
+
 How text reaches the device. `auto` types it as key presses when every character is on a US keyboard and the Mac's keyboard layout is US or ABC, and pastes it otherwise; `keys` types whatever has keys, for a US-shaped layout SimMirror does not know; `paste` always pastes, keeping every character exact -- iOS 26 asks to Allow Paste, and iOS 27 refuses the paste.
 
 - Default: `auto`
@@ -430,6 +476,8 @@ How text reaches the device. `auto` types it as key presses when every character
 - Key in a host's flat settings: `device_typing`
 
 ### `device.restore_changes`
+
+**Put back what was changed** -- Look, text size, place, status bar
 
 What SimMirror changed about a device's look and place -- light or dark, text size, contrast, reduce motion, the status bar, a simulated location, which way it is turned -- is put back when the device is let go: on a real device, an iPhone, iPad or Android phone (`real_devices`), on every device (`all`), or never (`off`).
 
@@ -442,6 +490,8 @@ What SimMirror changed about a device's look and place -- light or dark, text si
 
 ### `device.selection`
 
+**A device belongs to**
+
 Who a device is chosen for. `agent`: each agent connection works on a device of its own -- the one it chose with `sim_device choose`, else the one its first call was given -- so one agent switching never moves another, and the scope's own device, which its viewer shows, changes only when the agent is the only one working or asks with `default: true`. `scope`: every agent of a scope shares its one device, and a choose moves them all.
 
 - Default: `agent`
@@ -452,6 +502,8 @@ Who a device is chosen for. `agent`: each agent connection works on a device of 
 - Key in a host's flat settings: `device_selection`
 
 ### `device.agent_default`
+
+**A new agent gets**
 
 The device an agent that has chosen none is given, under `device.selection = "agent"`. `scope`: the scope's own device, with a note first when another agent already works on it. `free`: while another agent works on the scope's device, a simulator or emulator nobody uses -- each one booted takes 2-3 GB of memory -- else the scope's device.
 
@@ -464,6 +516,8 @@ The device an agent that has chosen none is given, under `device.selection = "ag
 
 ### `device.exclusive`
 
+**One agent at a time drives**
+
 Whether one agent at a time drives a device: another agent's call that would change it -- a tap, an app launched, a build, a recording, `sim_device choose` -- is refused while the agent that last changed it has acted within 2 minutes, or while another live agent works on it, unless that call says `steal: true`; after 2 quiet minutes it passes over by itself. On every device (`all`), on a real device only, an iPhone, iPad or Android phone (`real_devices`), or never (`off`). Where it is not refused, an agent is told first that another works on the device.
 
 - Default: `all`
@@ -474,6 +528,8 @@ Whether one agent at a time drives a device: another agent's call that would cha
 - Key in a host's flat settings: `device_exclusive`
 
 ### `device.status_bar`
+
+**The demo status bar** -- 9:41, full signal and battery
 
 `demo` gives every device a demo status bar -- 9:41, full signal, a full battery -- while SimMirror drives it, and gives it back its own after. A real device shows 9:41 by itself while its screen is mirrored over a cable.
 
@@ -488,6 +544,8 @@ Whether one agent at a time drives a device: another agent's call that would cha
 
 ### `real_devices.enabled`
 
+**Offer iPhones and iPads on a cable**
+
 Whether the iPhones and iPads connected to this Mac are offered beside simulators. A person picks one, or an agent does while `real_devices.agents_choose` lets it.
 
 - Default: `true` (a host embedding SimMirror: `false`)
@@ -499,6 +557,8 @@ Whether the iPhones and iPads connected to this Mac are offered beside simulator
 - Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
 
 ### `real_devices.agents_choose`
+
+**Agents may switch to one**
 
 Whether an agent may switch its project to a connected iPhone or iPad itself (`sim_device choose`). Off, only a person picks one, in the viewer or with `sim-mirror devices choose`; an agent may still choose a simulator.
 
@@ -512,6 +572,8 @@ Whether an agent may switch its project to a connected iPhone or iPad itself (`s
 
 ### `real_devices.developer_dir`
 
+**Another Xcode for real devices**
+
 The Xcode a real device is reached, built for and set up with, as its Contents/Developer folder. Empty: `device.developer_dir`'s. A device on iOS 27 needs Xcode 27.
 
 - Default: empty
@@ -524,6 +586,8 @@ The Xcode a real device is reached, built for and set up with, as its Contents/D
 
 ### `real_devices.screen`
 
+**Where its screen comes from**
+
 Where a real device's screen comes from. `auto` takes the live picture over its cable, else WebDriverAgent's when it runs, else a screenshot a second; the others use only that one.
 
 - Default: `auto`
@@ -534,6 +598,8 @@ Where a real device's screen comes from. `auto` takes the live picture over its 
 - Key in a host's flat settings: `real_devices_screen`
 
 ### `real_devices.capture_timeout`
+
+**The cable has to show it within**
 
 How long a device's cable has to show its screen, in seconds. The first time, a device takes about six to switch its cable over.
 
@@ -546,6 +612,8 @@ How long a device's cable has to show its screen, in seconds. The first time, a 
 
 ### `real_devices.log_buffer_mb`
 
+**Keep of its log**
+
 How much of a cabled device's log is kept for `sim_app logs`, in megabytes. A busy device writes a megabyte in seconds.
 
 - Default: `32`
@@ -556,6 +624,8 @@ How much of a cabled device's log is kept for `sim_app logs`, in megabytes. A bu
 - Key in a host's flat settings: `real_devices_log_buffer_mb`
 
 ### `real_devices.team_id`
+
+**Signing team** -- Empty takes the team of your project
 
 The Apple development team that signs WebDriverAgent, and builds for a real device of a project that names no team. A project's own team comes first; empty, and with no project team, the one team this Mac's certificates sign for. `sim-mirror wda teams` lists them.
 
@@ -571,6 +641,8 @@ The Apple development team that signs WebDriverAgent, and builds for a real devi
 
 ### `real_devices.wda.enabled`
 
+**Touch it with WebDriverAgent**
+
 Whether WebDriverAgent is used to touch, type on and read a real device. A person sets it up once -- Set up touch in the viewer, or `sim-mirror wda setup` -- which builds it with the team and installs it on the device; after that a new Xcode or another device is set up by itself. Off, a real device is view only.
 
 - Default: `true` (a host embedding SimMirror: `false`)
@@ -582,6 +654,8 @@ Whether WebDriverAgent is used to touch, type on and read a real device. A perso
 - Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
 
 ### `real_devices.wda.path`
+
+**Another WebDriverAgent**
 
 A WebDriverAgent checkout to build instead of the release SimMirror fetches and checks.
 
@@ -595,6 +669,8 @@ A WebDriverAgent checkout to build instead of the release SimMirror fetches and 
 
 ### `real_devices.wda.startup_timeout`
 
+**WebDriverAgent has to start within**
+
 How long WebDriverAgent has to start on a device, in seconds; the first start builds it.
 
 - Default: `180`
@@ -605,6 +681,8 @@ How long WebDriverAgent has to start on a device, in seconds; the first start bu
 - Key in a host's flat settings: `wda_startup_timeout`
 
 ### `real_devices.wda.keep_running`
+
+**Keep WebDriverAgent running** -- It answers at once next time
 
 Whether WebDriverAgent keeps running on a device after SimMirror lets the device go, so it answers at once next time.
 
@@ -617,6 +695,8 @@ Whether WebDriverAgent keeps running on a device after SimMirror lets the device
 
 ### `real_devices.wda.source_timeout_ms`
 
+**Read a screen within**
+
 How long a snapshot waits for WebDriverAgent to build a screen's element tree, in milliseconds, before it reads the screen's pixels instead. WebDriverAgent goes on building it, and answers nothing else until it is done, so until then snapshots read the pixels at once.
 
 - Default: `5000`
@@ -627,6 +707,8 @@ How long a snapshot waits for WebDriverAgent to build a screen's element tree, i
 - Key in a host's flat settings: `wda_source_timeout_ms`
 
 ### `real_devices.wda.source_max_children`
+
+**Rows read from a long list**
 
 How many children of each element WebDriverAgent reads into a screen's element tree: the rows of a long list, each read whole -- those scrolled off screen too. A list past it is listed only to there, and the snapshot says so; more takes longer to read.
 
@@ -641,6 +723,8 @@ How many children of each element WebDriverAgent reads into a screen's element t
 
 ### `mac.apps.enabled`
 
+**Offer Mac apps** -- One app and one window at a time
+
 Offer macOS apps as targets, each confined to one application process.
 
 - Default: `true` (a host embedding SimMirror: `false`)
@@ -652,6 +736,8 @@ Offer macOS apps as targets, each confined to one application process.
 - Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
 
 ### `mac.apps.agents_choose`
+
+**Agents may choose one**
 
 Allow agents to choose a macOS application target.
 
@@ -665,6 +751,8 @@ Allow agents to choose a macOS application target.
 
 ### `mac.apps.accessibility`
 
+**Use apps without the SDK** -- Through Accessibility
+
 Allow process-scoped accessibility for apps without SimMirrorKit.
 
 - Default: `true`
@@ -677,6 +765,8 @@ Allow process-scoped accessibility for apps without SimMirrorKit.
 
 ### `mac.apps.keys_to_process`
 
+**Send keys to the app** -- Never to the rest of the Mac
+
 Allow verified keyboard delivery to the target process; global keyboard events are never used.
 
 - Default: `false`
@@ -687,6 +777,8 @@ Allow verified keyboard delivery to the target process; global keyboard events a
 - Key in a host's flat settings: `mac_keys_to_process`
 
 ### `mac.apps.overlay`
+
+**Show the agent over the app’s window**
 
 Draw the agent over a macOS app it drives, on this Mac: its pointer, each click and what it is doing, in a window of the helper's own laid over the app's window -- click-through, never focused, and never in a screenshot or recording of the app. It follows the window as it moves, and goes when the agent does. Off, only viewers draw the agent. Needs `agent.cursor` too.
 
@@ -701,6 +793,8 @@ Draw the agent over a macOS app it drives, on this Mac: its pointer, each click 
 
 ### `android.enabled`
 
+**Offer Android devices**
+
 Whether Android emulators on this Mac, and the Android phones adb reaches, are offered beside simulators. An emulator is started and shut down as a simulator is; a phone is picked by a person, or by an agent while `android.agents_choose` lets it.
 
 - Default: `true` (a host embedding SimMirror: `false`)
@@ -712,6 +806,8 @@ Whether Android emulators on this Mac, and the Android phones adb reaches, are o
 - Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
 
 ### `android.sdk_path`
+
+**Another Android SDK**
 
 The Android SDK adb and the emulator are run from. Empty: `$ANDROID_HOME`, else `$ANDROID_SDK_ROOT`, else Android Studio's, `~/Library/Android/sdk`.
 
@@ -725,6 +821,8 @@ The Android SDK adb and the emulator are run from. Empty: `$ANDROID_HOME`, else 
 
 ### `android.phones`
 
+**Offer phones too** -- Not only emulators
+
 Whether the Android phones adb reaches -- by cable, or over Wi-Fi once paired -- are offered beside emulators. A phone is never started or shut down by SimMirror, and what it changes there is put back.
 
 - Default: `true` (a host embedding SimMirror: `false`)
@@ -737,6 +835,8 @@ Whether the Android phones adb reaches -- by cable, or over Wi-Fi once paired --
 
 ### `android.agents_choose`
 
+**Agents may switch to a phone**
+
 Whether an agent may switch its project to an Android phone itself (`sim_device choose`). Off, only a person picks one, in the viewer or with `sim-mirror devices choose`; an agent may still choose an emulator.
 
 - Default: `true` (a host embedding SimMirror: `false`)
@@ -748,6 +848,8 @@ Whether an agent may switch its project to an Android phone itself (`sim_device 
 - Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
 
 ### `android.java_home`
+
+**Another JDK for Gradle**
 
 The JDK Gradle builds an Android app with. Empty: `$JAVA_HOME`, else Android Studio's own, else the Mac's.
 
@@ -763,6 +865,8 @@ The JDK Gradle builds an Android app with. Empty: `$JAVA_HOME`, else Android Stu
 
 ### `android.emulator.window`
 
+**Show the emulator’s own window too**
+
 Whether an emulator SimMirror starts shows its own window too. Off, it runs headless and is seen only in SimMirror's viewer.
 
 - Default: `false`
@@ -773,6 +877,8 @@ Whether an emulator SimMirror starts shows its own window too. Off, it runs head
 - Key in a host's flat settings: `android_emulator_window`
 
 ### `android.emulator.gpu`
+
+**How the emulator draws**
 
 How an emulator SimMirror starts draws: as the emulator chooses (`auto`), on the Mac's GPU (`host`), or in software (`swiftshader_indirect`), slower but sure.
 
@@ -785,6 +891,8 @@ How an emulator SimMirror starts draws: as the emulator chooses (`auto`), on the
 
 ### `android.emulator.cold_boot`
 
+**Always start it from zero**
+
 Whether an emulator SimMirror starts boots from cold, rather than resuming where its quick-boot snapshot left it.
 
 - Default: `false`
@@ -795,6 +903,8 @@ Whether an emulator SimMirror starts boots from cold, rather than resuming where
 - Key in a host's flat settings: `android_emulator_cold_boot`
 
 ### `android.emulator.boot_timeout`
+
+**It has to start within**
 
 How long an emulator has to boot, in seconds. A first boot of a new AVD takes about a minute.
 
@@ -809,6 +919,8 @@ How long an emulator has to boot, in seconds. A first boot of a new AVD takes ab
 
 ### `android.scrcpy.enabled`
 
+**Show it live with scrcpy** -- Otherwise a few pictures a second
+
 Whether scrcpy's server streams an Android device's screen as live H.264 and takes its touches, keys and text. A person sets it up once -- Set up touch in the viewer, or `sim-mirror android setup` -- which fetches the release SimMirror pins and checks it. Off, or before that, adb alone shows a screenshot a few times a second and taps slowly.
 
 - Default: `true`
@@ -819,6 +931,8 @@ Whether scrcpy's server streams an Android device's screen as live H.264 and tak
 - Key in a host's flat settings: `scrcpy`
 
 ### `android.scrcpy.path`
+
+**Another scrcpy**
 
 A scrcpy server to use instead of the one SimMirror fetches: it must be a release SimMirror knows, which is checked by its hash.
 
@@ -834,6 +948,8 @@ A scrcpy server to use instead of the one SimMirror fetches: it must be a releas
 
 ### `stream.encoding`
 
+**Picture** -- By itself takes H.264 where it can
+
 How the screen is streamed. `auto` is H.264 where the viewer can decode it and JPEG where it cannot.
 
 - Default: `auto`
@@ -844,6 +960,8 @@ How the screen is streamed. `auto` is H.264 where the viewer can decode it and J
 - Key in a host's flat settings: `stream_encoding`
 
 ### `stream.fps`
+
+**Pictures a second**
 
 Frames per second the screen is streamed at.
 
@@ -856,6 +974,8 @@ Frames per second the screen is streamed at.
 
 ### `stream.quality`
 
+**Quality of single pictures**
+
 JPEG quality, in percent.
 
 - Default: `75`
@@ -866,6 +986,8 @@ JPEG quality, in percent.
 - Key in a host's flat settings: `stream_quality`
 
 ### `stream.max_width`
+
+**At most this wide**
 
 The widest a streamed frame is, in pixels.
 
@@ -880,6 +1002,8 @@ The widest a streamed frame is, in pixels.
 
 ### `viewer.appearance`
 
+**Dark or light** -- By itself follows the system
+
 Whether the viewer is drawn dark or light. `auto` is as the system is, and changes with it. A colour that a page sets around the viewer (`--sim-mirror-surface` and the others) wins over both.
 
 - Default: `auto`
@@ -893,6 +1017,8 @@ Whether the viewer is drawn dark or light. `auto` is as the system is, and chang
 
 ### `agent.tools`
 
+**Agents get the device’s tools**
+
 Whether agents are offered the simulator's MCP tools.
 
 - Default: `true`
@@ -903,6 +1029,8 @@ Whether agents are offered the simulator's MCP tools.
 - Key in a host's flat settings: `agent_tools`
 
 ### `agent.cursor`
+
+**Show the agent’s pointer**
 
 Whether viewers draw the agent's pointer, touches and trails.
 
@@ -915,6 +1043,8 @@ Whether viewers draw the agent's pointer, touches and trails.
 
 ### `agent.cursor_color`
 
+**Its colour** -- Empty takes the theme’s
+
 The colour of the agent's pointer, its label and the rings its taps leave, as `#RRGGBB` -- a host's own primary colour, say. Empty: a viewer's accent (`--sim-mirror-cursor`, else `--sim-mirror-accent`), and over a macOS app the Mac's accent colour. The label's text is white or near-black, whichever reads better on it.
 
 - Default: empty
@@ -925,6 +1055,8 @@ The colour of the agent's pointer, its label and the rings its taps leave, as `#
 - Key in a host's flat settings: `cursor_color`
 
 ### `agent.cursor_park_after_s`
+
+**It moves aside after**
 
 How long after the agent's last tool call or gesture its pointer moves out of the way, to the screen's corner, labelled Idle. Never while a call runs, a build or a test included. Before that it stays where the agent last acted, saying Thinking… once the agent has been quiet a few seconds. Agents commonly think for 5 to 15 seconds between actions; a real break is far longer.
 
@@ -937,6 +1069,8 @@ How long after the agent's last tool call or gesture its pointer moves out of th
 
 ### `agent.cursor_lead_ms`
 
+**It arrives before the touch by**
+
 How long the agent's pointer takes to reach a point before the touch lands, so a person watching sees where it goes first. Only while someone watches.
 
 - Default: `250`
@@ -947,6 +1081,8 @@ How long the agent's pointer takes to reach a point before the touch lands, so a
 - Key in a host's flat settings: `cursor_lead_ms`
 
 ### `agent.cursor_linger_s`
+
+**It goes away after**
 
 How long the agent's pointer stays on a viewer's screen, resting where the agent last acted, after the agent's last tool call -- and for as long as one runs, a build or a test included. `0` lets it go once each gesture is drawn. It is drawn by the viewer, over the screen: never in a screenshot or recording of the device.
 
@@ -959,6 +1095,8 @@ How long the agent's pointer stays on a viewer's screen, resting where the agent
 
 ### `agent.screenshot_width`
 
+**Pictures for agents are this wide**
+
 How wide a screenshot an agent gets back, in pixels.
 
 - Default: `400`
@@ -969,6 +1107,8 @@ How wide a screenshot an agent gets back, in pixels.
 - Key in a host's flat settings: `screenshot_width`
 
 ### `agent.snapshot_max_elements`
+
+**Things listed from a screen, at most**
 
 The most elements an agent's snapshot of the screen lists.
 
@@ -981,6 +1121,8 @@ The most elements an agent's snapshot of the screen lists.
 
 ### `agent.observe`
 
+**Only look, never change** -- Refuses Delete, Save, Send and the like
+
 Observe mode, for walking through an app on an account that is not the agent's to change: a tap, a long press or typing into an element whose label or identifier has one of `agent.observe_words` or `agent.observe_languages`' words, a sideways swipe on a list row, a drag that ends on such an element, and `submit` or return on a screen with a button that has one, are refused unless the `sim_act` call says `confirm: true`. A guard rail against a slip, not a lock: an agent can confirm.
 
 - Default: `false`
@@ -991,6 +1133,8 @@ Observe mode, for walking through an app on an account that is not the agent's t
 - Key in a host's flat settings: `agent_observe`
 
 ### `agent.observe_words`
+
+**Words it keeps off**
 
 What observe mode keeps agents off: words and phrases, separated by commas, matched as whole words in an element's label and its identifier, ignoring case -- `save` is not "Saved", `log out` is "Logout" too, and `trash` is the identifier `trashButton` and the icon `trash.fill`. English and SF Symbols' names: `agent.observe_languages` adds other languages' words.
 
@@ -1003,6 +1147,8 @@ What observe mode keeps agents off: words and phrases, separated by commas, matc
 
 ### `agent.observe_languages`
 
+**Also in these languages**
+
 The languages besides English whose words observe mode also keeps agents off -- German "Löschen", French "Supprimer", Japanese "削除" -- matched as `agent.observe_words` are. Every language there are words for, by default: an app's language is not always its device's. Empty for none.
 
 - Default: `de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, uk, zh`
@@ -1013,6 +1159,8 @@ The languages besides English whose words observe mode also keeps agents off -- 
 - Key in a host's flat settings: `agent_observe_languages`
 
 ### `agent.web_evaluate`
+
+**Agents may run JavaScript in a web page**
 
 Whether `sim_web eval` may run an agent's own JavaScript in an inspectable web view of the device. The script runs with the page's own rights -- it can read what the page can, and change it -- so it is off until a person turns it on; under `agent.observe` each call must also say `confirm: true`. SimMirror's own reads of a page (`sim_web dom`, `style`, `text`, `box`, `console`) need no setting.
 
@@ -1028,6 +1176,8 @@ Whether `sim_web eval` may run an agent's own JavaScript in an inspectable web v
 
 ### `perception.ocr`
 
+**Read text from the picture** -- When nothing else says what is there
+
 When an agent's snapshot reads the text in the screen's pixels, with macOS's Vision. `fallback` reads it when the accessibility tree says nothing -- an app still loading, a game, a canvas -- and lets a device whose connector cannot read the tree, such as simctl, be read at all; `merge` also adds the text the tree leaves out, on every snapshot, which takes 0.3 to 1 second more each; `off` never reads pixels. The first read compiles a small Swift helper with the scope's Xcode, once.
 
 - Default: `fallback`
@@ -1038,6 +1188,8 @@ When an agent's snapshot reads the text in the screen's pixels, with macOS's Vis
 - Key in a host's flat settings: `ocr_mode`
 
 ### `perception.web`
+
+**Read web pages in an app**
 
 Whether a snapshot whose accessibility says nothing reads the web content of the app in front through its web inspector -- WebKit's on a simulator, DevTools on Android -- before the screen's pixels: a hybrid app's page then reads as its controls and text, with refs that tap them. Only a debug build's web view marked inspectable has a page to read; a square is drawn on the page for a moment the first time, to find it on the screen. Not read under `perception.ocr = merge`.
 
@@ -1050,6 +1202,8 @@ Whether a snapshot whose accessibility says nothing reads the web content of the
 
 ### `perception.ocr_level`
 
+**How carefully**
+
 How carefully text is read from pixels: `accurate` reads small and stylised text better, `fast` takes a fraction of the time.
 
 - Default: `accurate`
@@ -1060,6 +1214,8 @@ How carefully text is read from pixels: `accurate` reads small and stylised text
 - Key in a host's flat settings: `ocr_level`
 
 ### `perception.ocr_languages`
+
+**Languages** -- Empty takes those of this Mac
 
 The languages text is read in, most likely first, as codes such as en-US or uk-UA separated by commas. Empty: whichever the text looks like.
 
@@ -1072,6 +1228,8 @@ The languages text is read in, most likely first, as codes such as en-US or uk-U
 
 ### `perception.ocr_correction`
 
+**Correct words with a dictionary**
+
 Whether words read from pixels are corrected against a dictionary. Turn it off for codes, numbers and names that are not words.
 
 - Default: `true`
@@ -1082,6 +1240,8 @@ Whether words read from pixels are corrected against a dictionary. Turn it off f
 - Key in a host's flat settings: `ocr_correction`
 
 ### `perception.ocr_min_confidence`
+
+**Leave out what is less sure than**
 
 How sure, in percent, the reading must be of a line of text for a snapshot to list it.
 
@@ -1094,6 +1254,8 @@ How sure, in percent, the reading must be of a line of text for a snapshot to li
 
 ### `perception.ocr_timeout_ms`
 
+**One reading takes at most**
+
 The longest one reading of the screen's pixels may take, in milliseconds. Compiling the helper the first time has a longer limit of its own.
 
 - Default: `5000`
@@ -1104,6 +1266,8 @@ The longest one reading of the screen's pixels may take, in milliseconds. Compil
 - Key in a host's flat settings: `ocr_timeout_ms`
 
 ### `perception.ocr_overlay`
+
+**Outline what was read**
 
 Whether viewers outline the text read from the screen's pixels, and say what a box reads when it is pointed at. It is drawn over the screen: never in a screenshot or recording of the device.
 
@@ -1116,6 +1280,8 @@ Whether viewers outline the text read from the screen's pixels, and say what a b
 
 ### `perception.settle`
 
+**When a screen counts as still**
+
 How a settle wait tells that the screen has stopped moving. `perceptual` compares a coarse grid of the screen's brightness, and stops watching small places that never stop moving -- a spinner, a pulsing dot, a caret; `exact` waits until not one byte of a screenshot changes, as SimMirror 1.0 did.
 
 - Default: `perceptual`
@@ -1127,6 +1293,8 @@ How a settle wait tells that the screen has stopped moving. `perceptual` compare
 
 ### `perception.settle_tolerance`
 
+**Small movements allowed**
+
 How many cells of that grid, besides those found never to stop moving, may still change while the screen counts as settled.
 
 - Default: `2`
@@ -1137,6 +1305,8 @@ How many cells of that grid, besides those found never to stop moving, may still
 - Key in a host's flat settings: `settle_tolerance`
 
 ### `perception.settle_grid`
+
+**How finely it looks**
 
 How many cells across that grid is: more sees smaller changes, fewer lets more motion pass. At 32, a cell of a phone's screen is about 12 points square.
 
@@ -1151,6 +1321,8 @@ How many cells across that grid is: more sees smaller changes, fewer lets more m
 
 ### `build.tools`
 
+**Agents may build and test** -- It runs commands on this Mac
+
 Whether agents are offered `sim_build_run` and `sim_test`. They run xcodebuild, so a host also has to allow commands.
 
 - Default: `false` (a host embedding SimMirror: `true`)
@@ -1163,6 +1335,8 @@ Whether agents are offered `sim_build_run` and `sim_test`. They run xcodebuild, 
 
 ### `build.configuration`
 
+**Configuration** -- Empty takes the one of the scheme
+
 The build configuration used when a call names none. Empty: the one the scheme builds with in Xcode -- its Run action's for `sim_build_run`, its Test action's for `sim_test` -- and Debug for a scheme that has no file to say.
 
 - Default: empty
@@ -1173,6 +1347,8 @@ The build configuration used when a call names none. Empty: the one the scheme b
 - Key in a host's flat settings: `build_configuration`
 
 ### `build.expected_bundle_id`
+
+**The app to install** -- Only when there are several
 
 The bundle id of the app `sim_build_run` should install. A build of another -- a configuration with a bundle id of its own -- is not installed, and the answer names both. A `sim_test` run whose tests run in another app is not started, since xcodebuild would install it. Empty: any.
 
@@ -1185,6 +1361,8 @@ The bundle id of the app `sim_build_run` should install. A build of another -- a
 
 ### `build.stamp_source`
 
+**Write the commit into the app**
+
 Whether `sim_build_run` installs on a simulator a copy of the app with the commit it was built from in its Info.plist -- `SIM_MIRROR_SOURCE_SHA`, and `SIM_MIRROR_SOURCE_DIRTY` -- signed again as Xcode signs a simulator's app, so `sim_app info` can say whether the app on the device is the code in the folder. The project and the app in DerivedData are left as they are. Never on a real device.
 
 - Default: `false`
@@ -1195,6 +1373,8 @@ Whether `sim_build_run` installs on a simulator a copy of the app with the commi
 - Key in a host's flat settings: `build_stamp_source`
 
 ### `build.derived_data`
+
+**Where it keeps what it built**
 
 Where a build keeps what it compiles -- its DerivedData. `scope`: one folder for the scope, which every checkout of its project builds into, one build at a time. `checkout`: a folder for each checkout -- each git worktree -- beside the scope's, named after it, so builds of different checkouts run side by side and none undoes what another compiled; each is gigabytes, with every Swift package resolved and built again, and one whose checkout is gone is deleted at the next build. Builds for the same device still run one at a time.
 
@@ -1207,6 +1387,8 @@ Where a build keeps what it compiles -- its DerivedData. `scope`: one folder for
 
 ### `build.timeout_minutes`
 
+**Stop a build after**
+
 A build or test run longer than this is stopped.
 
 - Default: `20`
@@ -1218,6 +1400,8 @@ A build or test run longer than this is stopped.
 
 ### `build.test_diagnostics`
 
+**Collect more when a test fails**
+
 Whether a test run with a failure also collects the simulator's diagnostics into its result bundle, as Xcode does by default. That can keep the run going for up to ten more minutes before the agent hears which tests failed, which the result bundle already says.
 
 - Default: `false`
@@ -1228,6 +1412,8 @@ Whether a test run with a failure also collects the simulator's diagnostics into
 - Key in a host's flat settings: `build_test_diagnostics`
 
 ### `build.lock_file`
+
+**One build at a time, by this file**
 
 A file every `sim_build_run` build holds an exclusive lock on while its build tool runs -- not its install and launch -- so builds on this Mac run one at a time: a build that finds it held waits its turn, and its call says so and who holds it until it starts. Another tool shares the queue by locking the same file with flock(2) (`LOCK_EX`), never lockf or fcntl's record locks; its holder writes `<file>.holder`, JSON with its `pid`, `tool`, `label` and `since`, for whoever waits. The file and its folder are made when missing, and never deleted. Name the same file as `test.lock_file` to queue builds and test runs together. Empty: no queue.
 
@@ -1243,6 +1429,8 @@ A file every `sim_build_run` build holds an exclusive lock on while its build to
 
 ### `test.lock_file`
 
+**One test run at a time, by this file**
+
 A file every `sim_test` run holds an exclusive lock on for as long as its tests run, so heavy test runs on this Mac -- SimMirror's and other tools' -- go one at a time rather than all timing out together: a run that finds it held waits its turn, and its call says so and who holds it until it starts. Another tool shares the queue by locking the same file with flock(2) (`LOCK_EX`), never lockf or fcntl's record locks, and its holder writes `<file>.holder` -- JSON with its `pid`, `tool`, `label` and `since` -- for whoever waits. The file and its folder are made when missing, and never deleted. Empty: no queue.
 
 - Default: empty
@@ -1257,6 +1445,8 @@ A file every `sim_test` run holds an exclusive lock on for as long as its tests 
 
 ### `recording.folder`
 
+**Kept in** -- Empty takes SimMirror’s own folder
+
 Where recordings are kept, private to you. Empty: SimMirror in your Movies folder.
 
 - Default: empty
@@ -1269,6 +1459,8 @@ Where recordings are kept, private to you. Empty: SimMirror in your Movies folde
 
 ### `recording.format`
 
+**Keep it as**
+
 What a recording is kept as when it is not said: an MP4 video, an animated GIF -- which a README or a pull request shows inline -- or both.
 
 - Default: `mp4`
@@ -1279,6 +1471,8 @@ What a recording is kept as when it is not said: an MP4 video, an animated GIF -
 - Key in a host's flat settings: `recording_format`
 
 ### `recording.codec`
+
+**Format of the film**
 
 The MP4's codec: H.264 plays everywhere, HEVC is half the size.
 
@@ -1291,6 +1485,8 @@ The MP4's codec: H.264 plays everywhere, HEVC is half the size.
 
 ### `recording.mp4_width`
 
+**This wide** -- 0 is the size of the screen
+
 How wide an MP4 is, in pixels; never wider than the screen. 0 keeps the screen's own width. 450 is plenty for a pull request, and a fraction of the size.
 
 - Default: `0`
@@ -1301,6 +1497,8 @@ How wide an MP4 is, in pixels; never wider than the screen. 0 keeps the screen's
 - Key in a host's flat settings: `recording_mp4_width`
 
 ### `recording.mp4_quality`
+
+**Quality**
 
 How many bits an MP4 may spend on each pixel every second, so a smaller one is smaller in proportion: `high` 4 -- up to 12.6 Mbps for an iPhone's full 1206x2622 -- `medium` 1, `low` 0.3. A still screen costs less. A phone's text stays legible at `low` 450 wide, about 1.5 MB a minute.
 
@@ -1313,6 +1511,8 @@ How many bits an MP4 may spend on each pixel every second, so a smaller one is s
 
 ### `recording.fps`
 
+**Pictures a second**
+
 Frames a second in an MP4. A real device or an Android device is streamed at least this fast while it is recorded, and at its screen's own width, as far as its connection can; what the screen sent is said when the recording stops. 60 or 120 keeps a short animation smooth.
 
 - Default: `30`
@@ -1323,6 +1523,8 @@ Frames a second in an MP4. A real device or an Android device is streamed at lea
 - Key in a host's flat settings: `recording_fps`
 
 ### `recording.do_not_disturb`
+
+**Keep notifications out** -- Android only
 
 Whether an Android device is put in Do Not Disturb while it is recorded, so other apps' notifications stay out of the recording, and given its own mode back after. An iPhone or a simulator cannot be told: turn on a Focus on the phone.
 
@@ -1335,6 +1537,8 @@ Whether an Android device is put in Do Not Disturb while it is recorded, so othe
 
 ### `recording.max_seconds`
 
+**Stops by itself after**
+
 A recording longer than this is stopped and kept; a call may give its own, up to an hour.
 
 - Default: `300`
@@ -1345,6 +1549,8 @@ A recording longer than this is stopped and kept; a call may give its own, up to
 - Key in a host's flat settings: `recording_max_seconds`
 
 ### `recording.touches`
+
+**Show where it was touched**
 
 Whether a recording shows where each touch landed and each swipe went, the agent's and a person's.
 
@@ -1357,6 +1563,8 @@ Whether a recording shows where each touch landed and each swipe went, the agent
 
 ### `recording.speed`
 
+**Plays**
+
 How much faster than it happened a recording plays: a demo sped up is shorter and smaller.
 
 - Default: `1`
@@ -1367,6 +1575,8 @@ How much faster than it happened a recording plays: a demo sped up is shorter an
 - Key in a host's flat settings: `recording_speed`
 
 ### `recording.gif_fps`
+
+**A GIF has**
 
 Frames a second in a GIF: fewer is smaller, more is smoother.
 
@@ -1379,6 +1589,8 @@ Frames a second in a GIF: fewer is smaller, more is smoother.
 
 ### `recording.gif_width`
 
+**A GIF is**
+
 How wide a GIF is, in pixels. GitHub keeps an image up to 10 MB inline; 600 wide at 12 frames a second is about 1 MB for every 10 seconds of a busy screen.
 
 - Default: `600`
@@ -1390,6 +1602,8 @@ How wide a GIF is, in pixels. GitHub keeps an image up to 10 MB inline; 600 wide
 
 ### `recording.status_bar`
 
+**With the demo status bar**
+
 Whether a recording shows the demo status bar -- 9:41, full signal and battery -- where the device can take one. A real device mirrored over a cable shows it by itself.
 
 - Default: `true`
@@ -1400,6 +1614,8 @@ Whether a recording shows the demo status bar -- 9:41, full signal and battery -
 - Key in a host's flat settings: `recording_status_bar`
 
 ### `recording.keep`
+
+**Keep the last**
 
 How many recordings are kept; the oldest go first.
 
@@ -1414,6 +1630,8 @@ How many recordings are kept; the oldest go first.
 
 ### `server.host`
 
+**Address** -- Only this Mac can reach it
+
 The address the daemon listens on: only 127.0.0.1 in this version, where the command line reaches it.
 
 - Default: `127.0.0.1`
@@ -1425,6 +1643,8 @@ The address the daemon listens on: only 127.0.0.1 in this version, where the com
 - Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
 
 ### `server.port`
+
+**Port**
 
 The port the daemon listens on.
 
@@ -1440,6 +1660,8 @@ The port the daemon listens on.
 
 ### `security.allowed_origins`
 
+**Websites that may use it** -- One on each line
+
 Web origins, besides the daemon's own, that may call its API and open screen sockets.
 
 - Default: `[]`
@@ -1451,6 +1673,8 @@ Web origins, besides the daemon's own, that may call its API and open screen soc
 - Sensitive: it decides what SimMirror runs or who may reach it, so the viewer's settings panel changes it only once a person confirms with `sim-mirror settings confirm`
 
 ### `security.frame_ancestors`
+
+**Websites that may show it** -- One on each line
 
 Origins, besides the daemon's own, allowed to show the viewer in an iframe.
 

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeSocket } from '../test-support/fake-socket'
-import { entry, settingsView } from '../test-support/settings'
-import { flush, setup, started } from '../test-support/viewer-harness'
+import { entry, settingsView, section } from '../test-support/settings'
+import { flush, loaded, setup, started } from '../test-support/viewer-harness'
 import { APPEARANCE_PATH, createAppearance } from './appearance'
 
 /** The system's own choice, which can change while a page is open. */
@@ -83,18 +83,17 @@ describe('a viewer’s look', () => {
 
   it('changes with the settings panel, read or saved, without a new connection', async () => {
     const shown = (value: string) => settingsView({
-      sections: [{ id: 'viewer', title: 'Viewer', doc: 'How the viewer itself is drawn.' }],
+      sections: [section('viewer', 'Viewer')],
       settings: [entry(APPEARANCE_PATH, { rule: { kind: 'choice', options: ['auto', 'dark', 'light'] }, value, default: 'auto' })],
     })
     const changeSettings = vi.fn(async () => shown('dark'))
     const { view, $ } = setup({ transport: { settings: vi.fn(async () => shown('light')), changeSettings } })
     $<HTMLButtonElement>('[data-smv="settings"]').click()
-    await flush()
+    await loaded()
     expect(view.el.dataset.look).toBe('light')
-    const select = $<HTMLSelectElement>('[data-smv-settings] select')
-    select.value = 'dark'
-    select.dispatchEvent(new Event('input', { bubbles: true }))
-    $<HTMLButtonElement>('.smv-button-primary').click()
+    $<HTMLButtonElement>('[data-smv-settings] [data-smv-setting] .smv-choice').click()
+    ;[...view.el.querySelectorAll<HTMLElement>('[data-smv-settings] [data-pick]')].find((row) => row.textContent === 'dark')!.click()
+    $<HTMLButtonElement>('[data-smv-settings] footer .smv-btn-main').click()
     await flush()
     expect(changeSettings).toHaveBeenCalledOnce()
     expect(view.el.dataset.look).toBe('dark')

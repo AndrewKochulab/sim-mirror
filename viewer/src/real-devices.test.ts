@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeSocket } from '../test-support/fake-socket'
-import { settingsView } from '../test-support/settings'
+import { settingsView, section } from '../test-support/settings'
 import {
-  CLOCK, DEVICE, FULL, HELLO, VIEW_ONLY, behind, flush, heads, live, said, setup, socket,
+  CLOCK, DEVICE, FULL, HELLO, VIEW_ONLY, behind, flush, loaded, heads, live, said, setup, socket,
 } from '../test-support/viewer-harness'
 import { TEXT_SIZES, createDisplayMenu } from './display-menu'
 import { createNote } from './note'
@@ -115,9 +115,9 @@ describe('a real device in the bar', () => {
   it('opens the settings where what would let it be touched is set, from the view-only badge', async () => {
     const settings = vi.fn(async () => settingsView({
       sections: [
-        { id: '', title: 'General', doc: '' },
-        { id: 'connectors', title: 'Connectors', doc: '' },
-        { id: 'real_devices', title: 'Real devices', doc: '' },
+        section('', 'General'),
+        section('connectors', 'Connectors'),
+        section('real_devices', 'Real devices'),
       ],
     }))
     const { $ } = await live({ transport: { settings, changeSettings: vi.fn() } }, {
@@ -129,15 +129,15 @@ describe('a real device in the bar', () => {
     expect(mode.hidden).toBe(false)
     expect(mode.title).toContain('WebDriverAgent')
     mode.click()
-    await flush()
+    await loaded()
     const selected = () => $<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent
     expect(selected()).toBe('Real devices')
     socket().message({ type: 'status', ...DEVICE })
     mode.click()
-    await flush()
+    await loaded()
     expect(selected()).toBe('Connectors')
     mode.click()
-    await flush()
+    await loaded()
     expect(settings).toHaveBeenCalledTimes(1)
   })
 
@@ -148,12 +148,13 @@ describe('a real device in the bar', () => {
     socket().message({ type: 'status', ...PHONE })
     const mode = $<HTMLButtonElement>('[data-smv="mode"]')
     mode.click()
+    await loaded()
     mode.click()
     answer(settingsView())
-    await flush()
+    await loaded()
     mode.click()
-    await flush()
-    expect($<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent).toBe('General')
+    await loaded()
+    expect($<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent).toBe('Most used')
   })
 })
 

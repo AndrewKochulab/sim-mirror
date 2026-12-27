@@ -8,7 +8,7 @@ It does three things, and keeps the one secret:
 - serves the page's folder;
 - answers `POST /api/embed-ticket` with a **one-shot embed ticket** it gets from the daemon with its viewer token --
   the page never sees the token, and a ticket opens the viewer once, within a minute;
-- serves the viewer library at `/sim-mirror.js`, from `viewer/dist/` once it is built.
+- serves the viewer library under `/sim-mirror/`, from `viewer/dist/` once it is built.
 
 ```sh
 sim-mirror serve --detach

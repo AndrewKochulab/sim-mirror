@@ -189,5 +189,5 @@ fixes can change the output for still screens; the [latest tool measurements](pe
 
 ## Settings
 
-The settings panel's **Recording** tab: `recording.folder`, `format`, `codec`, `mp4_width`, `mp4_quality`, `fps`,
+The settings panel's **Recordings** page: `recording.folder`, `format`, `codec`, `mp4_width`, `mp4_quality`, `fps`,
 `do_not_disturb`, `max_seconds`, `touches`, `speed`, `gif_fps`, `gif_width`, `status_bar` and `keep`. See the [configuration reference](reference/configuration.md).

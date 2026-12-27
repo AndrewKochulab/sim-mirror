@@ -34,9 +34,10 @@ DEFAULT_PORT = 7483
 DEFAULT_SCOPE = "demo"
 TOKEN_ENV = "SIM_MIRROR_TOKEN"
 TICKET_PATH = "/api/embed-ticket"
-LIBRARY_PATH = "/sim-mirror.js"
-#: The viewer library, as `npm run build` in viewer/ leaves it.
-LIBRARY = Path(__file__).resolve().parents[2] / "viewer" / "dist" / "index.js"
+LIBRARY_PATH = "/sim-mirror/"
+#: The viewer library, as `npm run build` in viewer/ leaves it: `index.js`, and `places.js`, which that one loads.
+LIBRARY = Path(__file__).resolve().parents[2] / "viewer" / "dist"
+SCRIPTS = ("index.js", "places.js")
 NOT_BUILT = "the viewer library is not built: run `npm ci && npm run build` in viewer/"
 TIMEOUT_S = 5.0
 
@@ -88,7 +89,7 @@ def mint_ticket(server: str, scope: str, token: str, opener: Opener) -> dict[str
 def handler_for(
     page: Path, mint: Callable[[], dict[str, str]], library: Path = LIBRARY
 ) -> type[SimpleHTTPRequestHandler]:
-    """Serves the page's folder, the viewer library at `LIBRARY_PATH`, and a fresh ticket at `TICKET_PATH`."""
+    """Serves the page's folder, the viewer library under `LIBRARY_PATH`, and a fresh ticket at `TICKET_PATH`."""
 
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self, *args: Any, **kwargs: Any) -> None:
@@ -104,12 +105,13 @@ def handler_for(
                 self._json(HTTPStatus.BAD_GATEWAY, {"error": str(exc)})
 
         def do_GET(self) -> None:
-            if self.path != LIBRARY_PATH:
+            script = next((name for name in SCRIPTS if self.path == LIBRARY_PATH + name), None)
+            if script is None:
                 super().do_GET()
-            elif not library.is_file():
+            elif not (library / script).is_file():
                 self._json(HTTPStatus.NOT_FOUND, {"error": NOT_BUILT})
             else:
-                self._send(HTTPStatus.OK, "text/javascript; charset=utf-8", library.read_bytes())
+                self._send(HTTPStatus.OK, "text/javascript; charset=utf-8", (library / script).read_bytes())
 
         def _json(self, status: HTTPStatus, body: Mapping[str, str]) -> None:
             self._send(status, "application/json", json.dumps(body).encode("utf-8"))

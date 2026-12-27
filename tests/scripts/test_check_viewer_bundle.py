@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 import check_viewer_bundle
-from check_viewer_bundle import BUDGET, BUDGETED, BUNDLE_DIR, git, gzipped_size, main, problems
+from check_viewer_bundle import BUDGETS, BUNDLE_DIR, git, gzipped_size, main, problems
 
 
 def built(root: Path, sizes: dict[str, bytes]) -> Path:
@@ -25,7 +25,8 @@ def clean(args: Sequence[str]) -> str:
     return ""
 
 
-SMALL = {rel: b"export const x = 1\n" * 50 for rel in BUDGETED}
+SMALL = {rel: b"export const x = 1\n" * 50 for rel in BUDGETS}
+LIBRARY, PAGE, *PLACES = BUDGETS
 
 
 def test_a_committed_bundle_that_matches_its_build_passes(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -43,7 +44,7 @@ def test_a_committed_bundle_that_matches_its_build_passes(tmp_path: Path, capsys
 
 
 def test_a_bundle_that_drifted_or_was_not_built_is_named(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    root = built(tmp_path, {BUDGETED[1]: b"page"})
+    root = built(tmp_path, {**dict.fromkeys(PLACES, b"places"), PAGE: b"page"})
 
     def drifted(args: Sequence[str]) -> str:
         return f" M {BUNDLE_DIR}/start.js\n?? {BUNDLE_DIR}/new.js\n\n"
@@ -58,11 +59,12 @@ def test_a_bundle_that_drifted_or_was_not_built_is_named(tmp_path: Path, capsys:
 
 
 def test_a_bundle_over_its_budget_is_named(tmp_path: Path) -> None:
-    heavy = os.urandom(BUDGET + 5_000)
-    root = built(tmp_path, {**SMALL, BUDGETED[0]: heavy})
+    heavy = os.urandom(BUDGETS[LIBRARY] + 5_000)
+    # What is loaded later may weigh more than what every page loads.
+    root = built(tmp_path, {**SMALL, LIBRARY: heavy, PLACES[0]: heavy})
     [problem] = problems(root, clean)
     assert problem.startswith("viewer/dist/index.js: ") and problem.endswith(" KB gzipped, over the 45 KB budget")
-    assert gzipped_size(root / BUDGETED[0]) > BUDGET
+    assert gzipped_size(root / LIBRARY) > BUDGETS[LIBRARY]
 
 
 def test_git_runs_in_the_repository() -> None:
@@ -70,6 +72,6 @@ def test_git_runs_in_the_repository() -> None:
 
 
 def test_this_repository_s_bundle_is_current_when_built(capsys: pytest.CaptureFixture[str]) -> None:
-    if not (check_viewer_bundle.REPO_ROOT / BUDGETED[0]).is_file():
+    if not (check_viewer_bundle.REPO_ROOT / LIBRARY).is_file():
         pytest.skip("viewer/dist is not built here; CI's viewer job builds it before this check")
     assert main() == 0

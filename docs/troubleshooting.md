@@ -120,7 +120,7 @@ An app shares its view hierarchy only when it links [SimMirrorKit](app-sdk.md), 
 as a Debug build on the simulator; `sim-mirror app hierarchy` says whether an app shares one, and `sim-mirror doctor`
 has an **app hierarchy** check. When the viewer shows no `· SDK` chip:
 
-- **`connectors.app.merge` is off** for the project: turn it on in the settings panel's Connectors tab.
+- **`connectors.app.merge` is off** for the project: turn it on in the settings panel, under *How it connects*.
 - **The app is not in front**, or is paused in the debugger: only the app in front answers, and a paused one cannot.
 - **It answers too slowly**: a snapshot says the app did not answer within `connectors.app.timeout_ms`; raise it -- to
   1000 while the app reads SwiftUI's debug data, whose first read after launch takes seconds.

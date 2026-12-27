@@ -7,7 +7,8 @@
 export type IconName = 'home' | 'lock' | 'moon' | 'sun' | 'devices' | 'undock' | 'dock' | 'page' | 'power' | 'close'
   | 'pointer' | 'settings' | 'record' | 'square' | 'contrast' | 'back' | 'app_switch' | 'volume_up' | 'volume_down'
   | 'tablet' | 'window' | 'rotate' | 'camera' | 'place' | 'more' | 'down' | 'plus' | 'check' | 'refresh' | 'paste' | 'clock'
-  | 'text_size' | 'route' | 'off' | 'devices_all' | 'done' | 'failed'
+  | 'text_size' | 'route' | 'off' | 'devices_all' | 'done' | 'failed' | 'laptop' | 'eye' | 'bot' | 'search' | 'terminal'
+  | 'globe' | 'sliders' | 'choose' | 'minus' | 'copy' | 'dot'
 
 /** Draws an icon as markup. */
 export type IconRenderer = (name: IconName) => string
@@ -17,7 +18,8 @@ type Shape = [tag: 'path' | 'rect' | 'circle', attributes: Record<string, string
 /** Each icon's shapes, as Lucide draws them: house, lock, moon, sun, smartphone, picture-in-picture-2, panel-right,
  * external-link, power, x, mouse-pointer-2, settings, a circle in a circle, a small square, contrast; for an Android
  * device's buttons, chevron-left, square, volume-2 and volume-1; then tablet, app-window, a turned screen, camera, map-pin,
- * ellipsis, chevron-down, plus, check, refresh-cw, clipboard, clock, type, route and circle-off. `devices_all` is
+ * ellipsis, chevron-down, plus, check, refresh-cw, clipboard, clock, type, route and circle-off; for the settings, laptop,
+ * eye, bot, search, terminal, globe, sliders-horizontal, chevrons-up-down, minus, copy and dot. `devices_all` is
  * SimMirror's own: two screens, one before the other. */
 const SHAPES: Record<IconName, Shape[]> = {
   home: [
@@ -125,6 +127,36 @@ const SHAPES: Record<IconName, Shape[]> = {
     ['rect', { width: '10', height: '16', x: '11', y: '4', rx: '3' }],
   ],
   done: [['circle', { cx: '12', cy: '12', r: '10' }], ['path', { d: 'm9 12 2 2 4-4' }]],
+  laptop: [
+    ['path', { d: 'M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z' }],
+    ['path', { d: 'M20.054 15.987H3.946' }],
+  ],
+  eye: [
+    ['path', { d: 'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0' }],
+    ['circle', { cx: '12', cy: '12', r: '3' }],
+  ],
+  bot: [
+    ['path', { d: 'M12 8V4H8' }], ['rect', { width: '16', height: '12', x: '4', y: '8', rx: '2' }],
+    ['path', { d: 'M2 14h2' }], ['path', { d: 'M20 14h2' }], ['path', { d: 'M15 13v2' }], ['path', { d: 'M9 13v2' }],
+  ],
+  search: [['path', { d: 'm21 21-4.34-4.34' }], ['circle', { cx: '11', cy: '11', r: '8' }]],
+  terminal: [['path', { d: 'M12 19h8' }], ['path', { d: 'm4 17 6-6-6-6' }]],
+  globe: [
+    ['circle', { cx: '12', cy: '12', r: '10' }], ['path', { d: 'M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20' }],
+    ['path', { d: 'M2 12h20' }],
+  ],
+  sliders: [
+    ['path', { d: 'M10 5H3' }], ['path', { d: 'M12 19H3' }], ['path', { d: 'M14 3v4' }], ['path', { d: 'M16 17v4' }],
+    ['path', { d: 'M21 12h-9' }], ['path', { d: 'M21 19h-5' }], ['path', { d: 'M21 5h-7' }], ['path', { d: 'M8 10v4' }],
+    ['path', { d: 'M8 12H3' }],
+  ],
+  choose: [['path', { d: 'm7 15 5 5 5-5' }], ['path', { d: 'm7 9 5-5 5 5' }]],
+  minus: [['path', { d: 'M5 12h14' }]],
+  copy: [
+    ['rect', { width: '14', height: '14', x: '8', y: '8', rx: '2', ry: '2' }],
+    ['path', { d: 'M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2' }],
+  ],
+  dot: [['circle', { cx: '12', cy: '12', r: '1' }]],
   failed: [['circle', { cx: '12', cy: '12', r: '10' }], ['path', { d: 'M12 8v4' }], ['path', { d: 'M12 16h.01' }]],
 }
 

@@ -15,6 +15,9 @@ npm install @andrewkochulab/sim-mirror@3.14.0
 ```
 
 It is an ES module with TypeScript types and no runtime dependencies; its styles are built in.
+`index.js` is all a page needs to show a device; `places.js`, beside it, is loaded the first time something is opened over
+or beside the device, such as the settings. A bundler takes both along; a page that serves the files itself serves both
+from one folder.
 
 ## The element
 

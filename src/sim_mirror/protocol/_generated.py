@@ -1038,12 +1038,24 @@ class SettingOrigin(TypedDict):
 
 
 class SettingsSection(TypedDict):
-    """A tab of the panel: a top-level table of config.toml.
+    """A part of the panel: a top-level table of config.toml.
     """
     #: The table's name; empty for the top of the file.
     id: str
     title: str
     doc: str
+    #: Its title in plain words, for a panel that shows each setting's sentence. An older server does not send it.
+    said: str
+    #: The id of the section such a panel shows its settings in, when it has too few for a page of its own. An older
+    #: server does not send it.
+    under: str | None
+
+
+class ValueName(TypedDict):
+    """What a value a setting offers is called.
+    """
+    value: str
+    said: str
 
 
 class SettingEntry(TypedDict):
@@ -1064,6 +1076,17 @@ class SettingEntry(TypedDict):
     locked: str | None
     #: How to change it at the terminal instead.
     command: str
+    #: What it is, in plain words its value completes or answers. An older server does not send it, nor what
+    #: follows.
+    said: str
+    #: What helps to choose its value, in a few words; empty when nothing needs to be said.
+    hint: str
+    #: What a number counts, written after it; empty for anything else.
+    unit: str
+    #: Its place among the few most people change, the first being 1; null for every other.
+    common: int | None
+    #: What the values it offers are called. One that is not here is shown as it is.
+    names: list[ValueName]
 
 
 class SettingsView(TypedDict):
@@ -1107,6 +1130,9 @@ class PendingConfirmation(TypedDict):
     #: The command that shows the change and its code.
     command: str
     expires_in_s: float
+    #: How many more codes may be tried before the change is dropped and needs a new one; null where nobody counts.
+    #: An older server does not send it.
+    tries_left: int | None
 
 
 class SettingsRefusal(TypedDict):

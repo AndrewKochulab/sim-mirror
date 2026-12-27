@@ -7,9 +7,10 @@
 import type { HandCalls } from '../src/bar'
 import {
   CAPABILITIES, PROTOCOL_VERSION, TAG_JPEG, type Capability, type ClientInput, type Device, type DeviceChoice,
-  type Recording, type ScopeStatus, type ServerHello, type SettingsView, type Started,
+  type Recording, type ScopeStatus, type ServerHello, type Started,
 } from '../src/protocol.generated'
 import type { SimMirrorTransport } from '../src/transport'
+import { createSettings } from './settings'
 import { paint, pressed, SCENE, type Scene } from './groceries'
 import type { State } from './state'
 
@@ -45,7 +46,6 @@ function choice(udid: string, name: string, runtime: string, more: Partial<Devic
 const FILM: Recording = {
   id: 'r1', device: IPHONE.name, started_at: '2026-03-14T14:12:00Z', duration_ms: 42_000, files: [], notes: [], capture: null,
 }
-const SETTINGS: SettingsView = { scope: 'demo', access: 'write', notice: null, sections: [], settings: [] }
 
 /** How large the pictures are, against the device's points: sharp on a screen with two pixels to each. */
 const SHARP = 2
@@ -151,9 +151,8 @@ export function createStandIn(state: State): StandIn {
       stopRecording: async () => ({ ...FILM, rendering: true }),
       recordings: async () => ({ recordings: [], recording: device.recording, finishing: [] }),
       recordingFile: async () => new Blob([]),
-      settings: async () => SETTINGS,
-      changeSettings: async () => SETTINGS,
-      ...state.transport,
+      ...createSettings(),
+      ...(typeof state.transport === 'function' ? state.transport() : state.transport),
     },
   }
   return desk

@@ -20,9 +20,19 @@ All notable changes to SimMirror are documented here. The format follows
   `--sim-mirror-*` property keeps its name and its meaning, and what a page sets still wins. To keep the look of before,
   set the values listed in
   [The look of 3.14](docs/embedding/web-component.md#the-look-of-314).
+- **The settings speak plain words.** Each says what it is in a few words, with what helps to choose and its name in
+  `config.toml` under it. Their pages stand at the side, *Most used* first; one field finds a setting on any of them; what
+  is changed is counted over all the pages and saved together; and the box for the terminal's code says how many tries
+  are left. No setting, name, value or rule changed. [The settings panel](docs/settings.md).
+- The viewer library is two scripts now: `dist/index.js` as before, and `dist/places.js`, which it loads the first time the
+  settings are opened. A bundler takes both along. A page that serves `index.js` by itself still shows and drives the
+  device; it serves `places.js` beside it to offer the settings.
 
 ### Added
 
+- The answers about the settings carry the plain words: `said`, `hint`, `unit`, `common` and `names` at each setting,
+  `said` and `under` at each section, and `tries_left` at a change that waits for its code. An older client may leave them
+  unread, and the viewer shows an older daemon's settings by their names, as before.
 - In the viewer: more than one device open at once; where a device believes it is -- a place, a way, or none -- from the
   bar; what is copied on this computer pasted into the device; a device drawn larger than the room; a mark where a
   finger pressed, swept or pinched; and the arrow keys through the tabs, the bar and each menu.

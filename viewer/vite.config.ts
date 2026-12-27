@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// The library build -- `dist/index.js` for `npm i @andrewkochulab/sim-mirror` -- and the tests.
+// The library build -- `dist/index.js`, with `places.js` beside it, for `npm i @andrewkochulab/sim-mirror` -- and the tests.
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
@@ -8,6 +8,8 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     sourcemap: true,
+    // What is loaded when it is first opened stands beside it: `places.js`.
+    rollupOptions: { output: { chunkFileNames: '[name].js' } },
   },
   test: {
     environment: 'jsdom',
