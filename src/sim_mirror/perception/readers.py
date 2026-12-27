@@ -36,9 +36,10 @@ from typing import Any, Literal, Protocol, cast, runtime_checkable
 
 from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import ConnectorError, Screen, ScreenReader
-from sim_mirror.perception.model import DESTRUCTIVE, NAMED, ElementNode, Frame, Modal, ScreenTree
-from sim_mirror.perception.orientation import SIDEWAYS, Orientation, orientation_of
-from sim_mirror.perception.snapshot import CONTAINERS, says_anything
+from sim_mirror.perception.model import DESTRUCTIVE, NAMED, PIXELS, ElementNode, Frame, Modal, ScreenTree
+from sim_mirror.perception.occlusion import KEYBOARD, covers
+from sim_mirror.perception.orientation import SIDEWAYS, Interface, Orientation, orientation_of
+from sim_mirror.perception.snapshot import CONTAINERS, line_parts, says_anything
 from sim_mirror.perception.system_alert import as_drawn
 
 logger = logging.getLogger(__name__)
@@ -465,6 +466,28 @@ ACCESSIBILITY_SAID_NOTHING_WEB = (
 )
 
 
+#: Said when all accessibility read was the keyboard, and what is behind it was read as it is on a silent screen.
+ONLY_THE_KEYBOARD = (
+    "accessibility said nothing of the app behind the keyboard, so the screen's pixels were read, and the web content "
+    "of the app in front through its inspector where it could be"
+)
+#: How far above its keys, in points, what is on the keyboard may still be: its suggestions, and the bar with *Done*
+#: that a web page's keyboard has.
+ABOVE_KEYS_PT = 100.0
+
+
+def only_the_keyboard(tree: ScreenTree, screen: Screen) -> bool:
+    """Whether everything this tree says is on the keyboard: an app that says nothing to accessibility while one writes
+    in it. The keyboard is another process's, so it is read when the app is not."""
+    shown = Interface(tree.screen or screen, tree.orientation).screen
+    keys = next((cover for cover in covers(tree, shown) if cover.kind == KEYBOARD), None)
+    if keys is None:
+        return False
+    top = keys.frame.y - ABOVE_KEYS_PT
+    said = (parts for node in tree.walk() if (parts := line_parts(node, shown)) is not None)
+    return all(parts.middle[1] >= top for parts in said)
+
+
 class _Given:
     """A reader that answers what was already read, or raises why it could not be."""
 
@@ -521,6 +544,9 @@ _SAME = object()
 class FallbackReader:
     """The first reader's tree when it says anything; otherwise the fallback's, with what the first one said.
 
+    A first reader that says only what is on the keyboard is one that says nothing of the app: what is behind the
+    keyboard is read from the fallback, and the keyboard kept in front of it (`only_the_keyboard`).
+
     A first reader that fails falls back too -- to `on_failure` where one is given, and not at all where that is None --
     and why is said. A fallback that fails leaves the first reader's tree with why; both failing says both."""
 
@@ -552,7 +578,8 @@ class FallbackReader:
             except self._failures as failed:
                 raise ConnectorError(f"{exc}; the screen's pixels could not be read either: {failed}") from exc
             return replace(found, notes=(f"accessibility could not be read: {exc}", *found.notes))
-        if says_anything(tree, self._screen):
+        keyboard = only_the_keyboard(tree, self._screen)
+        if not keyboard and says_anything(tree, self._screen):
             return tree
         fallback = self._fallback
         try:
@@ -562,7 +589,17 @@ class FallbackReader:
         except self._failures as exc:
             logger.debug("the screen's pixels could not be read: %s", exc)
             return replace(tree, notes=(*tree.notes, str(exc)))
+        if keyboard:
+            return await self._behind(tree, found)
         return replace(found, modal=tree.modal or found.modal, notes=(*tree.notes, self._silent, *found.notes))
+
+    async def _behind(self, keyboard: ScreenTree, found: ScreenTree) -> ScreenTree:
+        """The app read another way, with the keyboard in front of it: a page's elements first, then the keyboard, and
+        of the pixels only what neither says -- the letters on the keys are the keyboard's."""
+        structured = tuple(root for root in found.roots if root.source != PIXELS)
+        pixels = tuple(root for root in found.roots if root.source == PIXELS)
+        said = replace(keyboard, roots=(*structured, *keyboard.roots), notes=(*keyboard.notes, ONLY_THE_KEYBOARD))
+        return await MergedReader(_Given(said), (_Given(replace(found, roots=pixels)),)).read()
 
 
 def compose(

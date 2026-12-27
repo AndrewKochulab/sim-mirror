@@ -12,7 +12,7 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 
 from sim_mirror.config.model import SimConfig
-from sim_mirror.connectors.base import Capability, ConnectorReport, ConnectorUnavailable, DeviceSession
+from sim_mirror.connectors.base import SERVED, Capability, ConnectorReport, ConnectorUnavailable, DeviceSession
 from sim_mirror.connectors.idb.companion import CompanionLauncher, find_companion
 from sim_mirror.connectors.registry import ConnectorContext
 from sim_mirror.host_copy import HostCopy
@@ -22,7 +22,7 @@ NAME = "idb"
 #: Everything a device can be asked for, but turning it, which idb_companion has no way to do; building is SimMirror's
 #: own, not a connector's.
 #: idb's touches are one finger each, so it cannot pinch (``INPUT_MULTITOUCH``).
-CAPABILITIES = frozenset(Capability) - {
+CAPABILITIES = frozenset(Capability) - SERVED - {
     Capability.INPUT_POINTER, Capability.BUILD_PREVIEW, Capability.ROTATE, Capability.INPUT_MULTITOUCH,
 }  # fmt: skip
 

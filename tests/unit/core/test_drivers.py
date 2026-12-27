@@ -440,3 +440,22 @@ def test_who_watches_a_device_is_told_that_another_agent_waits_for_it_and_that_i
     drivers.take(OTHER, here, exclusive=True, steal=False)
     drivers.take(CALLER, here, exclusive=True, steal=True)
     assert heard.empty()
+
+
+def test_a_person_and_an_agent_that_meet_on_a_device_are_not_told_of_as_two_agents() -> None:
+    drivers = Drivers(clock=lambda: 1000.0)
+    mine = Caller(scope("tp-1"), key="person-1", title="Yuki", person=True)
+
+    def device(udid: str) -> DeviceInstance:
+        return DeviceInstance(udid, "iPhone Air", "iOS 26.5", CALLER.scope, "", {"tp-1"}, False, "idb", frozenset())
+
+    checked, driven = device("U1"), device("U2")
+    heard = [checked.events.subscribe(), driven.events.subscribe()]
+    drivers.take(mine, checked, exclusive=False, steal=False)
+    with pytest.raises(Held):
+        drivers.take(OTHER, checked, exclusive=False, steal=True)
+    drivers.take(CALLER, driven, exclusive=True, steal=False)
+    with pytest.raises(Held):
+        drivers.take(mine, driven, exclusive=True, steal=False)
+    drivers.take(mine, device("U3"), exclusive=False, steal=False)
+    assert all(one.empty() for one in heard)

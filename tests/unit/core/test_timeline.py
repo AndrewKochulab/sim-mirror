@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -147,6 +149,22 @@ async def test_each_step_says_what_came_while_it_played_errors_first_and_crashes
     ]
 
 
+async def test_a_crash_on_another_simulator_is_never_told(tmp_path: Path) -> None:
+    mine, theirs = "4A2C1D52-9C1B-4E0E-8B53-0F6E3B1C7A11", "9F0B7C44-1D2E-4C5A-A6B7-2B7E5D3C1F22"
+    for name, udid in (("mine", mine), ("theirs", theirs), ("unsaid", "")):
+        ran = {"coalitionName": f"com.apple.CoreSimulator.SimDevice.{udid}"} if udid else {}
+        report = tmp_path / f"{name}.ips"
+        report.write_text(json.dumps({"bundleID": "com.example.Notes", "platform": 7}) + "\n" + json.dumps(ran))
+        os.utime(report, (START + 1, START + 1))
+    here = device()
+    here.udid = mine
+    for app, told in ((None, ["mine"]), ("com.example.Notes", ["mine", "unsaid"])):
+        events, _ = await collect(
+            here, Log([]), Asked(app), START, wall=lambda: START + 2, crash_folder=lambda: tmp_path
+        )
+        assert sorted(Path(event.text.rsplit(" ", 1)[1]).stem for event in events) == told
+
+
 async def test_a_crash_whose_report_is_late_is_waited_for_and_said_when_it_never_comes(tmp_path: Path) -> None:
     log = Log([f"{stamp(0.5)} Df Notes[1:2] Terminating app due to uncaught exception"])
     slept: list[float] = []
@@ -186,3 +204,17 @@ async def test_an_android_apps_fatal_exception_is_a_crash_and_long_lines_are_cut
     assert len(shown[2]) == len("  +200ms crash: ") + LINE_MAX and shown[2].endswith("…")
     assert isinstance(Console(), WebConsole)
     assert render([Event(START, "log", "x")], [START + 5], Asked(), app="a")[1:] == ["step 1: 1", "  +0ms log: x"]
+
+
+async def test_the_reports_are_read_off_the_loop_every_agent_is_answered_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    read_on: list[int] = []
+
+    def slow(*_args: object, **_options: object) -> list[object]:
+        read_on.append(threading.get_ident())
+        return []
+
+    monkeypatch.setattr(sys.modules[collect.__module__], "new_reports", slow)
+    await collect(device(), Log([]), Asked(None), START, wall=lambda: START + 1, crash_folder=lambda: tmp_path)
+    assert read_on and threading.get_ident() not in read_on

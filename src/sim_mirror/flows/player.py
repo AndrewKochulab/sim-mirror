@@ -25,7 +25,7 @@ from contextlib import suppress
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Literal, TypeVar
 
-from sim_mirror.core import find
+from sim_mirror.core import checks, find
 from sim_mirror.flows.driver import Box, FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble
 from sim_mirror.flows.model import Act, Carried, Check, Row, Secret, Step, Target, Walkthrough, Words
 from sim_mirror.flows.read import PLACEHOLDER
@@ -48,8 +48,6 @@ LOOK_AGAIN_S = 0.1
 DRIVER_S = 180.0
 #: How many screenfuls ``scroll_to`` goes each way at most.
 SCROLLS_MAX = 40
-#: How many things a failed look names.
-SAW_MAX = 12
 
 Outcome = Literal["passed", "failed", "flaky", "not_judged"]
 #: Why a step, or all of it, did not pass, as a word for a program:
@@ -62,13 +60,6 @@ Cause = Literal[
 _FAILURES = frozenset({"not_there", "several", "covered", "not_seen", "still_there", "rule", "failed"})
 #: What is done only to a thing that is not held back.
 _NEEDS_FREE = frozenset({"press", "type", "drag"})
-_WHY_MISSING: Mapping[find.Missing, Cause] = {
-    "held": "not_there",
-    "none": "not_there",
-    "several": "several",
-    "covered": "covered",
-    "no_place": "not_there",
-}
 StepState = Literal["passed", "failed", "skipped", "not_judged"]
 
 
@@ -475,8 +466,8 @@ class _Play:
                     continue
                 if step.maybe and missing.why in ("none", "no_place"):
                     raise _NotThere(str(missing)) from None
-                saw = _saw(look) if missing.why in ("none", "no_place") else ""
-                raise _Ended(f"{missing}{saw}", _WHY_MISSING[missing.why]) from None
+                saw = checks.saw(look) if missing.why in ("none", "no_place") else ""
+                raise _Ended(f"{missing}{saw}", checks.WHY_MISSING[missing.why]) from None
 
     async def _scrolled_to(self, target: Target, step: Step) -> FlowThing:
         """Scroll down until it is seen, then up, one screenful at a time and until the screen no longer changes."""
@@ -498,7 +489,9 @@ class _Play:
                     break
         if step.maybe:
             raise _NotThere(f"there is no {find.said(target, step.inside)}")
-        raise _Ended(f"there is no {find.said(target, step.inside)}, scrolled to both ends{_saw(look)}", "not_there")
+        raise _Ended(
+            f"there is no {find.said(target, step.inside)}, scrolled to both ends{checks.saw(look)}", "not_there"
+        )
 
     # -- looking -----------------------------------------------------------------------------------------------------
 
@@ -507,7 +500,7 @@ class _Play:
         end = self._end(MAYBE_MS)
         while True:
             look = await self._looked(step, end)
-            if _there(look, Check(target), None):
+            if checks.there(look, Check(target), None):
                 return
             if self._late(end):
                 raise _NotThere(f"there is no {find.said(target)}")
@@ -523,9 +516,9 @@ class _Play:
             wrong = next(
                 (
                     found
-                    for checks, there in ((step.see, True), (step.gone, False))
-                    for check in checks
-                    if (found := _wrong(look, check, step.inside, there)) is not None
+                    for asked, there in ((step.see, True), (step.gone, False))
+                    for check in asked
+                    if (found := checks.wrong(look, check, step.inside, there)) is not None
                 ),
                 None,
             )
@@ -534,7 +527,7 @@ class _Play:
             if self._late(end):
                 if only_if:
                     raise _NotThere(wrong.why)
-                saw = _saw(look) if wrong.cause == "not_seen" else ""
+                saw = checks.saw(look) if wrong.cause == "not_seen" else ""
                 raise _Ended(f"{wrong.why} within {ms / 1000:g} s{saw}", wrong.cause)
             await self._soon()
 
@@ -697,83 +690,11 @@ class _Play:
         )
 
 
-@dataclass(frozen=True)
-class _Wrong:
-    why: str
-    cause: Cause
-
-
 def _asked(step: Step) -> Iterator[str]:
     """Every word of a step its driver must know: what it does, and the host's own beside it."""
     if step.act is not None and step.act.verb != "use":
         yield step.act.verb
     yield from step.host
-
-
-def _there(look: FlowLook, check: Check, inside: Target | None) -> bool:
-    try:
-        if not check.target.kind and not check.target.near:
-            return find.reads(look.things, look.text, check.target.name, inside)
-        return bool(find.every(look.things, check.target, inside))
-    except find.NotFound:
-        return False
-
-
-def _wrong(look: FlowLook, check: Check, inside: Target | None, there: bool) -> _Wrong | None:
-    """What is wrong with one thing that must be seen, or must not be; None when it is as it must be."""
-    name = find.said(check.target, inside)
-    if check.count is not None:
-        try:
-            count = len(find.every(look.things, check.target, inside))
-        except find.NotFound:
-            count = 0
-        if (count == check.count) is there:
-            return None
-        if there:
-            return _Wrong(f"saw {count} of {name}, not {check.count}", "not_seen")
-        return _Wrong(f"still saw {count} of {name}", "still_there")
-    if not check.state and check.value is None:
-        if _there(look, check, inside) is there:
-            return None
-        return _Wrong(f"did not see {name}", "not_seen") if there else _Wrong(f"still saw {name}", "still_there")
-    try:
-        thing = find.one(look.things, check.target, inside)
-    except find.NotFound as missing:
-        if not there and missing.why in ("none", "no_place"):
-            return None
-        return _Wrong(str(missing), "not_seen" if missing.why in ("none", "no_place") else _WHY_MISSING[missing.why])
-    right, now = _stands(thing, check)
-    if right is None:
-        return _Wrong(f"{name} does not say whether it is {check.state}", "unreadable")
-    if right is there:
-        return None
-    return _Wrong(f"{name} is {now}", "not_seen" if there else "still_there")
-
-
-def _stands(thing: FlowThing, check: Check) -> tuple[bool | None, str]:
-    """Whether a thing is as a check says, None when it does not tell; and how it is."""
-    if check.value is not None:
-        held = thing.value if thing.value is not None else ""
-        if not find.is_named(held, check.value):
-            return False, f"“{held}”, not “{check.value}”" if held else f"empty, not “{check.value}”"
-    if not check.state:
-        return True, f"“{check.value}”"
-    now, words = (thing.held, ("held", "free")) if check.state in ("held", "free") else (thing.on, ("on", "off"))
-    if check.state == "chosen":
-        words = ("chosen", "not chosen")
-    if now is None:
-        return None, ""
-    return now is (check.state == words[0]), words[0] if now else words[1]
-
-
-def _saw(look: FlowLook) -> str:
-    """What was there instead, for a message: the names of what stands in front."""
-    names = [find.named(replace(thing, box=None)) for thing in look.things if thing.covered is None and thing.name]
-    names = list(dict.fromkeys(names))
-    if not names:
-        return "; saw nothing with a name"
-    more = f" and {len(names) - SAW_MAX} more" if len(names) > SAW_MAX else ""
-    return f"; saw {', '.join(names[:SAW_MAX])}{more}"
 
 
 def said(step: Step) -> str:
@@ -794,8 +715,8 @@ def said(step: Step) -> str:
         if act.holding:
             done += ["holding", act.holding]
         parts.append(" ".join(word for word in done if word))
-    for verb, checks in (("see", step.see), ("gone", step.gone)):
-        parts += [f"{verb} {_name(check.target)}{_more(check)}" for check in checks]
+    for verb, asked in (("see", step.see), ("gone", step.gone)):
+        parts += [f"{verb} {_name(check.target)}{_more(check)}" for check in asked]
     if not parts:
         parts += list(step.host) or ["nothing"]
     where = f", in {_name(step.inside)}" if step.inside is not None else ""

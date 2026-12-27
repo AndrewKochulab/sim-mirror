@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Any, Protocol
 
 from sim_mirror.build.queue import Queue, Turn, describe_holder, duration
+from sim_mirror.build.run_options import PLAIN, RunOptions
 from sim_mirror.build.source import Source, SourceReader, read_source
 from sim_mirror.build.xcresult import BuildSummary, SuiteSummary
 from sim_mirror.core.codes import Code
@@ -94,6 +95,8 @@ class Request:
     skip_testing: object = None
     test_plan: object = None
     retries: int = 0
+    #: What a test run is asked for beside its tests.
+    options: RunOptions = PLAIN
     warnings: bool = False
     test_diagnostics: bool = False
     #: The device a test run was sent to, when it is not the scope's own; "" when it is.
@@ -160,6 +163,8 @@ class Build:
     env: dict[str, str] = field(default_factory=dict)
     #: How many times a test run's failed tests are run again.
     retries: int = 0
+    #: What a test run was asked for beside its tests.
+    options: RunOptions = PLAIN
     #: The tests the run is limited to, and those it leaves out, as the call named them.
     only: tuple[str, ...] = ()
     skip: tuple[str, ...] = ()
@@ -352,6 +357,7 @@ class Runner:
         skip_testing: object = None,
         test_plan: object = None,
         retries: int = 0,
+        options: RunOptions = PLAIN,
         warnings: bool = False,
         test_diagnostics: bool = False,
         device: str = "",
@@ -380,6 +386,10 @@ class Runner:
             raise BuildRefused("a test plan says which tests to run; name one on a test run, not a build")
         if retries and kind != "test":
             raise BuildRefused("only a test run can be retried; a build either succeeds or it does not")
+        if options.asked() and kind != "test":
+            raise BuildRefused(f"{', '.join(options.asked())}: only a test run can be asked for that, not a build")
+        if options.until_failure and retries:
+            raise BuildRefused("until_failure runs a test until it fails and retries until it passes; ask for one")
         if catalyst and device_kind != "mac":
             raise BuildRefused("catalyst is only for a macOS app target")
         toolchain = self.toolchain(device_kind)
@@ -397,6 +407,7 @@ class Runner:
             skip_testing=skip_testing,
             test_plan=test_plan,
             retries=retries,
+            options=options,
             warnings=warnings,
             test_diagnostics=test_diagnostics,
             device=device,

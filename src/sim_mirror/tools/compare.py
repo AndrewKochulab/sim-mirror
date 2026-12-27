@@ -193,8 +193,11 @@ async def _save_baseline(args: Mapping[str, Any], ctx: ToolContext, reference: P
             raise ToolRefused(f"{unused} is for comparing: save_baseline only saves the screen")
     data, shown, _device, _rects = await _screen(args, ctx, [])
     png = await asyncio.to_thread(_as_file, data, reference)
-    reference.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    await asyncio.to_thread(write_atomic, reference, png, mode=0o600)
+    try:
+        reference.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        await asyncio.to_thread(write_atomic, reference, png, mode=0o600)
+    except OSError as exc:
+        raise ToolRefused(f"could not save to {reference}: {exc.strerror or exc}", "failed") from exc
     return text(
         f"saved the baseline {reference} · {len(png)} bytes · {_where(shown)}; compare with it by calling sim_compare "
         "again without save_baseline",

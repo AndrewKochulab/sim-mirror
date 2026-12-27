@@ -35,6 +35,7 @@ from collections.abc import Callable, Mapping, Sequence
 from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import (
     INPUT_CAPABILITIES,
+    SERVED,
     Capability,
     ConnectorReport,
     ConnectorUnavailable,
@@ -84,7 +85,7 @@ FEATURES: Mapping[str, frozenset[Capability]] = {
 ALWAYS = frozenset({Capability.LIFECYCLE, Capability.DEVICE_LIST})
 #: The most a real device can be offered, as the connector reports it before it knows the device: never turning it,
 #: which is done in the hand, nor two fingers at once, which WebDriverAgent is not sent from here.
-MOST = frozenset(Capability) - {
+MOST = frozenset(Capability) - SERVED - {
     Capability.INPUT_POINTER, Capability.BUILD_PREVIEW, Capability.ROTATE, Capability.INPUT_MULTITOUCH,
 }  # fmt: skip
 #: What a device whose cable shows its screen is offered besides: the helper serves screenshots, a live picture, and

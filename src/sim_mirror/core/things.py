@@ -21,12 +21,13 @@ from sim_mirror.perception.snapshot import CONTAINERS, LineParts, line_parts, vi
 #: What a line calls an element, in a walkthrough's words where the two differ.
 _KINDS = {
     "picker": "combobox", "popupbutton": "combobox", "radiobutton": "radio", "outlinerow": "treeitem",
-    "disclosuretriangle": "button", "icon": "button",
+    "disclosuretriangle": "button", "icon": "button", "grid": "table",
 }  # fmt: skip
 #: What only holds other things, by its role. A role that is not here is a ``group``.
 _HOLDERS = {
     "Table": "list", "CollectionView": "list", "Toolbar": "toolbar", "NavigationBar": "navigation",
-    "TabBar": "navigation",
+    "TabBar": "navigation", "Navigation": "navigation", "Grid": "table", "Row": "row", "Cell": "cell",
+    "ListItem": "listitem",
 }  # fmt: skip
 #: Windows in front of the rest, by the role each reader gives them.
 _WINDOWS = {"Alert": "alert", "Sheet": "dialog", "Dialog": "dialog", "Popover": "dialog", "FullScreen": "dialog"}
@@ -78,15 +79,16 @@ def _on(node: ElementNode, kind: str) -> bool | None:
 def _thing(
     node: ElementNode, inside: int | None, parts: LineParts | None, covered: str | None, screen: Screen
 ) -> FlowThing:
-    if node.role in _WINDOWS:
-        kind = _WINDOWS[node.role]
-    elif parts is None:
-        kind = _HOLDERS.get(node.role, "group")
-    else:
-        kind = _KINDS.get(parts.kind, parts.kind)
     spot = None if parts is None else Spot(*parts.middle)
     if parts is None and (middle := visible_middle(node.frame, screen)) is not None:
         spot = Spot(*middle, holds=True)
+    if node.role in _WINDOWS:
+        kind = _WINDOWS[node.role]
+    elif parts is not None:
+        kind = _KINDS.get(parts.kind, parts.kind)
+    else:
+        # A row a list keeps below the edge of the screen is no row one can count or look in.
+        kind = _HOLDERS.get(node.role, "group") if spot is not None else "group"
     # What is off the screen, or says nothing, has no name to be found by: it only says what is in what.
     name = (node.label or node.title) if parts is not None or node.role in CONTAINERS or node.role in _WINDOWS else ""
     value = node.value if parts is not None and node.value.strip() and node.value != name else None

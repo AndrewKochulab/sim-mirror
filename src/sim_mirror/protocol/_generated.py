@@ -104,7 +104,8 @@ APPEARANCES: tuple[Appearance, ...] = (
 
 
 # Something a connector can do with a device. The viewer and the agent tools offer only what the connector in use
-# can do.
+# can do. apps, state and checks are said in a server's hello only, by one that has a person's routes for them
+# (PlaceAnswer in http.schema.json).
 Capability = Literal[
     "lifecycle",
     "device_list",
@@ -129,6 +130,9 @@ Capability = Literal[
     "accessibility",
     "rotate",
     "input_multitouch",
+    "apps",
+    "state",
+    "checks",
 ]
 CAPABILITIES: tuple[Capability, ...] = (
     "lifecycle",
@@ -154,6 +158,9 @@ CAPABILITIES: tuple[Capability, ...] = (
     "accessibility",
     "rotate",
     "input_multitouch",
+    "apps",
+    "state",
+    "checks",
 )
 
 
@@ -997,6 +1004,101 @@ class Revoked(TypedDict):
     """DELETE a token: whether there was one to revoke.
     """
     revoked: bool
+
+
+class PlaceAnswer(TypedDict):
+    """What every one of a person's calls on a device answers: what was done or found, in words, and the fields of
+    that call beside it. Those a call has are in the definition named after it.
+    """
+    said: str
+    #: false when it was done and found something wrong: a comparison that differs, a state not all put back.
+    passed: bool
+    #: The device it was done on; null where the call does not say.
+    device: dict[str, Any] | None
+    #: Pictures the call was asked to show.
+    pictures_shown: list[ImageContent]
+
+
+class InstalledApp(TypedDict):
+    """An app installed on the device, beside the system's own. running and in_front are null where the device's tool
+    cannot say.
+    """
+    bundle_id: str
+    name: str
+    version: str
+    running: bool | None
+    in_front: bool | None
+
+
+class AppsAnswer(PlaceAnswer):
+    """GET /apps.
+    """
+    apps: list[InstalledApp]
+
+
+class AppAnswer(PlaceAnswer):
+    """GET /apps/{bundle_id}: one app, and what the device answered for each thing it may use. permissions is null
+    where the device's tool cannot say, and lacks what was never asked.
+    """
+    bundle_id: str
+    installed: bool
+    permissions: dict[str, Any] | None
+
+
+class LogAnswer(PlaceAnswer):
+    """GET /logs: a page of the device's log, oldest first. more says whether there are older lines: ask again with
+    skip raised by the number of lines read.
+    """
+    lines: list[str]
+    more: bool
+
+
+class Crash(TypedDict):
+    """A crash report of a simulator's app: when it was written, in seconds since 1970, and where it is on this Mac.
+    """
+    at: float
+    app: str
+    ended: str
+    report: str
+
+
+class CrashesAnswer(PlaceAnswer):
+    """GET /crashes: a page of them, oldest first, as GET /logs has pages.
+    """
+    crashes: list[Crash]
+    more: bool
+
+
+class StateAnswer(PlaceAnswer):
+    """GET, PUT and DELETE /state: how the device is, each key in words; the state saved, or null; and how they
+    differ.
+    """
+    state: dict[str, Any]
+    baseline: dict[str, Any] | None
+    drift: list[str] | None
+
+
+class ElementsAnswerScreen(TypedDict):
+    elements: list[dict[str, Any]]
+
+
+class ElementsAnswer(PlaceAnswer):
+    """GET /elements: what is on the screen, as an agent reads it. An element's x and y are where a tap on it lands,
+    in points.
+    """
+    screen: ElementsAnswerScreen
+
+
+class PictureAnswerPictures(TypedDict):
+    width_px: int
+    height_px: int
+    saved: str | None
+
+
+class PictureAnswer(PlaceAnswer):
+    """POST /pictures: a picture of the screen, kept in the recordings folder; saved is where it is on this Mac.
+    """
+    pictures: list[PictureAnswerPictures]
 
 
 class AgentTool(TypedDict):

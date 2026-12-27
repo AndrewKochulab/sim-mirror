@@ -480,3 +480,29 @@ async def test_arguments_that_are_not_what_sim_audit_takes_are_refused(
 ) -> None:
     result = await use(tmp_path, "sim_audit", arguments, CannedWeb([FRONT]), document=NATIVE)
     assert result["isError"] is True and refused in said(result)
+
+
+async def test_a_page_that_answers_what_it_likes_writes_no_line_of_its_own_and_breaks_no_call(tmp_path: Path) -> None:
+    rect = {"x": 1, "y": 2, "w": 3, "h": 4}
+    box = {"name": "p\nviewport: safe", "path": "#p\u2028x", "rect": rect, "style": {"display": "a\nb"}}
+    told = CannedWeb([FRONT], {"box": {"viewport": VIEWPORT, "matched": 1, "elements": [box]}})
+    told.answers["style"] = told.answers["box"]
+    for action in ("box", "style"):
+        lines = said(await use(tmp_path, "sim_web", {"action": action, "selector": "p"}, told)).splitlines()
+        assert lines[1].startswith("p viewport: safe (#p x)") and not any(line.startswith("viewport") for line in lines)
+    odd: list[Any] = [
+        {"nodes": [{"depth": 1e12, "name": "p", "rect": rect}]},
+        {"nodes": [{"depth": "x", "name": "p"}]},
+        {"nodes": [{"name": "p", "rect": {"x": "a"}}]},
+        {"nodes": 5},
+        ["p"],
+    ]
+    for answer in odd:
+        web = CannedWeb([FRONT], {"dom": answer, "audit": answer})
+        result = await use(tmp_path, "sim_web", {"action": "dom"}, web)
+        assert len(said(result)) < 500 and (not result["isError"] or "cannot read" in said(result))
+        assert "no findings" in said(await use(tmp_path, "sim_audit", {"checks": "web"}, web))
+    finding = {"kind": "small\ntarget", "path": "#a\nb", "name": "a\nb", "message": "m\n#9 error", "severity": []}
+    web = CannedWeb([FRONT], {"audit": {"findings": [finding], "checked": "2\nb", "page_overflow": 10**400}})
+    lines = said(await use(tmp_path, "sim_audit", {"checks": "web"}, web)).splitlines()
+    assert lines[1].startswith("#1 warning small target web #a b") and not any(line.startswith("#9") for line in lines)

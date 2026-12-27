@@ -79,8 +79,31 @@ CSS pixels only, with why.
 When `perception.web` is on (the default) and accessibility reads nothing in the app in front, `sim_snapshot` reads
 the page in front -- its controls, headings, text and fields, as refs a tap reaches -- before it reads pixels.
 Elements read this way are marked by their source (`web`), and a note says how many lines came from the page. A page
-is never read in place of accessibility that read something, nor when accessibility fails, and not while
+is never read in place of accessibility that read something of the app, nor when accessibility fails, and not while
 `perception.ocr` is `merge`.
+
+**By name.** What a page says of itself is what a step names ([Names](screen-understanding.md#names)):
+`{"tap": {"button": "Remove", "in": "Bread"}}`. A control goes by its `aria-labelledby`, `aria-label` or label, else by
+its words, its title or the picture in it; a field never by what is written in it. A box, a radio button and a tab say
+whether they are on, a picker what is chosen, and `id` is the element's `id`, or its `data-testid`. Dialogs, lists, rows
+and tables say what stands in them. Open shadow roots are read; the page of an `iframe` is not.
+
+**What is in front.** What the page draws over an element -- a dialog, a bar that stays -- is said as `covered by`, and
+such an element is not pressed.
+
+**While the keyboard is up** accessibility reads the keyboard, which is not the app's, and so seems to say something.
+When that is all it says, the page behind it, or the screen's pixels, are read all the same, and what lies under the keys
+is `covered by keyboard`.
+
+**Several web views** of one app are each read, at most four, where each stands. What lies under a smaller one is covered
+by it, and one that says it is not shown is left out.
+
+**A page that is not inspectable** is read from its pixels: words, but no kinds, no icons and no `id`. The snapshot, and
+a step that names something the picture does not show, say how a test build is opened to inspection.
+
+**What a page answers is not trusted.** A page can put its own code in place of the browser's. Of its answer SimMirror
+reads as many elements as it asked for, none deeper than 60 in one another, and puts each text on one line, cut to 200
+characters, so a page cannot write a line of its own into a snapshot. An element whose place is no number is left out.
 
 ### Running JavaScript
 

@@ -8,6 +8,11 @@ call and closes it after: nothing stays attached to an app between calls.
 
 from __future__ import annotations
 
+import contextlib
+import json
+import math
+import re
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -17,6 +22,15 @@ from sim_mirror.connectors.base import ConnectorError
 REQUEST_TIMEOUT_S = 5.0
 #: The most console messages a page keeps for SimMirror to give.
 CONSOLE_MAX = 200
+#: The most of one text a page says -- a label, a title -- that is put into a line.
+SAID_MAX = 200
+#: The most of a page's address its line says: one can hold a whole picture.
+URL_MAX = 500
+#: How deep what a page answers may nest, and how large a number in it may be, before it is no page's answer.
+NESTED_MAX = 100
+NUMBER_MAX = 1e12
+#: What ends a line, or moves about in one: a text a page says stays on the line it is put into.
+_BREAKS = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+")
 
 
 class WebInspectorError(ConnectorError):
@@ -43,11 +57,11 @@ class PageInfo:
     active: bool = False
 
     def line(self) -> str:
-        where = f" {self.url}" if self.url else ""
-        title = f' "{self.title}"' if self.title else ""
+        where = f" {one_line(self.url, URL_MAX)}" if self.url else ""
+        title = f' "{one_line(self.title)}"' if self.title else ""
         front = " (in front)" if self.active else ""
         pid = f" pid {self.pid}" if self.pid is not None else ""
-        return f"page {self.id}: {self.app}{pid}{front}{title}{where}"
+        return f"page {one_line(self.id)}: {one_line(self.app)}{pid}{front}{title}{where}"
 
 
 @dataclass(frozen=True)
@@ -110,7 +124,7 @@ def evaluated(result: Any) -> Any:
     details = result.get("exceptionDetails")
     if result.get("wasThrown") or details:
         said = remote.get("description") or (details or {}).get("text") or remote.get("value") or "an exception"
-        raise ScriptFailed(f"the page's script threw: {str(said)[:300]}")
+        raise ScriptFailed(f"the page's script threw: {one_line(said, 300)}")
     return remote.get("value")
 
 
@@ -122,3 +136,52 @@ def mapping(value: object) -> dict[str, Any]:
 def listed(value: object) -> list[Any]:
     """`value` when it is a JSON array, else an empty one."""
     return value if isinstance(value, list) else []
+
+
+def one_line(value: object, most: int = SAID_MAX) -> str:
+    """What a page says, as text that stays on one line and is at most `most` characters: a page writes its own names,
+    and one with a line's end in it would write lines of its own into what an agent reads."""
+    text = str(value)
+    return _BREAKS.sub(" ", text if len(text) <= most else text[: most - 1] + "…")
+
+
+def read_json(raw: str | bytes) -> Any:
+    """The JSON `raw` holds. Raises `ValueError` when it holds none, and for what nests deeper than can be read."""
+    try:
+        return json.loads(raw)
+    except RecursionError as exc:
+        raise ValueError("nested deeper than can be read") from exc
+
+
+def sound(value: Any) -> bool:
+    """Whether an answer is one a page can give: no number that is none or past `NUMBER_MAX`, nothing nested deeper
+    than `NESTED_MAX`. A page can put its own script in place of the browser's, and answer anything."""
+    level = [value]
+    for _ in range(NESTED_MAX):
+        below: list[Any] = []
+        for one in level:
+            if isinstance(one, dict):
+                below.extend(one.values())
+            elif isinstance(one, list):
+                below.extend(one)
+            elif isinstance(one, int | float) and not measured(one):
+                return False
+        if not below:
+            return True
+        level = below
+    return False
+
+
+def measured(value: float) -> bool:
+    """Whether a number is one a page can measure: finite, and not past `NUMBER_MAX`."""
+    return abs(value) <= NUMBER_MAX and math.isfinite(value)
+
+
+@contextlib.contextmanager
+def reading() -> Iterator[None]:
+    """Reads what a page answered: whatever is wrong with it is said as an inspector's error, never raised as one of
+    SimMirror's own."""
+    try:
+        yield
+    except (ArithmeticError, AttributeError, LookupError, RecursionError, TypeError, ValueError) as exc:
+        raise WebInspectorError("the page answered something SimMirror cannot read") from exc

@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from sim_mirror.connectors.mcpbridge.hierarchy import document_from_hierarchy
-from sim_mirror.perception.model import PIXELS, ElementNode, Frame, ScreenTree
+from sim_mirror.perception.model import PIXELS, WEB, ElementNode, Frame, ScreenTree
 from sim_mirror.perception.occlusion import BAR, KEYBOARD, Cover, Placement, covers, place
 from sim_mirror.perception.readers import tree_from_document
 from sim_mirror.perception.snapshot import build, diff
@@ -266,3 +266,14 @@ def test_a_heading_under_a_bar_is_no_target_and_a_row_going_under_one_reads_as_c
     moved = ScreenTree(roots=(heading, *steady, button("Item 9", Frame(16, 820, 180, 46)), bar))
     second = build(moved, device="", screen=SCREEN, max_elements=50, previous=first)
     assert diff(first, second).splitlines()[1:] == ['~ e9 button "Item 9" (106,843) covered by tab bar']
+
+
+def test_a_page_is_under_the_keyboard_and_what_a_page_says_covers_it_is_said() -> None:
+    keyboard = Cover(KEYBOARD, Frame(0, 600, 402, 274), frozenset(), "idb")
+    page = button("Pay", Frame(20, 700, 300, 40), source=WEB)
+    assert place(page, SCREEN, [keyboard]) == Placement((170, 720), KEYBOARD)
+    # What the pixels show there is on the keyboard: its keys' letters.
+    assert place(button("q", Frame(20, 700, 30, 40), source=PIXELS), SCREEN, [keyboard]) is None
+    assert lines(button("Help", Frame(20, 100, 300, 40), source=WEB, covered="dialog “Rename”"))[-1].endswith(
+        "covered by dialog “Rename”"
+    )

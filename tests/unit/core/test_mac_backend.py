@@ -141,3 +141,8 @@ async def test_a_copy_running_from_another_folder_shows_the_device_booted_and_is
     assert (await fake.mac.app(APP.id)).pid == 404
     await backend.release(instance, shutdown=False)
     assert fake.mac.held == {} and (await fake.mac.app(APP.id)).pid == 505
+
+
+async def test_a_macos_app_is_the_one_app_its_device_lists() -> None:
+    listed = await MacControl(FakeMacOS(APP).mac).installed(APP.id)
+    assert [(found.bundle_id, found.name) for found in listed] == [(APP.bundle_id, APP.name)]

@@ -43,7 +43,7 @@ NOT_CONSTRUCTED = frozenset({"Runtime", "SimConfig"})
 #: What SimMirror's own tests reach, and a host does not: left out of the promise.
 UNPROMISED = {
     "Runtime": frozenset(
-        {"tool_context", "relay", "stop_builds_not_allowed"}
+        {"tool_context", "relay", "press", "stop_builds_not_allowed"}
         | {"config", "state", "policy", "copy", "registry", "manager", "actions", "tools", "builds", "reaper", "sleep"}
         | {"clock"}
         | {"recordings", "signing", "touch", "drivers", "selections", "let_go", "folders", "frame_timings", "baselines"}

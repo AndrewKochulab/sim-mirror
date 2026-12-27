@@ -14,7 +14,8 @@ A host mounts the router under its own prefix, which names the scope as a path p
   (`core.device_settings`), put back when the device is let go;
 * ``GET /device/touch`` -- whether the scope's real device can be touched, and what a person can do (`TouchSetup`);
   ``POST /device/touch`` -- a person's Set up touch: build WebDriverAgent for it, or start it again (`core.touch`);
-* the recordings of its screen and the pictures kept beside them (`recording_routes`).
+* the recordings of its screen and the pictures kept beside them (`recording_routes`);
+* the device's apps, log, state, elements and checks (`place_routes`).
 
 Each route but ``/devices``, ``PUT /device`` and what was recorded acts on the scope's own device -- the one
 ``PUT /device`` picks -- or, given ``?udid=``, on that one of its devices instead: one it runs, or one it could use,
@@ -45,6 +46,7 @@ from sim_mirror.reasons import about_of, code_of
 from sim_mirror.scope import Scope
 from sim_mirror.seams import Authenticator, Refused
 from sim_mirror.server.envelope import RuntimeSource, ok, running
+from sim_mirror.server.place_routes import add_place_routes
 from sim_mirror.server.recording_routes import add_recording_routes
 from sim_mirror.server.security import origin_of
 
@@ -213,4 +215,5 @@ def create_http_router(runtime: RuntimeSource, auth: Authenticator, *, scope_par
             raise HTTPException(409, str(exc)) from exc
 
     add_recording_routes(router, asked, on_device, which)
+    add_place_routes(router, on_device, which)
     return router

@@ -24,7 +24,7 @@ and says in its ``orientation`` which way that is turned on the screen, when it 
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Mapping, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
@@ -64,6 +64,28 @@ class Capability(str, Enum):
     ROTATE = "rotate"
     #: Two fingers at once, such as a pinch (`HidEvent.fingers`): a connector without it takes one finger at a time.
     INPUT_MULTITOUCH = "input_multitouch"
+    #: What a person's routes add, never a connector: the apps installed, the saved state, and the checks of a screen
+    #: (`with_calls`).
+    APPS = "apps"
+    STATE = "state"
+    CHECKS = "checks"
+
+
+#: What a server adds to what a connector can do (`with_calls`); no connector says these of itself.
+SERVED = frozenset({Capability.APPS, Capability.STATE, Capability.CHECKS})
+
+
+def with_calls(capabilities: Collection[Capability]) -> frozenset[Capability]:
+    """What a server that has a person's routes for them (`server.place_routes`) offers over what the connector can do:
+    its apps, its saved state and the checks. An older server says none of these, and has no such route."""
+    found = set(capabilities)
+    if Capability.APP_LAUNCH in found:
+        found.add(Capability.APPS)
+    if Capability.LIFECYCLE in found:
+        found.add(Capability.STATE)
+    if Capability.SCREENSHOT in found:
+        found.add(Capability.CHECKS)
+    return frozenset(found)
 
 
 #: The capabilities that need an `InputSink`.
