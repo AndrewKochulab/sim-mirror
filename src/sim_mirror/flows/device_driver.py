@@ -9,7 +9,9 @@ means, what the viewer shows of it and what a device cannot do are one thing for
 is meant, how long to wait and what counts as seen is the player's (`flows.player`).
 
 **The device** is the one the scope or the caller chose, or the one named. None is made or started because a file is
-played: with none chosen it is ``no_device``. While it is played no agent may touch it, and it is let go at the end.
+played: with none chosen, or one that is switched off, it is ``no_device``. While it is played no agent may touch it,
+and it is let go at the end. An agent that takes it all the same ends the walkthrough before the next thing is done: it
+was not judged.
 
 **A person's touch lets go of it.** One press in a viewer, or a pause the host keeps, ends the walkthrough before the
 next thing is done: it was not judged, and nobody waits for it. A finger on a real phone's own glass is not seen, unless
@@ -20,7 +22,6 @@ the host pauses for it (`seams.InputPause`).
 
 from __future__ import annotations
 
-import dataclasses
 import io
 import math
 import time
@@ -33,7 +34,7 @@ from sim_mirror.connectors.base import Capability
 from sim_mirror.core.actions import SCROLL_WAYS, ActionError
 from sim_mirror.core.codes import Code
 from sim_mirror.core.drivers import Held
-from sim_mirror.core.instance import READY, DeviceInstance
+from sim_mirror.core.instance import READY, DeviceInstance, Driver
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.things import Spot
 from sim_mirror.flows.driver import Box, FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble, Trouble
@@ -112,6 +113,8 @@ class DeviceDriver:
         #: The app the file being played names, or the usual one.
         self.app = ""
         self._udid: str | None = None
+        #: What it holds the device by: gone once somebody else has the device.
+        self._hold: Driver | None = None
         #: Since when a person's touch ends it, on the runtime's clock, and when it was opened, by both clocks.
         self._since = self._opened = runtime.clock()
         self._opened_wall = 0.0
@@ -138,8 +141,8 @@ class DeviceDriver:
     # -- the device --------------------------------------------------------------------------------------------------
 
     def _context(self) -> ToolContext:
-        context = dataclasses.replace(self.runtime.tool_context(self.caller), fields=True)
-        return context if self._udid is None else dataclasses.replace(context, named=self._udid)
+        context = self.runtime.tool_context(self.caller)
+        return context if self._udid is None else context.alone_on(self._udid)
 
     def _instance(self) -> DeviceInstance | None:
         if self._udid is None:
@@ -147,7 +150,8 @@ class DeviceDriver:
         return self.runtime.manager.instance(self.caller.scope, self._udid)
 
     def _device(self) -> DeviceInstance:
-        """The device, unless it went away, or a person put a hand on it: then it is let go at once."""
+        """The device, asked before each look and each act: unless it went away, somebody took it, or a person put a
+        hand on it -- then it is let go at once."""
         instance = self._instance()
         if instance is None or instance.state != READY or instance.session is None:
             why = instance.reason if instance is not None and instance.reason else "it is not running any more"
@@ -155,12 +159,15 @@ class DeviceDriver:
         if instance.person_touch_at > self._since:
             self._let_go(instance)
             raise FlowTrouble(PERSON, "person")
+        if instance.driver is not self._hold:
+            who = f"{instance.driver.title} took the device" if instance.driver is not None else "the device was let go"
+            raise FlowTrouble(who, "gone")
         if instance.busy:
             raise FlowTrouble(f"the device is busy: {instance.busy}", "gone")
         return instance
 
     def _let_go(self, instance: DeviceInstance) -> None:
-        self.runtime.drivers.let_go(self.caller.key, [instance])
+        self.runtime.drivers.release(self._hold, instance)
 
     async def open(self, walkthrough: Walkthrough, values: Mapping[str, str]) -> Mapping[str, str] | None:
         """Take the device, and start the file's app anew, so that each try begins alike. Without an app it begins
@@ -172,14 +179,14 @@ class DeviceDriver:
         self._udid = self._named
         wanted = self._context().udid
         try:
-            instance = await runtime.manager.ensure(scope, wanted, unchosen="ask")
+            instance = await self._running(wanted)
             self._udid = instance.udid
             context = self._context()
             instance = await ready_device(context)
             require(context, instance, (Capability.ELEMENT_TREE,), "a walkthrough")
             if instance.busy:
                 raise ToolRefused(f"the device is busy: {instance.busy}", "busy")
-            runtime.drivers.take(self.caller, instance, exclusive=True, steal=self._steal)
+            self._hold = runtime.hold(self.caller, instance, steal=self._steal)
         except (SimulatorUnavailable, ToolRefused, Held) as exc:
             raise FlowTrouble(str(exc), "no_device") from exc
         self._since = self._opened = runtime.clock()
@@ -189,6 +196,18 @@ class DeviceDriver:
         if self.app:
             await self._launch()
         return None
+
+    async def _running(self, udid: str | None) -> DeviceInstance:
+        """The device as it runs, SimMirror's hands put on one that runs without it. None is started: a macOS app is,
+        since that is what a file starts there."""
+        manager, scope = self.runtime.manager, self.caller.scope
+        instance = await manager.as_it_runs(scope, udid)
+        if instance is not None:
+            return instance
+        off = await manager.switched_off(scope, udid)
+        if off is not None and off["kind"] != "mac":
+            raise ToolRefused(f"{off['name']} is switched off, and playing a file starts no device", "unavailable")
+        return await manager.ensure(scope, udid, unchosen="ask")
 
     async def close(self) -> None:
         """Let go of the device. It stays on, and the app as it is."""
@@ -261,7 +280,7 @@ class DeviceDriver:
     async def _played(self, instance: DeviceInstance, step: Mapping[str, Any], *, secret: bool = False) -> None:
         try:
             acted = await self.runtime.actions.perform(
-                instance, self.caller, [dict(step)], snapshot="none", secret=secret
+                instance, self.caller, [dict(step)], snapshot="none", secret=secret, ask_first=self._device
             )
         except ActionError as exc:
             raise _trouble(str(exc), exc.code) from exc

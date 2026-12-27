@@ -125,14 +125,20 @@ class Drivers:
             return False
         return driver.calls > 0 or self._clock() - driver.last_call < HOLD_S
 
-    def take(self, caller: Caller, instance: DeviceInstance, *, exclusive: bool, steal: bool) -> str:
+    def take(
+        self, caller: Caller, instance: DeviceInstance, *, exclusive: bool, steal: bool, sole: bool = False
+    ) -> str:
         """Let this agent's call drive the device, answering what it should be told -- another agent also drove it
         lately -- or "". Raises `Held` when another agent holds it, `exclusive` is on and the call does not steal, and
-        whenever a person's check holds it.
-        Each call taken is ended with `done`."""
+        whenever a person's check holds it. With `sole` it is one long piece of work that keeps the device to itself,
+        from this agent's other calls too.
+        Each call taken is ended with `done`, and `sole` work with `release`."""
         now = self._clock()
         driver = instance.driver
-        if driver is not None and driver.key == caller.key:
+        mine = driver is not None and driver.key == caller.key
+        if driver is not None and mine and driver.sole and not steal:
+            raise Held(self._copy.plays_already(instance.name))
+        if driver is not None and mine and not driver.sole and not sole:
             driver.last_call = now
             driver.calls += 1
             return ""
@@ -143,7 +149,7 @@ class Drivers:
                 raise self.held(holder, instance)
             note = self._copy.also_drove(holder.title, round(now - holder.last_call))
         instance.driver = Driver(
-            caller.scope.id, caller.key, caller.title, now, self._wall(), now, calls=1, person=caller.person
+            caller.scope.id, caller.key, caller.title, now, self._wall(), now, 1, person=caller.person, sole=sole
         )
         return note
 
@@ -158,6 +164,12 @@ class Drivers:
         elif driver.key == caller.key:
             driver.last_call = self._clock()
             driver.calls = max(0, driver.calls - 1)
+
+    @staticmethod
+    def release(hold: Driver | None, instance: DeviceInstance) -> None:
+        """`sole` work has ended: the device passes over at once -- unless it was taken from it meanwhile."""
+        if hold is not None and instance.driver is hold:
+            instance.driver = None
 
     @staticmethod
     def let_go(key: str, instances: Iterable[DeviceInstance]) -> list[str]:

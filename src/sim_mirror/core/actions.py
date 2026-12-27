@@ -1925,9 +1925,10 @@ class AgentActions:
         gesture: Gesture,
         lead_ms: int,
         shown: list[Pressed] | None = None,
+        ask_first: Callable[[], object] = lambda: None,
     ) -> str:
         """Play one gesture; what the app answered about it, when it said anything worth repeating. A held finger's
-        pictures are added to `shown`."""
+        pictures are added to `shown`, and `ask_first` is asked once nothing stands between it and the device."""
         if gesture.kind == "pause":
             await self._sleep(gesture.pause_s)
             return ""
@@ -1942,6 +1943,7 @@ class AgentActions:
             if lead_ms and (instance.viewers or self._presence(instance) is not None):
                 # Someone watches -- in a viewer, or the app itself on this Mac -- so the pointer arrives first.
                 await self._sleep(lead_ms / 1000)
+            ask_first()
             if gesture.command is not None:
                 if not isinstance(sink, PointerSink):
                     raise ActionError("this session does not support window input", "unsupported")
@@ -2012,12 +2014,14 @@ class AgentActions:
         guard: ObserveGuard | None = None,
         allow_stale: bool = False,
         secret: bool = False,
+        ask_first: Callable[[], object] = lambda: None,
     ) -> Acted:
         """Play the steps in order, wait if asked, and say what happened and what the screen now shows -- and whether a
         step failed or the wait was not met. A tap, a long press, typing, a sideways swipe, a drag or return on what
         `guard` keeps agents off is refused, unless it is confirmed. `allow_stale` touches refs as this agent's
         snapshot has them, without reading the screen again when it may have changed out of sight. What is typed with
-        `secret` is said and shown as `HIDDEN`."""
+        `secret` is said and shown as `HIDDEN`. `ask_first` is asked right before each thing is done, and what it raises
+        ends the call there: whoever plays may have lost the device while it waited its turn."""
         began = self._clock()
         deadline = began + CALL_S
         try:
@@ -2072,7 +2076,7 @@ class AgentActions:
                             gesture, said = Gesture(EXPECT, "looked"), ""
                         else:
                             gesture = await self._gesture(instance, caller, kind, what, step, max_elements, guard)
-                            said = await self._play(instance, caller, gesture, lead, shown)
+                            said = await self._play(instance, caller, gesture, lead, shown, ask_first)
                         if EXPECT in step:
                             said += await self._bring_about(instance, caller, gesture, step, max_elements, deadline)
                     except ActionError as exc:

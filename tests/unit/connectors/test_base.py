@@ -3,8 +3,12 @@
 
 from __future__ import annotations
 
+import asyncio
+from collections.abc import AsyncIterable, AsyncIterator
+
 import pytest
 
+from sim_mirror.connectors import base
 from sim_mirror.connectors.base import (
     INPUT_CAPABILITIES,
     IOS_BUTTONS,
@@ -14,6 +18,7 @@ from sim_mirror.connectors.base import (
     DeviceSession,
     HidEvent,
     button_refusal,
+    let_up,
 )
 from sim_mirror.protocol import CAPABILITIES
 from sim_mirror.testing.fakes import FakeEngine
@@ -90,3 +95,50 @@ async def test_a_session_is_alive_until_closed_or_its_helper_stops_and_closes_on
     assert plain.alive and plain.fps_limit is None
     await plain.close()
     assert not plain.alive
+
+
+def _stops(*events: HidEvent, error: BaseException | None = None) -> AsyncIterator[HidEvent]:
+    async def some() -> AsyncIterator[HidEvent]:
+        for event in events:
+            yield event
+        if error is not None:
+            raise error
+
+    return some()
+
+
+async def test_what_is_down_goes_up_when_its_events_stop_early_and_only_then() -> None:
+    sent: list[HidEvent] = []
+
+    async def send(events: AsyncIterable[HidEvent]) -> None:
+        async for event in events:
+            sent.append(event)
+
+    held, finger, moved = HidEvent.key(227, "down"), HidEvent.touch("down", 1, 2), HidEvent.touch("down", 3, 4)
+    pressed, let = HidEvent.press("home", "down"), HidEvent.press("home", "up")
+    with pytest.raises(ValueError, match="broken"):
+        await let_up(_stops(pressed, let, held, finger, moved, error=ValueError("broken")), send)
+    assert sent == [pressed, let, held, finger, moved, HidEvent.touch("up", 3, 4), HidEvent.key(227, "up")]
+    sent.clear()
+    await let_up(_stops(held, finger), send)
+    assert sent == [held, finger], "whoever sends an event at a time lets go themselves"
+    sent.clear()
+    with pytest.raises(ValueError, match="none down"):
+        await let_up(_stops(finger, HidEvent.touch("up", 1, 2), error=ValueError("none down")), send)
+    assert len(sent) == 2
+
+
+async def test_a_device_that_no_longer_answers_holds_nobody_up(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(base, "LET_UP_S", 0.01)
+    tries: list[int] = []
+
+    async def gone(events: AsyncIterable[HidEvent]) -> None:
+        tries.append(1)
+        async for _ in events:
+            if len(tries) == 1:
+                raise ConnectorUnavailable("the first word")
+            await asyncio.Event().wait()
+
+    with pytest.raises(ConnectorUnavailable, match="the first word"):
+        await asyncio.wait_for(let_up(_stops(HidEvent.touch("down", 1, 2)), gone), 5)
+    assert len(tries) == 2

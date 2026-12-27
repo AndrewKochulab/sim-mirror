@@ -17,14 +17,17 @@ from tests.unit.core.test_actions_named import node
 
 from sim_mirror.connectors.base import Capability, ConnectorError, Shot
 from sim_mirror.core.actions import ActionError
+from sim_mirror.core.drivers import Held
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.mac_backend import MacBackend
+from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.runtime import Runtime
 from sim_mirror.core.things import Spot
 from sim_mirror.flows.device_driver import PERSON, DeviceDriver
 from sim_mirror.flows.driver import FlowDeed, FlowThing, FlowTrouble
 from sim_mirror.flows.player import FlowPlayer, FlowResult
 from sim_mirror.flows.read import read_walkthrough
+from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.macos import MacApp
 from sim_mirror.seams import Caller
 from sim_mirror.testing.fakes import (
@@ -133,6 +136,7 @@ class Bench:
             root, phones=phones, androids=androids, **{"idb" if name == "idb" else "native": connector}
         )
         self.connector = connector
+        androids.running.add(EMULATOR_UDID)
         rig.config.set(android=True, android_phones=True, real_devices=True, wda_enabled=True, mac_apps=True)
         rig.config.set(real_devices_team_id="TEAM123456")
         rig.xcrun.on("simctl", "launch", out=f"{APP}: 4242\n")
@@ -498,3 +502,222 @@ async def test_a_picture_and_a_log_that_fail_change_nothing(tmp_path: Path) -> N
     with pytest.raises(FlowTrouble) as paused:
         await driver.settled()
     assert paused.value.why == "person"
+
+
+# -- whose device it is -----------------------------------------------------------------------------------------------
+
+OTHER = Caller(scope(), key="agent-9", title="Agent nine")
+TAP = {"steps": [{"tap": [10, 10]}], "snapshot": "none"}
+
+
+@pytest.mark.parametrize("kind", KINDS)
+async def test_a_device_taken_in_the_middle_ends_it_before_the_next_thing_is_done(tmp_path: Path, kind: str) -> None:
+    here = Bench(tmp_path, kind)
+
+    def takes(name: str) -> None:
+        if name == "New note":
+            with pytest.raises(Held):
+                here.runtime.drivers.take(OTHER, here.instance, exclusive=True, steal=False)
+            here.runtime.drivers.take(OTHER, here.instance, exclusive=True, steal=True)
+
+    here.app.pressed = takes
+    result = await here.play()
+    assert (result.outcome, result.cause) == ("not_judged", "gone") and "Agent nine took the device" in result.why
+    assert here.app.presses == ["New note"]
+    # What the other holds is not let go at the end.
+    assert here.instance.driver is not None and here.instance.driver.key == "agent-9"
+
+
+async def test_a_device_taken_while_a_step_waits_its_turn_is_not_touched(tmp_path: Path) -> None:
+    for how in ("taken", "a hand", "let go"):
+        here = Bench(tmp_path / how, "simulator")
+        driver = await here.opened()
+        button = await seen(driver, "New note")
+        await here.instance.input_lock.acquire()
+        doing = asyncio.create_task(driver.do(FlowDeed("press", button)))
+        for _ in range(5):
+            await asyncio.sleep(0)
+        if how == "taken":
+            here.runtime.drivers.take(OTHER, here.instance, exclusive=True, steal=True)
+        elif how == "a hand":
+            here.rig.clock.advance(0.1)
+            here.runtime.manager.person_touched(here.instance)
+        else:
+            here.runtime.let_go(WHO.key)
+        here.instance.input_lock.release()
+        with pytest.raises(FlowTrouble) as lost:
+            await doing
+        assert lost.value.why == ("person" if how == "a hand" else "gone"), how
+        assert here.app.presses == [] and here.app.hid_events == []
+
+
+async def test_a_mac_app_started_anew_is_still_held_and_who_took_it_meanwhile_keeps_it(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "mac")
+    held: list[Any] = []
+    ensure = here.runtime.manager.ensure
+
+    async def between(*args: Any, **more: Any) -> DeviceInstance:
+        instance = await ensure(*args, **more)
+        if held:
+            here.runtime.drivers.take(OTHER, instance, exclusive=True, steal=True)
+        return instance
+
+    here.runtime.manager.ensure = between  # type: ignore[method-assign]
+    here.app.pressed = lambda name: held.append(here.instance.driver)
+    result = await here.play()
+    # The first press was on an app started anew, and still its own; with the restart after it another took the app.
+    assert held and held[0] is not None and held[0].key == WHO.key and held[0].sole
+    assert (result.outcome, result.cause) == ("not_judged", "gone") and "Agent nine took" in result.why
+    assert here.instance.driver is not None and here.instance.driver.key == "agent-9"
+
+
+async def test_an_agent_keeps_its_mac_app_over_a_start_and_a_hand_on_it_is_not_forgotten(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "mac")
+    await here.runtime.call(OTHER, "sim_app", {"action": "launch", "bundle_id": APP})
+    first = here.instance
+    here.runtime.manager.person_touched(first)
+    await here.runtime.call(OTHER, "sim_app", {"action": "launch", "bundle_id": APP, "relaunch": True})
+    assert here.instance is not first and here.instance.driver is first.driver is not None
+    assert here.instance.person_touch_at == first.person_touch_at
+
+
+async def test_only_one_walkthrough_of_a_caller_plays_on_a_device(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "simulator")
+    first = await here.opened()
+    second = DeviceDriver(here.runtime, WHO)
+    began = await asyncio.gather(
+        *(second.open(read_walkthrough(FILE), {}), here.runtime.call(WHO, "sim_act", TAP)), return_exceptions=True
+    )
+    assert isinstance(began[0], FlowTrouble) and "a walkthrough of yours plays on" in str(began[0])
+    assert isinstance(began[1], dict) and began[1]["isError"], "nor is it touched by a call of its own"
+    await second.close()
+    assert here.instance.driver is not None and here.instance.driver.sole, "what the first holds stays"
+    await first.look({})
+    # With steal the second has it, and the first ends.
+    taking = DeviceDriver(here.runtime, WHO, steal=True)
+    await taking.open(read_walkthrough(FILE), {})
+    with pytest.raises(FlowTrouble, match="Walkthrough took the device"):
+        await first.look({})
+    await first.close()
+    await taking.look({})
+    await taking.close()
+    assert here.instance.driver is None
+
+
+async def test_two_begun_at_the_same_moment_are_one(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "simulator")
+    drivers = [DeviceDriver(here.runtime, Caller(scope(), key=f"run-{at}", title=f"Run {at}")) for at in (1, 1, 2, 3)]
+    file = read_walkthrough("name: n\nsteps: [{see: x}]\n")
+    began = await asyncio.gather(*(driver.open(file, {}) for driver in drivers), return_exceptions=True)
+    assert [type(one) for one in began].count(FlowTrouble) == 3 and began.count(None) == 1
+    for driver, one in zip(drivers, began, strict=True):
+        if one is not None:
+            await driver.close()
+    assert here.instance.driver is not None
+    await drivers[began.index(None)].close()
+    assert here.instance.driver is None
+
+
+async def test_a_device_another_live_agent_works_on_is_refused_as_a_tool_is_there(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "simulator")
+    here.rig.config.set(device_selection="agent", device_exclusive="all")
+    await here.runtime.call(OTHER, "sim_snapshot", {})
+    here.driver = DeviceDriver(here.runtime, WHO, udid=here.udid)
+    refused = await here.play()
+    assert (refused.outcome, refused.cause) == ("not_judged", "no_device") and "in use by Agent nine" in refused.why
+    here.rig.config.set(device_exclusive="off")
+    assert (await here.play()).outcome == "passed", "where devices are shared freely it is shared"
+    here.rig.config.set(device_exclusive="all")
+    here.app.notes.clear()
+    here.driver = DeviceDriver(here.runtime, WHO, udid=here.udid, steal=True)
+    assert (await here.play()).outcome == "passed"
+    # Played, it leaves no agent of its own on the device: the others go on.
+    third = Caller(scope(), key="agent-3", title="Third")
+    here.rig.clock.advance(3600)
+    assert not (await here.runtime.call(third, "sim_act", TAP))["isError"]
+
+
+async def test_a_device_that_is_switched_off_stays_off(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "android")
+    backend = here.runtime.manager.backends["android"]
+    assert isinstance(backend, FakeAndroidBackend)
+    backend.running.clear()
+    result = await here.play()
+    assert (result.outcome, result.cause, result.exit_code) == ("not_judged", "no_device", 3)
+    assert "Pixel 9 is switched off, and playing a file starts no device" in result.why
+    assert here.runtime.manager.instances() == [] and backend.prepared == []
+
+
+async def test_what_is_kept_at_the_end_starts_no_device_that_was_stopped(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "simulator")
+    picture = here.driver.picture
+
+    async def stopped() -> bytes | None:
+        found = await picture()
+        await here.runtime.manager.stop(scope(), shutdown_device=True)
+        return found
+
+    here.driver.picture = stopped  # type: ignore[method-assign]
+    result = await here.play(FILE.replace("value: Milk", "value: Honey"), patience_ms=100)
+    assert result.outcome == "failed" and result.tries[0].log == ()
+    assert here.runtime.manager.instances() == []
+    ended = Bench(tmp_path / "ended", "simulator")
+    driver = await ended.opened()
+    for state in ("stopped", "failed"):
+        ended.instance.state = state
+        with pytest.raises(FlowTrouble, match="is not running"):
+            await driver.log()
+        assert ended.instance.state == state
+
+
+@pytest.mark.parametrize(
+    "step", ["hold: { button: New note }", "drag: { from: { text: Notes }, to: { button: New note } }"]
+)
+async def test_given_up_with_a_finger_down_it_goes_up(tmp_path: Path, step: str) -> None:
+    here = Bench(tmp_path, "simulator")
+    down, sleep = asyncio.Event(), here.sleep
+
+    async def stuck(seconds: float) -> None:
+        if here.app.hid_events:
+            down.set()
+            await asyncio.Event().wait()
+        await sleep(seconds)
+
+    here.runtime.actions._sleep = stuck
+    here.app.on_screen = lambda: [  # type: ignore[method-assign]
+        node("StaticText", "Notes", 300), node("Button", "New note", 80, x=300, w=100),
+    ]  # fmt: skip
+    playing = asyncio.create_task(here.play(f"name: n\napp: {APP}\nsteps:\n  - {step}\n"))
+    await asyncio.wait_for(down.wait(), 5)
+    playing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await playing
+    assert [event.phase for event in here.app.hid_events][-1] == "up" and here.instance.driver is None
+
+
+async def test_a_device_played_on_is_not_ended_as_idle_nor_for_room(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "simulator")
+    driver = await here.opened()
+    here.rig.clock.advance(3 * 3600)
+    assert await here.runtime.manager.reap() == [] and (await driver.look({})).things
+    here.rig.config.set(max_booted=1)
+    with pytest.raises(SimulatorUnavailable):
+        await here.runtime.manager.ensure(scope("tp-2"), "3AEF58CA-1341-4C5D-A09A-EEB4CCDA8BD5")
+    assert (await driver.look({})).things
+    await driver.close()
+    here.rig.clock.advance(3 * 3600)
+    assert await here.runtime.manager.reap() == [here.udid]
+
+
+async def test_a_device_whose_state_nobody_can_tell_is_asked_for_and_says_what_is_wrong(tmp_path: Path) -> None:
+    here = Bench(tmp_path, "android")
+    manager = here.runtime.manager
+
+    async def unknown(udid: str, config: Any) -> None:
+        raise DeviceControlError("adb does not answer")
+
+    manager.backends["android"].lookup = unknown  # type: ignore[method-assign]
+    assert await manager.switched_off(scope()) is None
+    assert (await here.play()).outcome == "passed", "what brings it up says what is wrong, if anything is"
+    here.rig.memory.forget(scope("tp-3"), False)
+    assert await manager.switched_off(scope("tp-3")) is None, "none is chosen"

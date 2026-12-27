@@ -47,7 +47,7 @@ from sim_mirror.core.device_logs import DeviceLogBook
 from sim_mirror.core.device_state import BASELINES_FILE, Baselines
 from sim_mirror.core.devices import DeviceDirectory
 from sim_mirror.core.drivers import Drivers, Held, changes_device, exclusive
-from sim_mirror.core.instance import READY, DeviceInstance
+from sim_mirror.core.instance import READY, DeviceInstance, Driver
 from sim_mirror.core.lanes import InvalidLane, in_lane
 from sim_mirror.core.mac_backend import MacBackend
 from sim_mirror.core.manager import DeviceManager, SimulatorUnavailable
@@ -540,9 +540,7 @@ class Runtime:
         if instance is None or instance.session is None:
             return refused(NOT_RUNNING, "unavailable", fields=True)
         caller = Caller(scope, key=f"person:{scope.id}", title=PERSON, person=True)
-        context = dataclasses.replace(
-            self.tool_context(caller), fields=True, named=instance.udid, per_agent=False, selections=None
-        )
+        context = self.tool_context(caller).alone_on(instance.udid)
         context = dataclasses.replace(context, config=dataclasses.replace(context.config, agent_observe=False))
         changing = changes_device(name, arguments) or arguments.get("baseline") == "reset"
         if changing and instance.busy:
@@ -645,6 +643,18 @@ class Runtime:
             note = self.drivers.take(caller, instance, exclusive=self._exclusive(caller, instance.udid), steal=steal)
             notes += [note] if note else []
         return notes
+
+    def hold(self, caller: Caller, instance: DeviceInstance, *, steal: bool) -> Driver:
+        """Keep a device to one long piece of work -- a walkthrough -- by the rules an agent's call goes by: refused
+        with `Held` where another agent holds it or works on it, unless it steals. What is answered is the hold: the
+        device is its own for as long as it stands there (`DeviceInstance.driver`), and `Drivers.release` ends it."""
+        working = self.selections.on(instance.udid, besides=caller.key)
+        free = self.drivers.holder(caller, instance) is None and not self.drivers.drives(caller, instance)
+        if working and free and not steal and self._exclusive(caller, instance.udid):
+            raise self._bound(instance.name, working[0])
+        self.drivers.take(caller, instance, exclusive=True, steal=steal, sole=True)
+        assert instance.driver is not None, "what was taken has a driver"
+        return instance.driver
 
     def _bound(self, device: str, occupant: Agent) -> Held:
         """The refusal of a device another live agent works on: who, and when it is free if that agent stays quiet."""

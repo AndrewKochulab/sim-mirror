@@ -15,9 +15,13 @@ from sim_mirror.api import Caller, DeviceDriver, FlowPlayer, read_walkthrough
 
 walkthrough = read_walkthrough(Path("add-a-note.yaml").read_bytes())
 driver = DeviceDriver(runtime, Caller(scope, key="run-7", title="Walkthrough"))
-result = await FlowPlayer(driver, places=["iphone"], secrets=os.environ.get).run(walkthrough)
+secrets = {"PASSWORD": os.environ["NOTES_TEST_PASSWORD"]}
+result = await FlowPlayer(driver, places=["iphone"], secrets=secrets.get).run(walkthrough)
 print(result.outcome, result.why)
 ```
+
+A file names the secrets it asks for, and it may be somebody else's. So give the player those meant for walkthroughs, by
+name, and never everything there is, such as `os.environ.get`.
 
 `run` answers the result. `play` answers each thing as it happens, for a view that follows along; its last event has the
 result:
@@ -52,7 +56,10 @@ them. `exit_code` is what a command would end with: 0 passed or flaky, 1 failed,
 - **What the driver cannot do is said**, and the walkthrough is not judged. Nothing is passed over in silence, except
   steps `only` for elsewhere and steps with `if`, which are listed as skipped.
 - **A secret is asked for by its name and never said.** `secrets` answers its value. It is left out of every event,
-  message and log line. A picture shows what the screen shows.
+  message and log line, and so is every piece of it of 8 letters or more. A picture shows what the screen shows. It is
+  never put into a link: a file that asks for that is not judged.
+- **It ends.** A try may take half an hour (`limit_s`), not counting while it is held, and begin 5,000 steps, those of its
+  parts counted. One that goes on longer is `not_judged`, `stopped`.
 
 ## On a device
 
@@ -60,11 +67,13 @@ them. `exit_code` is what a command would end with: 0 passed or flaky, 1 failed,
 agent's calls.
 
 - **On the device that was chosen**, for the scope or by the caller, or the one named with `udid`. None is made or started
-  because a file is played: with none chosen the result is `not_judged`, `no_device`.
+  because a file is played: with none chosen, or one that is switched off, the result is `not_judged`, `no_device`. A
+  macOS app is started, since that is what the file does there.
 - **Its app is started anew for each try**, the one `app` in the file names or the one the driver was given. That is so
   for a macOS app too: it is quit and opened. With neither, it begins where the device is.
-- **No agent may touch the device meanwhile**, and it is let go at the end. A device another agent works on is refused,
-  unless the driver was made with `steal`.
+- **No agent may touch the device meanwhile**, and it is let go at the end. A device another agent works on is refused as
+  a tool is there, unless the driver was made with `steal`. One that takes the device with `steal: true` ends the
+  walkthrough before the next thing is done, as `not_judged`, `gone`. On one device one walkthrough plays at a time.
 - **A person's touch in the viewer lets go of it at once.** The walkthrough ends as `not_judged`, `person`. A finger on a
   real phone's own glass is not seen, unless the host [pauses](embedding/python-fastapi.md) for it.
 - **It can** press, hold, type, press keys, drag, swipe, scroll, open links and start the app again; `hover`, a held key

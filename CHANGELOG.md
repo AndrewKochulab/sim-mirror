@@ -177,6 +177,10 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Fixed
 
+- A drag or a held finger that is given up halfway is lifted through idb and on Android too, as it was through the
+  native helper, and so are a button and a key: a device takes no other touch while a finger stays down.
+- An agent that starts a macOS app anew keeps it: before, another agent could take it at that moment without being told
+  who had it.
 - A page that answers with thousands of elements, endless numbers or line ends in its texts can no longer hold up a
   snapshot, break a call or write lines of its own into what an agent reads.
   [What a page answers](docs/web-content.md#in-a-snapshot).

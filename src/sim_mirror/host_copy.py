@@ -424,6 +424,10 @@ class HostCopy:
         """Why an agent's call that would change a device is refused: a person runs a check of their own on it."""
         return f"a person is checking {device} right now; call again when they are done."
 
+    def plays_already(self, device: str) -> str:
+        """Why a call of the agent whose own walkthrough plays on a device is refused there meanwhile."""
+        return f"a walkthrough of yours plays on {device}; call again when it has ended, or pass steal: true to end it."
+
     def device_bound(self, device: str, title: str, quiet_s: int) -> str:
         """Why a call that would change a device is refused: another live agent works on it (``device.exclusive``),
         and last called `quiet_s` ago."""
