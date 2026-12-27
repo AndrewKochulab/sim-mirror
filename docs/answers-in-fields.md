@@ -63,6 +63,7 @@ and may be worded anew in any release. The code stays:
 | `not_chosen` | Nobody has chosen a device, and `device.unchosen` is `ask`: the message names those there are |
 | `not_ready` | The device is still starting: the same call works in a moment |
 | `not_found` | What the call names is not there: a ref, a page, a file, a build, a baseline |
+| `not_met` | A step was played, and what its `expect` asks for did not come. The message says what was there instead |
 | `several` | What a step names is on the screen more than once. `alike` lists each, with where it is |
 | `changed` | The screen changed since the snapshot the ref is from: look again |
 | `covered` | Something is in front of it |

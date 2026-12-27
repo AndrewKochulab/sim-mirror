@@ -30,6 +30,10 @@ All notable changes to SimMirror are documented here. The format follows
   and make the checks. The routes come with `create_http_router`, so a host has them without a change, and the server's
   hello says `apps`, `state` and `checks` where there is something to offer.
   [What a person can ask for](docs/embedding/python-fastapi.md#what-a-person-can-ask-for).
+- A step of `sim_act` may say what must come of it: `{"tap": {"button": "Save"}, "expect": {"see": "Saved", "within":
+  "3s"}}`. The call goes on as soon as it is so, and fails, saying what was there instead, when it is not.
+  `{"scroll_to": {"row": "Berlin"}}` scrolls until something is on the screen.
+  [Checks in a step](docs/screen-understanding.md#checks-in-a-step).
 - `sim_app` lists the apps installed (`list`) and how the apps on its simulator crashed (`crashes`), and reads its log further
   back (`skip`).
 - `sim_test` takes more of what Xcode can do: `coverage` (how much of the app's code ran, and how that changed since the
