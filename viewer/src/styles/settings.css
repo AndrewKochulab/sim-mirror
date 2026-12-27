@@ -129,6 +129,10 @@
 
 .smv-settings-pages button[aria-selected="true"] {
   color: var(--smv-text);
+  background: color-mix(in srgb, var(--smv-text) 3.8%, var(--smv-surface));
+}
+
+.smv[data-look="light"] .smv-settings-pages button[aria-selected="true"] {
   background: color-mix(in srgb, var(--smv-text) 7%, var(--smv-surface));
 }
 
@@ -430,7 +434,8 @@
   cursor: default;
 }
 
-/* As wide as what it says: the words stand under the field too, unseen. */
+/* As wide as what it says: the words stand under the field too, unseen. The field's own width does not count: a browser
+   gives one about twenty letters, which on a phone leaves the setting's words no room. */
 .smv-number-value {
   display: inline-grid;
   min-width: 86px;
@@ -446,8 +451,8 @@
 
 .smv-number-value input {
   grid-area: 1 / 1;
-  width: 100%;
-  min-width: 0;
+  width: 0;
+  min-width: 100%;
   padding: 0;
   border-radius: 6px;
   background: none;
