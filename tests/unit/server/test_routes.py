@@ -152,7 +152,11 @@ async def test_a_person_picks_a_device_from_this_macs_simulators(tmp_path: Path)
 async def test_a_scope_that_cannot_have_a_simulator_is_refused_with_why(tmp_path: Path) -> None:
     site = served(tmp_path)
     site.rig.config.set(enabled=False)
-    off = {"detail": "The iOS Simulator is off for this project (`sim-mirror config`)."}
+    off = {
+        "detail": "The iOS Simulator is off for this project (`sim-mirror config`).",
+        "code": "switched_off",
+        "about": None,
+    }
     async with site.http() as http:
         for answer in (
             await http.post("/api/v1/scopes/tp-1"),

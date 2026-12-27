@@ -23,6 +23,7 @@ from sim_mirror.platform.adb import Adb, AdbDevice, AdbError
 from sim_mirror.platform.android_sdk import AndroidSdk, Avd, avds, find_sdk
 from sim_mirror.platform.emulator import Emulators
 from sim_mirror.platform.identifiers import EMULATOR_PREFIX, PHONE_PREFIX, android_id
+from sim_mirror.reasons import Reason
 from sim_mirror.seams import StateStore
 
 #: How long asking a running device about itself may take.
@@ -74,7 +75,7 @@ def runtime_label(release: str, sdk: str) -> str:
 
 #: What adb's states mean to a person, for one that cannot be used.
 STATE_DETAILS = {
-    "unauthorized": "allow USB debugging on the phone, then try again",
+    "unauthorized": Reason("allow USB debugging on the phone, then try again", "allow_debugging"),
     "offline": "it cannot be reached now: unplug it and plug it in again",
     "authorizing": "the phone is being asked to allow USB debugging",
     "connecting": "it is still being connected to",

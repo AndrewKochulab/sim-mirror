@@ -18,7 +18,7 @@ vi.mock('./h264-decoder', () => ({
 
 import { FakeSocket } from '../test-support/fake-socket'
 import {
-  CLOCK, DEVICE, FULL, HELLO, INPUT_CLOCK, RECT, VIEW_ONLY, behind, flush, loaded, frame, hear, live, pointer, said, setup, socket,
+  CLOCK, DEVICE, FULL, HELLO, INPUT_CLOCK, RECT, VIEW_ONLY, behind, flush, loaded, frame, hear, live, noted, pointer, said, setup, socket,
   started,
 } from '../test-support/viewer-harness'
 import { ACTIVE_MS, ONGOING_MS, THINK_AFTER_MS } from './agent-cursor'
@@ -89,9 +89,9 @@ describe('createViewer', () => {
     expect($('[data-smv-name]').textContent).toBe('iPhone 17 Pro')
     expect($<HTMLElement>('[data-smv-state]').dataset.state).toBe('booting')
     expect($('[data-smv-state]').textContent).toBe('Starting')
-    expect(said(view)).toBe('Starting iPhone 17 Pro… 2s')
+    expect(said(view)).toBe('Starting iPhone 17 Pro | 2 s. The first time takes longer')
     vi.advanceTimersByTime(1000)
-    expect(said(view)).toBe('Starting iPhone 17 Pro… 3s')
+    expect(said(view)).toBe('Starting iPhone 17 Pro | 3 s. The first time takes longer')
 
     socket().open()
     expect(socket().sent).toEqual([{ type: 'hello', v: 1, encodings: ['jpeg'] }])
@@ -105,7 +105,7 @@ describe('createViewer', () => {
     expect(view.encoding).toBe('jpeg')
     expect(view.hello).toEqual(HELLO)
     socket().message({ type: 'status', ...DEVICE })
-    expect($<HTMLElement>('[data-smv-empty]').hidden).toBe(true)
+    expect(said(view)).toBe('')
     expect($<HTMLCanvasElement>('[data-smv-canvas]').hidden).toBe(false)
     expect($('[data-smv-state]').textContent).toBe('Ready')
     expect($<HTMLElement>('[data-smv-mode]').hidden).toBe(true)
@@ -114,7 +114,7 @@ describe('createViewer', () => {
       connected: true,
     })
     vi.advanceTimersByTime(5000)
-    expect($<HTMLElement>('[data-smv-empty]').hidden).toBe(true)
+    expect(said(view)).toBe('')
     expect(view.device?.udid).toBe('U1')
 
     socket().message(frame(TAG_JPEG, 5))
@@ -142,7 +142,7 @@ describe('createViewer', () => {
     expect($('[data-smv-name]').textContent).toBe('iOS Simulator')
     // Still starting: the socket's first status says how the device stands.
     expect($('[data-smv-state]').textContent).toBe('Starting')
-    expect(said(view)).toBe('Starting the simulator…')
+    expect(said(view)).toBe('Starting the simulator | The first time takes longer')
     expect(view.el.dataset.placement).toBe('page')
   })
 
@@ -156,20 +156,20 @@ describe('createViewer', () => {
     await flush()
     // It said "Stopped" for as long as the start took: a whole boot.
     expect(pill()).toBe('Starting')
-    expect(said(view)).toBe('Starting the simulator…')
+    expect(said(view)).toBe('Starting the simulator | The first time takes longer')
     pending[0](started({ ...DEVICE, kind: 'physical', connection: 'usb' }))
     await flush()
     hear(HELLO, { ...DEVICE, kind: 'physical', connection: 'usb' })
     expect(pill()).toBe('Ready')
     behind(view, 'stop')!.click()
     // Let go: the pill no longer says "Ready" over a screen that is gone.
-    expect(pill()).toBe('Stopped')
+    expect(pill()).toBe('Let go')
     expect(view.device?.state).toBe('stopped')
-    expect(said(view)).toBe('The device is let go, as it was.Show the device')
+    expect(said(view)).toBe('Let go | It is as it was before. | Show it')
     $<HTMLButtonElement>('[data-smv="start"]').click()
     await flush()
     expect(pill()).toBe('Starting')
-    expect(said(view)).toBe('Starting the device…')
+    expect(said(view)).toBe('Starting iPhone 17 Pro | The first time takes longer')
     view.destroy()
   })
 
@@ -177,19 +177,19 @@ describe('createViewer', () => {
     const { view, $ } = await live()
     const tell = (device: Partial<Device>) => socket().message({ type: 'status', ...DEVICE, ...device })
     tell({ state: 'stalled', reason: 'The companion stopped' })
-    expect(said(view)).toBe('The companion stopped. Reconnecting…')
+    expect(said(view)).toBe('The companion stopped. | Connecting again')
     tell({ state: 'stalled', reason: 'The companion stopped.' })
-    expect(said(view)).toBe('The companion stopped. Reconnecting…')
+    expect(said(view)).toBe('The companion stopped. | Connecting again')
     expect(view.el.querySelector('[data-smv="start"]')).toBeNull()
     tell({ state: 'stalled' })
-    expect(said(view)).toBe('The simulator stopped answering. Reconnecting…')
+    expect(said(view)).toBe('It stopped answering. | Connecting again')
     tell({ state: 'failed', reason: 'Boot timed out' })
-    expect(said(view)).toContain('Boot timed out')
+    expect(said(view)).toBe('It could not start | Boot timed out | Try again')
     expect($('[data-smv="start"]').textContent).toBe('Try again')
     tell({ state: 'failed' })
-    expect(said(view)).toContain('The simulator could not start.')
+    expect(said(view)).toBe('It could not start | The simulator ended while it started. | Try again')
     tell({ state: 'stopped' })
-    expect($('[data-smv="start"]').textContent).toBe('Start the simulator')
+    expect($('[data-smv="start"]').textContent).toBe('Start it')
     expect($<HTMLCanvasElement>('[data-smv-canvas]').hidden).toBe(true)
   })
 
@@ -487,9 +487,11 @@ describe('createViewer', () => {
       ...HELLO, encodings: ['jpeg'], connector: 'simctl', capabilities: VIEW_ONLY,
       fallback_reason: 'idb_companion is not installed',
     }
-    const { canvas, $, onState } = await live({}, hello)
+    const { canvas, $, onState, view } = await live({}, hello)
+    expect(noted(view)).toBe('You can only look at this one | idb_companion is not installed')
+    // The note says it, so the foot does not offer it as well -- until the note is put away.
     const mode = $<HTMLElement>('[data-smv-mode]')
-    expect([mode.hidden, mode.title]).toEqual([false, 'idb_companion is not installed'])
+    expect(mode.hidden).toBe(true)
     expect($<HTMLButtonElement>('[data-smv="home"]').hidden).toBe(true)
     expect($<HTMLButtonElement>('[data-smv="lock"]').hidden).toBe(true)
     expect($<HTMLButtonElement>('[data-smv="appearance"]').hidden).toBe(false)
@@ -505,8 +507,11 @@ describe('createViewer', () => {
     $<HTMLButtonElement>('[data-smv="appearance"]').click()
     expect(socket().sent).toEqual([{ type: 'appearance', mode: 'dark' }])
     expect(onState).toHaveBeenLastCalledWith(expect.objectContaining({ connector: 'simctl', viewOnly: true }))
-    socket().message({ ...hello, fallback_reason: null })
-    expect(mode.title).toBe('The simctl connector shows the screen but cannot touch it.')
+    $<HTMLButtonElement>('[data-smv-note-close]').click()
+    expect([noted(view), mode.hidden, mode.textContent, mode.title]).toEqual(['', false, 'View only', 'idb_companion is not installed'])
+    view.destroy()
+    const plain = await live({}, { ...hello, fallback_reason: null })
+    expect(noted(plain.view)).toBe('You can only look at this one | The simctl connector shows the screen but cannot touch it.')
   })
 
   it('lists this Mac’s simulators, marks the one in use, and switches to another', async () => {
@@ -534,7 +539,7 @@ describe('createViewer', () => {
     expect(first.closed).toBe(true)
     expect(transport.start).toHaveBeenCalledTimes(2)
     expect(FakeSocket.instances).toHaveLength(2)
-    expect(said(view)).toBe('Starting iPhone 17 Pro… 2s')
+    expect(said(view)).toBe('Starting iPhone 17 Pro | 2 s. The first time takes longer')
   })
 
   it('closes the picker on Escape without the device hearing it, and gives focus back to its button', async () => {
@@ -679,32 +684,32 @@ describe('createViewer', () => {
     await flush()
     expect(stop).toHaveBeenLastCalledWith(false)
     expect(socket().closed).toBe(true)
-    expect(said(view)).toContain('its device keeps running for next time')
+    expect(said(view)).toBe('Let go | It keeps running for next time. | Show it')
     $<HTMLButtonElement>('[data-smv="start"]').click()
     await flush()
     expect(transport.start).toHaveBeenCalledTimes(2)
     socket().open()
     behind(view, 'shutdown')!.click()
     expect(stop).toHaveBeenLastCalledWith(true)
-    expect(said(view)).toContain('The device is shut down.')
+    expect(said(view)).toBe('It is not running | Starting takes about 10 seconds. | Start it')
   })
 
   it('says why the screen went away, whether trying again can help, and puts the pill in step', async () => {
     const { view, $ } = await live()
     const pill = () => $<HTMLElement>('[data-smv-state]').textContent
     socket().end(CLOSE_STOPPED, 'the simulator stopped')
-    expect(said(view)).toContain('The simulator stopped.')
-    expect($('[data-smv="start"]').textContent).toBe('Start the simulator')
+    expect(said(view)).toBe('It is not running | Starting takes about 10 seconds. | Start it')
+    expect($('[data-smv="start"]').textContent).toBe('Start it')
     expect(pill()).toBe('Stopped')
-    // Refused here is Failed, not Stopped: the device may be running. A reason is a sentence before "Reconnecting…".
+    // Refused here is Failed, not Stopped: the device may be running. A reason is a sentence.
     const ends: Array<[number, string, string, boolean, string]> = [
       [CLOSE_FORBIDDEN, 'Turned off in its settings', 'Turned off in its settings', true, 'Could not start'],
       [CLOSE_FORBIDDEN, '', 'The simulator is off here.', true, 'Could not start'],
       [CLOSE_UNSUPPORTED, 'protocol version 2 is not supported', 'protocol version 2 is not supported', true, 'Could not start'],
       [CLOSE_BAD_MESSAGE, '', 'This viewer and the server do not speak the same protocol.', true, 'Could not start'],
-      [1014, 'companion gone', "The simulator's screen closed: companion gone. Reconnecting…", false, 'Connecting again'],
-      [1014, 'BAD_TICKET!', "The simulator's screen closed: BAD_TICKET! Reconnecting…", false, 'Connecting again'],
-      [1006, '', 'The connection to the simulator ended. Reconnecting…', false, 'Connecting again'],
+      [1014, 'companion gone', "The simulator's screen closed: companion gone. | Connecting again", false, 'Connecting again'],
+      [1014, 'BAD_TICKET!', "The simulator's screen closed: BAD_TICKET! | Connecting again", false, 'Connecting again'],
+      [1006, '', 'The connection to the simulator ended. | Connecting again', false, 'Connecting again'],
     ]
     for (const [code, reason, message, retry, state] of ends) {
       view.el.querySelector<HTMLButtonElement>('[data-smv="start"]')?.click()
@@ -725,7 +730,7 @@ describe('createViewer', () => {
     const { view, transport, $ } = await live()
     const pill = () => $<HTMLElement>('[data-smv-state]').textContent
     socket().end(1006, '')
-    expect(said(view)).toBe('The connection to the simulator ended. Reconnecting…')
+    expect(said(view)).toBe('The connection to the simulator ended. | Connecting again')
     expect(pill()).toBe('Connecting again')
     vi.advanceTimersByTime(RECONNECT_MS[0] - 1)
     await flush()
@@ -754,7 +759,7 @@ describe('createViewer', () => {
     socket().message({ type: 'status', ...DEVICE, state: 'failed', reason: 'Boot timed out' })
     socket().end(1006, '')
     expect($('[data-smv="start"]').textContent).toBe('Try again')
-    expect(said(view)).toBe('Boot timed outTry again')
+    expect(said(view)).toBe('It could not start | Boot timed out | Try again')
     expect(pill()).toBe('Could not start')
     // One that stopped stays stopped.
     $<HTMLButtonElement>('[data-smv="start"]').click()
@@ -775,7 +780,7 @@ describe('createViewer', () => {
     }
     const starts = transport.start.mock.calls.length
     socket().end(CLOSE_RESTARTING, 'the simulator is restarting')
-    expect(said(view)).toBe('The simulator is restarting. Reconnecting…')
+    expect(said(view)).toBe('The simulator is restarting. | Connecting again')
     expect(view.el.querySelector('[data-smv="start"]')).toBeNull()
     expect($<HTMLElement>('[data-smv-state]').textContent).toBe('Connecting again')
     vi.advanceTimersByTime(RECONNECT_MS[0])
@@ -802,7 +807,7 @@ describe('createViewer', () => {
     const { view, transport } = await live()
     socket().message({ type: 'status', ...DEVICE, state: 'stopped' })
     socket().end(CLOSE_RESTARTING, 'the simulator is restarting')
-    expect(said(view)).toBe('The simulator is restarting. Reconnecting…')
+    expect(said(view)).toBe('The simulator is restarting. | Connecting again')
     vi.advanceTimersByTime(RECONNECT_MS[0])
     await flush()
     expect(transport.start).toHaveBeenCalledTimes(2)
@@ -828,7 +833,7 @@ describe('createViewer', () => {
     await flush()
     expect(vi.getTimerCount()).toBe(0)
     // What it said as the start was asked for, and no count of seconds after it was put away.
-    expect(said(away.view)).toBe('Starting the simulator…')
+    expect(said(away.view)).toBe('Paused while you looked elsewhere | The device goes on. Only its picture waits. | Show it')
     away.view.destroy()
   })
 
@@ -839,7 +844,7 @@ describe('createViewer', () => {
     start.mockRejectedValue(new Error('Failed to fetch'))
     socket().end(1006, '')
     for (const wait of RECONNECT_MS) {
-      expect(said(view)).toBe('The connection to the simulator ended. Reconnecting…')
+      expect(said(view)).toBe('The connection to the simulator ended. | Connecting again')
       expect(view.el.querySelector('[data-smv="start"]')).toBeNull()
       vi.advanceTimersByTime(wait)
       await flush()
@@ -1064,7 +1069,7 @@ describe('createViewer', () => {
     view.setActive(true)
     await flush()
     expect(FakeSocket.instances).toHaveLength(1)
-    expect($('[data-smv-empty]').textContent).toContain('Starting')
+    expect($('[data-smv-say]').textContent).toContain('Starting')
   })
 
   it('sends what was typed before going inactive', async () => {

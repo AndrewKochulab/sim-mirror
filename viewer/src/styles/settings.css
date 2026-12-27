@@ -212,22 +212,6 @@
   height: 34px;
   min-height: 0;
   padding: 0 16px;
-  border-radius: 8px;
-}
-
-.smv-settings .smv-btn-main {
-  color: var(--smv-on-accent);
-  background: linear-gradient(color-mix(in oklab, var(--smv-accent) 90%, white), var(--smv-accent));
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(0 0 0 / 0.25);
-}
-
-.smv-settings .smv-btn:hover:not(:disabled) {
-  filter: brightness(1.1);
-}
-
-.smv-settings .smv-btn:disabled {
-  opacity: 0.45;
-  cursor: default;
 }
 
 /* -- A setting: what it is, and its value at the end of the row. */
@@ -723,13 +707,7 @@
 }
 
 /* Under a finger. */
-.smv[data-touch] .smv-settings .smv-btn {
-  height: 36px;
-  padding: 0 16px;
-  border-radius: 18px;
-  font-size: 14px;
-  font-weight: var(--smv-weight-strong);
-}
+.smv[data-touch] .smv-settings .smv-btn { height: 36px; }
 
 /* The text of a field: smaller, and a phone's browser would zoom the page to it. A host that keeps its page from that
    sets its own size. */

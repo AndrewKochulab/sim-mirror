@@ -93,7 +93,7 @@ describe('a viewer’s look', () => {
     expect(view.el.dataset.look).toBe('light')
     $<HTMLButtonElement>('[data-smv-settings] [data-smv-setting] .smv-choice').click()
     ;[...view.el.querySelectorAll<HTMLElement>('[data-smv-settings] [data-pick]')].find((row) => row.textContent === 'dark')!.click()
-    $<HTMLButtonElement>('[data-smv-settings] footer .smv-btn-main').click()
+    $<HTMLButtonElement>('[data-smv-settings] footer .smv-btn[data-look="main"]').click()
     await flush()
     expect(changeSettings).toHaveBeenCalledOnce()
     expect(view.el.dataset.look).toBe('dark')

@@ -19,6 +19,7 @@ from sim_mirror.protocol import (
     agent_intent,
     frame,
     negotiate,
+    notice,
     parse,
     read_client_hello,
     read_frame,
@@ -29,6 +30,7 @@ from sim_mirror.protocol import (
     text_box,
 )
 from sim_mirror.protocol._generated import Device
+from sim_mirror.reasons import Reason, about
 
 
 def test_the_server_says_who_it_is_and_what_it_offers_once_each() -> None:
@@ -43,9 +45,16 @@ def test_the_server_says_who_it_is_and_what_it_offers_once_each() -> None:
         "connector": "idb",
         "capabilities": ["screenshot", "input_touch"],
         "fallback_reason": None,
+        "fallback_code": None,
     }
-    fallback = server_hello(encodings=["jpeg"], connector="simctl", capabilities=[], fallback_reason="no companion")
-    assert fallback["fallback_reason"] == "no companion"
+    fallback = server_hello(
+        encodings=["jpeg"],
+        connector="simctl",
+        capabilities=[],
+        fallback_reason="old",
+        fallback_code="helper_version",
+    )
+    assert (fallback["fallback_reason"], fallback["fallback_code"]) == ("old", "helper_version")
 
 
 def test_a_client_hello_keeps_the_encodings_this_server_knows_in_the_clients_order() -> None:
@@ -111,7 +120,15 @@ def test_events_carry_their_type_and_every_field() -> None:
         "buttons": [],
         "recording": None,
     }
-    assert status_event(device) == {"type": "status", **device}
+    assert status_event(device) == {"type": "status", **device, "code": None, "about": None}
+    full = {**device, "reason": Reason("Two run already.", "too_many", about(count=2))}
+    assert (status_event(full)["code"], (status_event(full)["about"] or {})["count"]) == ("too_many", 2)
+    assert notice("app_crashed", "It closed.", about(app="Groceries")) == {
+        "type": "notice",
+        "reason": "It closed.",
+        "code": "app_crashed",
+        "about": about(app="Groceries"),
+    }
     assert stream_start("h264") == {"type": "stream", "encoding": "h264"}
     intent = agent_intent(
         event_id="a1",

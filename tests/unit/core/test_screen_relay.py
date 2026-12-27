@@ -129,6 +129,7 @@ async def test_a_viewer_hears_the_device_sees_its_frames_and_its_touches_reach_i
         "connector": "idb",
         "capabilities": sorted(capability.value for capability in with_calls(FULL_CONTROL)),
         "fallback_reason": None,
+        "fallback_code": None,
     }
     assert socket.texts[1] == {"type": "stream", "encoding": "jpeg"}
     assert socket.texts[2]["type"] == "status" and socket.texts[2]["state"] == "ready"
@@ -691,10 +692,12 @@ async def test_a_viewers_pinch_reaches_a_device_that_takes_two_fingers_and_is_re
     socket.say({"type": "multi_touch", "phase": "down", "fingers": fingers})
     socket.say({"type": "multi_touch", "phase": "up", "fingers": fingers})
     await until(lambda: refusals(socket))
-    assert refusals(socket) == [
-        "The simulator did not take that: idb touches the screen with one finger at a time, so it cannot pinch or use "
-        "two fingers"
-    ]
+    [refused] = [text for text in socket.texts if text["type"] == "input_refused"]
+    assert refused == {
+        "type": "input_refused",
+        "reason": "idb touches the screen with one finger at a time, so it cannot pinch or use two fingers",
+        "code": "one_finger",
+    }
     assert one.hid_events == []
     socket.leave()
     await asyncio.wait_for(running, 2)

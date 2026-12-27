@@ -4,7 +4,7 @@
  * bigger by a person -- larger than the room, which then scrolls. The frame is drawn round the screen and covers nothing
  * of it but the corners a real one of its kind has round.
  */
-import type { Device, Size } from './protocol.generated'
+import type { DeviceKind, Size } from './protocol.generated'
 
 /** What a device looks like from outside. An old iPhone's screen has square corners, and its frame says so. */
 export type Shape = 'phone' | 'square-phone' | 'tablet' | 'android' | 'mac'
@@ -20,7 +20,7 @@ const ABOVE_AND_UNDER: Record<Room, number> = { wide: 134, narrow: 116, phone: 1
 const SMALLEST = 0.2
 const BIGGER = 1.35
 
-export function shapeOf(device: Pick<Device, 'kind'> | null, points: Size): Shape {
+export function shapeOf(device: { kind: DeviceKind | null } | null, points: Size): Shape {
   const short = Math.min(points.w, points.h)
   const long = Math.max(points.w, points.h)
   if (device?.kind === 'mac') return 'mac'
@@ -36,6 +36,13 @@ export function scaleOf(stage: Size, device: Size, room: Room, bigger: boolean):
   return Math.max(SMALLEST, fits * (bigger ? BIGGER : 1))
 }
 
+/** How large a screen a device has that has not said yet: that of the newest of its kind. */
+export function pointsOf(device: { kind: DeviceKind | null; name: string } | null): Size {
+  if (device?.kind === 'mac') return { w: 760, h: 500 }
+  if (device?.kind === 'android') return { w: 412, h: 915 }
+  return /ipad/i.test(device?.name ?? '') ? { w: 834, h: 1210 } : { w: 402, h: 874 }
+}
+
 export interface StageOptions {
   stage: HTMLElement
   /** The frame round the screen. */
@@ -49,7 +56,7 @@ export interface StageOptions {
 
 export interface Stage {
   /** The device shown, and its screen's shape. */
-  show(device: Device | null, points: Size): void
+  show(device: { kind: DeviceKind | null } | null, points: Size): void
   readonly bigger: boolean
   setBigger(on: boolean): void
   fit(): void
@@ -57,7 +64,7 @@ export interface Stage {
 }
 
 export function createStage({ stage, frame, note, room, onScale }: StageOptions): Stage {
-  let device: Device | null = null
+  let device: { kind: DeviceKind | null } | null = null
   let points: Size = { w: 0, h: 0 }
   let bigger = false
   let said = 0

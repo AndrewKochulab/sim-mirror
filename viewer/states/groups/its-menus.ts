@@ -7,6 +7,10 @@ export default {
   order: 30,
   states: [
     { id: 'mpick', title: 'Choosing a device', press: [['Open another device', 'Which device']] },
+    {
+      id: 'looking', title: 'Looking for devices', press: [['Open another device', 'Which device']],
+      transport: { devices: () => new Promise(() => undefined) },
+    },
     { id: 'mlook', title: 'How it looks', only: ['wide'], scene: { page: 'list' }, press: ['How it looks'] },
     {
       id: 'mplace', title: 'Where it is', only: ['wide'], scene: { page: 'shops' },

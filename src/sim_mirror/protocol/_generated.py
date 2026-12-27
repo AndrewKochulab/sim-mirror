@@ -382,6 +382,68 @@ SETTINGS_TARGETS: tuple[SettingsTarget, ...] = (
 )
 
 
+# Which reason a sentence is, for a viewer that has a few words of its own for it. A viewer shows the sentence
+# beside a code it does not know.
+ReasonCode = Literal[
+    "locked",
+    "untrusted",
+    "developer_mode_off",
+    "allow_debugging",
+    "incomplete_system",
+    "unplugged",
+    "in_use",
+    "too_many",
+    "switched_off",
+    "shut_down_elsewhere",
+    "no_desktop",
+    "no_xcode",
+    "unchosen",
+    "first_time",
+    "wireless",
+    "camera_denied",
+    "trust_developer",
+    "ui_automation_off",
+    "helper_version",
+    "presses_lost",
+    "one_finger",
+    "text_refused",
+    "app_crashed",
+    "app_hangs",
+    "app_not_installed",
+    "agent_waits",
+    "agent_moved",
+]
+REASON_CODES: tuple[ReasonCode, ...] = (
+    "locked",
+    "untrusted",
+    "developer_mode_off",
+    "allow_debugging",
+    "incomplete_system",
+    "unplugged",
+    "in_use",
+    "too_many",
+    "switched_off",
+    "shut_down_elsewhere",
+    "no_desktop",
+    "no_xcode",
+    "unchosen",
+    "first_time",
+    "wireless",
+    "camera_denied",
+    "trust_developer",
+    "ui_automation_off",
+    "helper_version",
+    "presses_lost",
+    "one_finger",
+    "text_refused",
+    "app_crashed",
+    "app_hangs",
+    "app_not_installed",
+    "agent_waits",
+    "agent_moved",
+)
+
+
 #: A fraction of the screen: 0 at its left or top edge, 1 at its right or bottom edge.
 Share = float
 
@@ -657,6 +719,8 @@ class ServerHello(TypedDict):
     capabilities: list[Capability]
     #: Why a connector other than the one asked for is in use; null otherwise.
     fallback_reason: str | None
+    #: Which reason `fallback_reason` is; null when it has no name. An older server does not send it.
+    fallback_code: ReasonCode | None
 
 
 class ClientHello(TypedDict):
@@ -1057,6 +1121,8 @@ class InputRefused(TypedDict):
     type: Literal["input_refused"]
     #: Why, said so a person can act on it.
     reason: str
+    #: Which reason it is; null when it has no name. An older server does not send it.
+    code: ReasonCode | None
 
 
 class TextBox(TypedDict):
@@ -1245,6 +1311,34 @@ class SettingsRefusal(TypedDict):
     confirmation: PendingConfirmation | None
 
 
+class ReasonAbout(TypedDict):
+    """What a reason speaks of, for a viewer's own words: null where it speaks of none.
+    """
+    #: The app's name.
+    app: str | None
+    #: The agent's title.
+    agent: str | None
+    #: The other agent's title.
+    other: str | None
+    #: Another device's name.
+    device: str | None
+    #: That device's UDID.
+    udid: str | None
+    #: How many there are.
+    count: int | None
+
+
+class Notice(TypedDict):
+    """Something a person should know about a device whose screen goes on: sent on the screen socket when it happens.
+    An older server does not send it.
+    """
+    type: Literal["notice"]
+    #: What happened, said so a person can act on it.
+    reason: str
+    code: ReasonCode
+    about: ReasonAbout | None
+
+
 class ScopeStatusStream(TypedDict):
     encoding: EncodingSetting
     fps: int
@@ -1268,6 +1362,10 @@ class ScopeStatus(TypedDict):
     enabled: bool
     #: Why the scope cannot have a simulator now; null when it can.
     reason: str | None
+    #: Which reason `reason` is, or else the device's; null when it has no name. An older server does not send it.
+    code: ReasonCode | None
+    #: What that reason speaks of. An older server does not send it.
+    about: ReasonAbout | None
     device: Device | None
     stream: ScopeStatusStream
     cursor: ScopeStatusCursor
@@ -1278,6 +1376,8 @@ class ScopeStatus(TypedDict):
     capabilities: list[Capability]
     #: Why a connector other than the one asked for is in use; null otherwise.
     fallback_reason: str | None
+    #: Which reason `fallback_reason` is; null when it has no name. An older server does not send it.
+    fallback_code: ReasonCode | None
     #: The UDID of the scope's own device: the one a viewer that names no device shows, and a person's pick
     #: replaces. Null while the scope has none yet. An older server does not send it.
     default_udid: str | None
@@ -1317,6 +1417,10 @@ class StatusEvent(Device):
     """How the device stands: sent on the screen socket after the stream starts, and whenever that changes.
     """
     type: Literal["status"]
+    #: Which reason `reason` is; null when it has no name. An older server does not send it.
+    code: ReasonCode | None
+    #: What that reason speaks of. An older server does not send it.
+    about: ReasonAbout | None
 
 
 class StreamStart(TypedDict):

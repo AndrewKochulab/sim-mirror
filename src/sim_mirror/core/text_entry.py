@@ -26,6 +26,7 @@ from dataclasses import dataclass
 
 from sim_mirror.core import gestures
 from sim_mirror.platform.keyboard import KeyboardCheck
+from sim_mirror.reasons import Reason
 
 #: The first iOS that refuses a paste SimMirror sends, without asking the person.
 PASTE_REFUSED_FROM = 27
@@ -56,6 +57,12 @@ async def text_entry(text: str, typing: str, keyboard_is_us: KeyboardCheck) -> T
     else:
         why = "the Mac's keyboard layout is not US or ABC"
     return TextEntry(gestures.paste(), text, why)
+
+
+def text_refusal(entry: TextEntry, runtime: str) -> Reason:
+    """Why a person's text that has to be pasted is not sent to a device that refuses a paste."""
+    said = f"This text has to be pasted, since {entry.why_pasted}, and {runtime} refuses that."
+    return Reason(f"{said} Use the keyboard on its screen.", "text_refused")
 
 
 def paste_refused(runtime: str) -> bool:

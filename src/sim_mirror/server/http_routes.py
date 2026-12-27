@@ -34,7 +34,7 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from sim_mirror.connectors.base import ConnectorError
@@ -47,6 +47,7 @@ from sim_mirror.core.touch import TouchRefused
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.identifiers import kind_of
 from sim_mirror.protocol import Agent
+from sim_mirror.reasons import about_of, code_of
 from sim_mirror.scope import Scope
 from sim_mirror.seams import Authenticator, Refused
 from sim_mirror.server.envelope import RuntimeSource, ok, running
@@ -80,6 +81,12 @@ class RecordingAsked(BaseModel):
     max_seconds: int | None = Field(default=None, ge=MAX_SECONDS[0], le=MAX_SECONDS[1])
     label: str | None = Field(default=None, min_length=1, max_length=LABEL_LENGTH)
     fps: Literal[30, 60, 120] | None = None
+
+
+def unavailable(exc: SimulatorUnavailable) -> JSONResponse:
+    """Why there is no device, and which of the known reasons it is, for a viewer to say it in its own words."""
+    reason = str(exc)
+    return JSONResponse({"detail": reason, "code": code_of(reason), "about": about_of(reason)}, exc.status)
 
 
 def create_http_router(runtime: RuntimeSource, auth: Authenticator, *, scope_param: str = SCOPE_PARAM) -> APIRouter:
@@ -127,15 +134,15 @@ def create_http_router(runtime: RuntimeSource, auth: Authenticator, *, scope_par
         current, scope, udid = await on_device(request, udid)
         return ok(await current.manager.status(scope, udid))
 
-    @router.post("")
-    async def simulator_start(request: Request, udid: str | None = Depends(which)) -> dict[str, Any]:
+    @router.post("", response_model=None)
+    async def simulator_start(request: Request, udid: str | None = Depends(which)) -> dict[str, Any] | JSONResponse:
         """Bring the scope's simulator -- or the one of its devices named -- up if it is not, and mint a ticket for its
         screen."""
         current, scope, udid = await on_device(request, udid)
         try:
             instance = await current.manager.ensure(scope, udid)
         except SimulatorUnavailable as exc:
-            raise HTTPException(exc.status, str(exc)) from exc
+            return unavailable(exc)
         ticket = current.manager.mint_ticket(instance, origin=origin_of(request.headers.get("origin")))
         return ok({**(await current.manager.status(scope, udid)), "ticket": ticket})
 
@@ -166,25 +173,25 @@ def create_http_router(runtime: RuntimeSource, auth: Authenticator, *, scope_par
         except (ActionError, ConnectorError) as exc:
             raise HTTPException(409, str(exc)) from exc
 
-    @router.get("/devices")
-    async def simulator_devices(request: Request) -> dict[str, Any]:
+    @router.get("/devices", response_model=None)
+    async def simulator_devices(request: Request) -> dict[str, Any] | JSONResponse:
         """The devices the scope could use, for a picker, with who works on each."""
         current, scope = await asked(request)
         try:
             listed = await current.manager.devices(scope)
         except SimulatorUnavailable as exc:
-            raise HTTPException(exc.status, str(exc)) from exc
+            return unavailable(exc)
         return ok({"devices": [{**choice, "agents": working(current, scope, choice["udid"])} for choice in listed]})
 
-    @router.put("/device")
-    async def simulator_choose(body: ChosenDevice, request: Request) -> dict[str, Any]:
+    @router.put("/device", response_model=None)
+    async def simulator_choose(body: ChosenDevice, request: Request) -> dict[str, Any] | JSONResponse:
         """Use this device as the scope's own from now on. The screens showing the old one are told it restarts, and
         come back by themselves -- on this one, unless they name a device of their own."""
         current, scope = await asked(request)
         try:
             await current.manager.choose(scope, body.udid, restarting=True)
         except SimulatorUnavailable as exc:
-            raise HTTPException(exc.status, str(exc)) from exc
+            return unavailable(exc)
         return ok({"udid": body.udid})
 
     @router.post("/device/settings")

@@ -32,6 +32,7 @@ from sim_mirror.platform.devicectl import Devicectl
 from sim_mirror.platform.simctl import Simctl
 from sim_mirror.platform.xcrun import XcrunRunner, run_xcrun
 from sim_mirror.protocol import DeviceKind
+from sim_mirror.reasons import because, joined
 from sim_mirror.seams import StateStore
 
 if TYPE_CHECKING:
@@ -179,12 +180,12 @@ class ConnectorRegistry:
         if usable:
             (connector, report), *rest = usable
             reasons = [reason for other in unavailable for reason in other.reasons]
-            return Selection(connector, report, fallback_reason=" ".join(reasons) or None, candidates=tuple(rest))
-        said = " ".join(reason for report in unavailable for reason in report.reasons) or "No connector is installed."
+            return Selection(connector, report, fallback_reason=joined(reasons) or None, candidates=tuple(rest))
+        said = joined(reason for report in unavailable for reason in report.reasons) or "No connector is installed."
         return Selection(
             None,
             unavailable[-1] if unavailable else None,
-            refusal=f"No connector can reach a simulator here. {said} {self._copy.doctor_hint}",
+            refusal=because(f"No connector can reach a simulator here. {said} {self._copy.doctor_hint}", said),
         )
 
     async def _for_kind(self, kind: DeviceKind, config: SimConfig) -> Selection:
@@ -203,11 +204,11 @@ class ConnectorRegistry:
         if usable:
             (connector, report), *rest = usable
             return Selection(connector, report, candidates=tuple(rest))
-        said = " ".join(reason for report in unavailable for reason in report.reasons) or "No connector is installed."
+        said = joined(reason for report in unavailable for reason in report.reasons) or "No connector is installed."
         return Selection(
             None,
             unavailable[-1] if unavailable else None,
-            refusal=f"No connector can reach {KIND_NAMES[kind]} here. {said} {self._copy.doctor_hint}",
+            refusal=because(f"No connector can reach {KIND_NAMES[kind]} here. {said} {self._copy.doctor_hint}", said),
         )
 
     async def _named(self, name: str, config: SimConfig) -> Selection:
@@ -225,7 +226,9 @@ class ConnectorRegistry:
         report = await connector.probe(config)
         if report.available:
             return Selection(connector, report)
-        reasons = " ".join(report.reasons)
+        reasons = joined(report.reasons)
         return Selection(
-            None, report, refusal=f"The {name} connector cannot be used here. {reasons} {self._copy.doctor_hint}"
+            None,
+            report,
+            refusal=because(f"The {name} connector cannot be used here. {reasons} {self._copy.doctor_hint}", reasons),
         )

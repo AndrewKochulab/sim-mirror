@@ -9,6 +9,7 @@
  */
 import type { Note } from './note'
 import type { Device, DeviceChoice } from './protocol.generated'
+import { said } from './reasons'
 import type { StatusView } from './status-view'
 import { opened, type OpenDevice } from './top'
 import type { SimMirrorTransport } from './transport'
@@ -66,7 +67,7 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
   /** What the list of devices says of one that was not seen yet. */
   function described(device: OpenDevice, udid: string | null): OpenDevice {
     const choice = listed.find((one) => one.udid === udid)
-    return choice ? { ...device, udid, name: choice.name, kind: choice.kind } : device
+    return choice ? { ...device, udid, name: choice.name, kind: choice.kind, connection: choice.connection } : device
   }
 
   const at = (pin: string | null) => all.findIndex((device) => device.pin === pin)
@@ -86,7 +87,7 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
   async function connect(): Promise<void> {
     left = stream.device
     stream.close()
-    status.say('Switching devices…')
+    status.say(said.switching())
     await stream.connect()
   }
 
@@ -142,8 +143,8 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
       listed = await listing
       own = (await standing)?.default_udid ?? null
       all = all.map((device) => {
-        // One that follows the scope's own while another is shown is whichever that now is.
-        return described(device, device.pin === null && pinned !== null ? own ?? device.udid : device.udid)
+        // One that follows the scope's own while another is shown, or that was never there, is whichever that now is.
+        return described(device, device.pin === null && (pinned !== null || device.udid === null) ? own ?? device.udid : device.udid)
       })
       onChange()
       return [...listed]

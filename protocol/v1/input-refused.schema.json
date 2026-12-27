@@ -6,7 +6,11 @@
   "type": "object",
   "properties": {
     "type": { "const": "input_refused" },
-    "reason": { "type": "string", "description": "Why, said so a person can act on it." }
+    "reason": { "type": "string", "description": "Why, said so a person can act on it." },
+    "code": {
+      "oneOf": [{ "$ref": "status.schema.json#/$defs/ReasonCode" }, { "type": "null" }],
+      "description": "Which reason it is; null when it has no name. An older server does not send it."
+    }
   },
-  "required": ["type", "reason"]
+  "required": ["type", "reason", "code"]
 }

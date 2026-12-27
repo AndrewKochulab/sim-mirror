@@ -1,0 +1,172 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* A dialog over the view (dialog.ts), and what stands in the one that sets touch up (touch-dialog.ts). */
+.smv-dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 22;
+  background: rgb(0 0 0 / 0.55);
+  animation: smv-fade 160ms linear;
+}
+
+.smv-dialog[hidden] { display: none; }
+
+.smv-dialog-box {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(420px, calc(100% - 32px));
+  max-height: calc(100% - 48px);
+  padding: 22px 22px 16px;
+  overflow: hidden auto;
+  border-radius: 18px;
+  background: var(--smv-surface);
+  box-shadow: inset 0 0 0 1px var(--smv-border), var(--smv-shadow);
+  transform: translate(-50%, -50%);
+  overflow-wrap: anywhere;
+}
+
+.smv-dialog h2 {
+  margin: 0;
+  padding-right: 30px;
+  font-size: 17px;
+  font-weight: var(--smv-weight-strong);
+  letter-spacing: -0.012em;
+}
+
+.smv-dialog-box > p {
+  margin: 5px 0 0;
+  color: var(--smv-text-muted);
+}
+
+.smv-dialog-cross {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+}
+
+.smv-dialog-ways {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.smv-dialog-ways .smv-btn {
+  min-height: 32px;
+}
+
+/* -- Who signs. */
+.smv-signed {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0 0;
+}
+
+.smv-signed dt {
+  color: var(--smv-text-muted);
+  font-size: var(--smv-font-size-small);
+}
+
+.smv-signed dd {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--smv-field);
+}
+
+.smv-signed dd span { color: var(--smv-text-quiet); }
+
+/* -- What went wrong last time. */
+.smv-dialog-note {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 11px 13px;
+  border-radius: 12px;
+  background: color-mix(in oklab, var(--smv-danger) 9%, transparent);
+}
+
+.smv-dialog-note > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  color: var(--smv-danger);
+}
+
+.smv-dialog-note p {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+}
+
+.smv-dialog-note strong { font-weight: var(--smv-weight-medium); }
+
+.smv-dialog-note span {
+  color: var(--smv-text-muted);
+  font-size: var(--smv-font-size-small);
+}
+
+/* -- How far it is. */
+.smv-steps {
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.smv-steps li {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-height: 40px;
+}
+
+.smv-steps li > :is(svg, i) {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.smv-steps li[data-how="done"] > svg { color: var(--smv-success); }
+
+.smv-steps .smv-later {
+  border: 1.5px solid var(--smv-border-strong);
+  border-radius: 50%;
+}
+
+.smv-steps p {
+  display: grid;
+  margin: 0;
+}
+
+.smv-steps strong { font-weight: 400; }
+.smv-steps li[data-how="later"] strong { color: var(--smv-text-quiet); }
+
+.smv-steps span {
+  color: var(--smv-text-quiet);
+  font-size: var(--smv-font-size-small);
+}
+
+/* -- On a phone it comes up from the foot, and its buttons are as wide as it is. */
+.smv[data-room="phone"] .smv-dialog-box {
+  inset: auto 8px 8px;
+  top: auto;
+  width: auto;
+  max-height: 82%;
+  padding: 22px 22px 26px;
+  border-radius: 34px;
+  transform: none;
+  animation: smv-sheet 420ms var(--smv-ease-sheet);
+}
+
+.smv[data-room="phone"] .smv-dialog-ways {
+  flex-direction: column-reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv[data-room="phone"] .smv-dialog-box { animation: none; }
+}

@@ -14,6 +14,7 @@ from sim_mirror.connectors.registry import Selection
 from sim_mirror.core.availability import Verdict
 from sim_mirror.core.reaper import Reaper
 from sim_mirror.core.status import scope_status
+from sim_mirror.host_copy import HostCopy
 from sim_mirror.testing.fakes import FakeConnector
 from sim_mirror.testing.rig import DeviceRig
 
@@ -95,6 +96,18 @@ def test_a_status_before_any_device_says_what_the_connector_chosen_can_do() -> N
     bare = scope_status(Verdict(config, "not a Mac"), None, 0.0)
     assert bare["connector"] is None and bare["fallback_reason"] is None
     assert Verdict(config, None).connector is None
+
+
+def test_a_status_names_its_reason_and_why_a_lesser_connector_is_used() -> None:
+    config = SimConfig.defaults()
+    off = scope_status(Verdict(config, HostCopy().off()), None, 0.0)
+    assert (off["code"], off["about"], off["fallback_code"]) == ("switched_off", None, None)
+    old = HostCopy().helper_mismatch("/helper", "3.13", "3.14")
+    report = ConnectorReport("idb", True, frozenset())
+    lesser = scope_status(
+        Verdict(config, None, Selection(FakeConnector("idb"), report, fallback_reason=old)), None, 0.0
+    )
+    assert (lesser["code"], lesser["fallback_code"]) == (None, "helper_version")
 
 
 def test_a_status_says_how_the_viewer_is_drawn() -> None:

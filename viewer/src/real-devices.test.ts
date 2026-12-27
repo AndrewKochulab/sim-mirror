@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeSocket } from '../test-support/fake-socket'
 import { settingsView, section } from '../test-support/settings'
 import {
-  CLOCK, DEVICE, FULL, HELLO, VIEW_ONLY, behind, flush, loaded, heads, live, said, setup, socket,
+  CLOCK, DEVICE, FULL, HELLO, VIEW_ONLY, behind, flush, loaded, heads, live, noted, said, setup, socket, NOTE,
 } from '../test-support/viewer-harness'
 import { TEXT_SIZES, createDisplayMenu } from './display-menu'
 import { createNote } from './note'
@@ -86,7 +86,7 @@ describe('the picker', () => {
     const { view } = await live()
     socket().message({ type: 'status', ...PHONE })
     behind(view, 'stop')!.click()
-    expect(said(view)).toContain('The device is let go, as it was.')
+    expect(said(view)).toBe('Let go | It is as it was before. | Show it')
   })
 })
 
@@ -102,17 +102,16 @@ describe('a real device in the bar', () => {
     socket().message({ type: 'status', ...PHONE, connection: null })
     expect(what.textContent).toBe(`${PHONE.runtime}, not connected`)
     socket().message({ type: 'status', ...PHONE, state: 'failed', reason: null })
-    expect(said(view)).toContain('The device could not start.')
+    expect(said(view)).toBe('It could not start | The device ended while it started. | Try again')
     socket().message({ type: 'status', ...PHONE, state: 'stalled', reason: null })
-    expect(said(view)).toContain('The device stopped answering. Reconnecting…')
+    expect(said(view)).toBe('It stopped answering. | Connecting again')
     socket().message({ type: 'status', ...PHONE, state: 'stopped' })
-    expect(said(view)).toContain('The device is stopped.')
-    expect($<HTMLButtonElement>('[data-smv-empty] [data-smv="start"]').textContent).toBe('Show the device')
+    expect(said(view)).toBe('It is not running | Unlock it, and leave the cable in. | Show it')
     socket().message({ type: 'status', ...DEVICE, state: 'stopped' })
-    expect($<HTMLButtonElement>('[data-smv-empty] [data-smv="start"]').textContent).toBe('Start the simulator')
+    expect(said(view)).toBe('It is not running | Starting takes about 10 seconds. | Start it')
   })
 
-  it('opens the settings where what would let it be touched is set, from the view-only badge', async () => {
+  it('opens the settings where what would let it be touched is set, from the note over it', async () => {
     const settings = vi.fn(async () => settingsView({
       sections: [
         section('', 'General'),
@@ -120,23 +119,24 @@ describe('a real device in the bar', () => {
         section('real_devices', 'Real devices'),
       ],
     }))
-    const { $ } = await live({ transport: { settings, changeSettings: vi.fn() } }, {
+    const { $, view } = await live({ transport: { settings, changeSettings: vi.fn() } }, {
       ...HELLO, connector: 'iphone', capabilities: VIEW_ONLY,
       fallback_reason: 'Touching and reading it needs WebDriverAgent: `sim-mirror wda setup`.',
     })
     socket().message({ type: 'status', ...PHONE })
-    const mode = $<HTMLButtonElement>('[data-smv="mode"]')
-    expect(mode.hidden).toBe(false)
-    expect(mode.title).toContain('WebDriverAgent')
-    mode.click()
+    expect(noted(view)).toContain('Touching and reading it needs WebDriverAgent')
+    // The foot does not offer what the note does.
+    expect($<HTMLButtonElement>('[data-smv="mode"]').hidden).toBe(true)
+    const toSettings = () => $<HTMLButtonElement>('[data-smv="settings-at"]').click()
+    toSettings()
     await loaded()
     const selected = () => $<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent
     expect(selected()).toBe('Real devices')
     socket().message({ type: 'status', ...DEVICE })
-    mode.click()
+    toSettings()
     await loaded()
     expect(selected()).toBe('Connectors')
-    mode.click()
+    toSettings()
     await loaded()
     expect(settings).toHaveBeenCalledTimes(1)
   })
@@ -272,7 +272,7 @@ describe('recording', () => {
     const noteEl = document.createElement('div')
     const control = createRecordingControl({
       button: document.createElement('button'), clock: document.createElement('span'), noteEl,
-      note: createNote(noteEl, lucideSvg), icon: lucideSvg, root, sizeToggle, sizePanel, layers: createLayers(),
+      note: createNote(noteEl, NOTE), icon: lucideSvg, root, sizeToggle, sizePanel, layers: createLayers(),
       transport: { startRecording: vi.fn(), stopRecording: vi.fn(), recordingFile: vi.fn() },
     })
     control.offer(true)
@@ -385,7 +385,7 @@ describe('recording', () => {
     const button = document.createElement('button')
     const noteEl = document.createElement('div')
     const control = createRecordingControl({
-      button, clock: document.createElement('span'), noteEl, note: createNote(noteEl, lucideSvg), icon: lucideSvg,
+      button, clock: document.createElement('span'), noteEl, note: createNote(noteEl, NOTE), icon: lucideSvg,
       root: document.createElement('div'), sizeToggle: document.createElement('button'),
       sizePanel: document.createElement('div'), layers: createLayers(),
       transport: { startRecording: vi.fn(), stopRecording: vi.fn(), recordingFile: vi.fn() },
@@ -500,7 +500,7 @@ describe('the Display menu, on its own', () => {
     document.body.append(root)
     const changeDevice = vi.fn(async () => 'done')
     const made = createDisplayMenu({
-      root, toggle, panel, layers: createLayers(), note: createNote(noteEl, lucideSvg), icon: lucideSvg,
+      root, toggle, panel, layers: createLayers(), note: createNote(noteEl, NOTE), icon: lucideSvg,
       changeDevice,
     })
     toggle.addEventListener('click', () => made.open())
@@ -528,7 +528,7 @@ describe('the Display menu, on its own', () => {
 describe('the note', () => {
   it('shows text as text, closes, and hides when asked', () => {
     const el = document.createElement('div')
-    const note = createNote(el, lucideSvg)
+    const note = createNote(el, NOTE)
     note.sayText('<b>not bold</b>')
     expect(el.hidden).toBe(false)
     expect(el.querySelector('b')).toBeNull()

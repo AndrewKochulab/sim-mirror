@@ -19,7 +19,7 @@ tools for a Gradle project.
    Android Studio's own, `~/Library/Android/sdk`.
 2. Make an emulator in Android Studio's **Device Manager**, or plug in a phone with
    [USB debugging](https://developer.android.com/studio/debug/dev-options) on and allow this Mac when it asks.
-3. Pick it in the viewer, or `sim-mirror devices choose <udid>`. The viewer's **Set up touch** badge fetches scrcpy's
+3. Pick it in the viewer, or `sim-mirror devices choose <udid>`. The note over it, **Set it up**, fetches scrcpy's
    server once, so the screen is live; `sim-mirror android setup` does the same from a terminal.
 
 Android needs no Xcode: on a Mac with the SDK and no Xcode, the doctor warns of Xcode rather than failing, and the
@@ -53,8 +53,8 @@ it is. The bar has the buttons an Android device has: **Back**, **Home**, **Rece
 **Shut it down**, behind the dots, is offered for an emulator, never for a phone. **How it looks** offers a demo status
 bar, text size, contrast and less motion, as on a real iPhone.
 
-A device shown through adb alone has the **Set up touch** badge: it fetches scrcpy's server, and the viewer switches to
-the live screen without picking the device again.
+Over a device shown through adb alone a note says so, with **Set it up**: it fetches scrcpy's server, and the viewer
+switches to the live screen without picking the device again. Put away, the same stands in the foot as **Set up touch**.
 
 ## For an agent
 

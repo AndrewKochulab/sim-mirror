@@ -1,6 +1,7 @@
 # Troubleshooting
 
-Start with `sim-mirror doctor`: most problems show up there with a fix. Logs are in `~/Library/Logs/SimMirror`.
+Start with `sim-mirror doctor`: most problems show up there with a fix. Logs are in `~/Library/Logs/SimMirror`. What each
+sentence in the viewer means is in [What the viewer says](what-the-viewer-says.md).
 
 ## Taps do nothing
 
@@ -85,7 +86,7 @@ tap on them works as on anything else. See [Connectors](connectors.md#merging-xc
 
 ## The viewer is view-only
 
-The viewer says it is a mirror, and agents are told `sim_act` needs a connector that can touch the screen.
+The viewer says *You can only look at this one*, and agents are told `sim_act` needs a connector that can touch the screen.
 
 With `connectors.preferred = "mcpbridge"` that is by design: it reads the screen but does not touch it. Otherwise,
 SimMirror fell back to the `simctl` connector because neither the native helper nor idb_companion could be used; the
@@ -163,10 +164,10 @@ when a viewer's stream of it fails -- the viewer says "the simulator was shut do
 agent is told "The device is shut down. sim_device boot starts it." rather than simctl's own words, and quitting an app
 there is done already: nothing runs on a device that is off.
 
-## The viewer says the simulator is off
+## The viewer says that devices are switched off here
 
 `enabled` is `false` for this scope (`sim-mirror config get enabled`), and the screen socket was closed with 4403.
-Switch it on with `sim-mirror config set enabled true`.
+Press **Switch them on**, or switch it on with `sim-mirror config set enabled true`.
 
 ## An iframe stays blank
 

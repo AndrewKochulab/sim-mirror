@@ -25,6 +25,7 @@ from sim_mirror.daemon import passes, tokens
 from sim_mirror.daemon.app import build_daemon, create_app
 from sim_mirror.platform.simctl import Device
 from sim_mirror.protocol import _generated
+from sim_mirror.reasons import about
 from sim_mirror.testing.asgi import HOST
 from sim_mirror.testing.fakes import no_wait
 from sim_mirror.testing.rig import DeviceRig
@@ -154,6 +155,12 @@ def test_what_the_server_builds_matches_the_schemas() -> None:
     text.validate(wire(protocol.screen_text("t2")))
     refused = validator("input-refused.schema.json")
     refused.validate(wire(protocol.input_refused("the simulator is not ready for touches yet")))
+    refused.validate(wire(protocol.input_refused("one finger only", "one_finger")))
+    notices = validator("status.schema.json", "Notice")
+    notices.validate(wire(protocol.notice("app_crashed", "It closed by itself.")))
+    notices.validate(wire(protocol.notice("agent_moved", "Codex went on.", about(agent="Codex", udid="U"))))
+    with pytest.raises(ValidationError):
+        notices.validate({"type": "notice", "reason": "?", "code": "no_such_reason", "about": None})
     with pytest.raises(ValidationError):
         refused.validate({"type": "input_refused"})
 
@@ -177,6 +184,8 @@ def test_a_device_choice_says_who_works_on_it_and_a_status_which_device_is_the_s
     status = {
         "enabled": True,
         "reason": None,
+        "code": None,
+        "about": None,
         "device": None,
         "stream": {"encoding": "auto", "fps": 30},
         "cursor": {"enabled": True, "lead_ms": 250},
@@ -184,6 +193,7 @@ def test_a_device_choice_says_who_works_on_it_and_a_status_which_device_is_the_s
         "connector": "idb",
         "capabilities": [],
         "fallback_reason": None,
+        "fallback_code": None,
         "default_udid": "00000000-0000-0000-0000-000000000001",
     }
     statuses = validator("status.schema.json", "ScopeStatus")

@@ -5,7 +5,8 @@
  * A group of them is one file in `groups/`, found by itself: a new part of the viewer brings its states in a file of its
  * own, and changes none that is there.
  */
-import type { Capability, ClientInput, Device, DeviceChoice } from '../src/protocol.generated'
+import type { Capability, ClientInput, DeviceChoice, Encoding, ReasonAbout, ReasonCode } from '../src/protocol.generated'
+import type { Standing } from '../src/status-view'
 import type { SimMirrorTransport } from '../src/transport'
 import type { Placement } from '../src/viewer'
 import type { Scene } from './groceries'
@@ -27,7 +28,7 @@ export interface State {
   id: string
   title: string
   /** What differs from an iPhone's simulator that is ready. */
-  device?: Partial<Device>
+  device?: Partial<Standing>
   /** What the drawn screen shows; the app's lists when it does not say. */
   scene?: Partial<Scene>
   capabilities?: readonly Capability[]
@@ -35,10 +36,20 @@ export interface State {
   devices?: readonly DeviceChoice[]
   /** The scope's own device, when it is not the one shown. */
   own?: string
+  /** The device the view is for, by UDID, when it does not follow the scope's own. */
+  pinned?: string
   /** What the server says after the device: an agent's step, input refused. */
   says?: readonly object[]
-  /** The start is refused, with these words. */
-  refused?: string
+  /** The start is refused: with these words, for one of the known reasons, or as something else than the server answers. */
+  refused?: string | Error | { code: ReasonCode; about?: Partial<ReasonAbout> }
+  /** Why the connector is not the one asked for. */
+  fallback?: { reason: string; code: ReasonCode | null }
+  /** What the server can send, when not only pictures. */
+  encodings?: readonly Encoding[]
+  /** The page is SimMirror's own, opened from a terminal. */
+  terminal?: boolean
+  /** Nobody looks at it any more. */
+  left?: boolean
   /** Calls that answer otherwise -- or, `undefined`, are not there; made anew for each drawing where they count. */
   transport?: Partial<SimMirrorTransport> | (() => Partial<SimMirrorTransport>)
   /** What is pressed, one after another, by what each button is called; where the forms call it differently, all its

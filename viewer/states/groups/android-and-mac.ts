@@ -2,7 +2,7 @@
 /** Android and Mac: devices with other buttons, another frame, or none. */
 import type { Device } from '../../src/protocol.generated'
 import type { Group } from '../state'
-import { EVERYTHING } from '../stand-in'
+import { about, EVERYTHING } from '../stand-in'
 
 const BUTTONS: Device['buttons'] = ['back', 'home', 'app_switch', 'lock', 'volume_down', 'volume_up']
 const PIXEL: Partial<Device> = {
@@ -29,6 +29,12 @@ export default {
     {
       id: 'slow', title: 'A phone without scrcpy', device: GALAXY, scene: { shell: 'android' }, connector: 'adb',
       capabilities: EVERYTHING.filter((one) => one !== 'stream_h264' && one !== 'input_multitouch'),
+    },
+    { id: 'adbauth', title: 'The phone asks first', pinned: 'C2', refused: { code: 'allow_debugging' } },
+    { id: 'avd', title: 'An emulator that is not complete', pinned: 'C1', refused: { code: 'incomplete_system' } },
+    {
+      id: 'hang', title: 'The app does not answer', device: PIXEL, scene: { shell: 'android', page: 'list' },
+      says: [{ type: 'notice', reason: 'It hangs.', code: 'app_hangs', about: about({ app: 'Groceries', count: 10 }) }],
     },
     {
       id: 'mac', title: 'A Mac app', scene: { shell: 'mac', page: 'list' }, connector: 'mac', capabilities: OF_AN_APP,

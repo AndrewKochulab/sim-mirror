@@ -17,6 +17,7 @@ from sim_mirror.connectors.registry import ConnectorContext
 from sim_mirror.connectors.simctl.capture import SimctlScreen
 from sim_mirror.platform.simctl import Simctl
 from sim_mirror.platform.xcrun import xcrun_binary
+from sim_mirror.reasons import Reason
 
 NAME = "simctl"
 CAPABILITIES = frozenset(
@@ -38,7 +39,7 @@ CAPABILITIES = frozenset(
 )
 #: How often a whole screenshot can be taken and sent: more is wasted work.
 FPS_LIMIT = 4
-NO_XCRUN = "Xcode command-line tools are not installed (no xcrun)."
+NO_XCRUN = Reason("Xcode command-line tools are not installed (no xcrun).", "no_xcode")
 
 
 def _has_xcrun() -> bool:

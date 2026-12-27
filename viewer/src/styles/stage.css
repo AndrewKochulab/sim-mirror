@@ -37,8 +37,9 @@
   scrollbar-width: none;
 }
 
-.smv-room:has(.smv-canvas[hidden]) {
-  visibility: hidden;
+/* With no device to draw there is none of what belongs to one either. */
+.smv-stage[data-blank] :is(.smv-room, .smv-bar, .smv-foot) {
+  display: none;
 }
 
 /* The device: a metal edge round a black one, both as large as the device is drawn (`--smv-scale`). */
@@ -160,24 +161,6 @@
 @keyframes smv-fade-out {
   from { opacity: 1; }
   to { opacity: 0; }
-}
-
-/* -- In place of the device, while there is none to see. */
-.smv-empty {
-  position: absolute;
-  inset: 0 0 66px;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 14px;
-  padding: 24px;
-  color: var(--smv-text-muted);
-  text-align: center;
-}
-
-.smv-empty p {
-  max-width: 42ch;
-  margin: 0;
 }
 
 /* -- Menus. Each stands at its button (popover.ts). */

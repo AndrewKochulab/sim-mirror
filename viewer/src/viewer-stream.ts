@@ -17,10 +17,12 @@ import { createH264Sink, type H264Sink } from './h264-decoder'
 import {
   CLOSE_BAD_MESSAGE, CLOSE_FORBIDDEN, CLOSE_RESTARTING, CLOSE_STOPPED, CLOSE_UNSUPPORTED, PROTOCOL_VERSION, TAG_H264,
   TAG_JPEG, type Capability, type ClientHello, type ClientInput, type Device, type DeviceState, type Encoding,
-  type ServerHello, type Size, type Started,
+  type ReasonCode, type ServerHello, type Size, type Started,
 } from './protocol.generated'
+import { said, wordsOf, type About, type Offers, type Reason, type Words } from './reasons'
+import { refusalWords } from './refusal'
 import type { FrameObserver, ScreenCanvas } from './screen-canvas'
-import { readDevice, sentence, type Offer, type StatusView } from './status-view'
+import { readDevice, sentence, type Standing, type StatusView } from './status-view'
 import { readScreenText, type TextOverlayHandle } from './text-overlay'
 import { createTicketedSocket } from './ticketed-socket'
 import type { SimMirrorTransport } from './transport'
@@ -41,7 +43,14 @@ export function readServerHello(body: Record<string, unknown>): ServerHello | nu
     type: 'hello', v: PROTOCOL_VERSION, server: typeof body.server === 'string' ? body.server : '',
     encodings: body.encodings as Encoding[], connector: body.connector,
     capabilities: body.capabilities as Capability[], fallback_reason: body.fallback_reason,
+    // An older server does not say which reason it is.
+    fallback_code: typeof body.fallback_code === 'string' ? body.fallback_code as ReasonCode : null,
   }
+}
+
+/** A sentence the server said, with which reason it is; null when there is none. */
+function readReason({ reason, code, about }: Record<string, unknown>): Reason | null {
+  return typeof reason === 'string' ? { text: reason, code, about: about as Reason['about'] } : null
 }
 
 export interface StreamOptions {
@@ -64,7 +73,15 @@ export interface StreamOptions {
   /** The connection ended, however it ended. */
   onEnd(): void
   /** The device did not take a person's input, and the server said why. */
-  onInputRefused(reason: string): void
+  onInputRefused(reason: Reason): void
+  /** Something a person watching should know, while the screen goes on. */
+  onNotice(notice: Reason): void
+  /** What can be offered here, for what the view says. */
+  can(): Offers
+  /** What is known of the device this view is for while the server has not shown it. */
+  known(): About
+  /** Ask which devices there are, which also says what the one this view is for is called. */
+  devices(): Promise<readonly unknown[]>
   /** Told about each picture (`ViewerOptions.frames`). */
   frames?: FrameObserver
 }
@@ -83,22 +100,24 @@ export interface ViewerStream {
   send(message: ClientInput): boolean
   cancelReconnect(): void
   /** Let the device go on a person's request: the socket closed, the device stopped here, and the view saying so. */
-  end(message: string, offer: Offer): void
+  end(words: Words): void
 }
 
 export function createViewerStream(options: StreamOptions): ViewerStream {
   const { transport, screen, cursor, text, status } = options
-  let device: Device | null = null
+  let device: Standing | null = null
   let hello: ServerHello | null = null
   let encoding: Encoding | null = null
   let reconnects = 0
   let reconnectTimer: number | null = null
   let dropped: string | null = null
+  /** Which connection is current: what is learned about an older one is no longer said. */
+  let tries = 0
   /** H.264 failed on this page once: JPEG from then on. */
   let h264Failed = false
   let sink: H264Sink | null = null
 
-  function applyDevice(next: Device | null): void {
+  function applyDevice(next: Standing | null): void {
     device = next
     if (next?.state === 'ready') {
       reconnects = 0
@@ -122,7 +141,8 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
     if (!options.wanted() || reconnects >= RECONNECT_MS.length) return false
     dropped = why
     status.showState('stalled')
-    status.say(`${sentence(why)} Reconnecting…`)
+    status.say(said.lost(sentence(why)))
+    options.onChange()
     reconnectTimer = window.setTimeout(() => {
       reconnectTimer = null
       void connect()
@@ -174,7 +194,10 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
       options.onHello(said)
       options.onChange()
     } else if (body.type === 'stream') {
-      if (body.encoding === 'h264' || body.encoding === 'jpeg') encoding = body.encoding
+      if (body.encoding === 'h264' || body.encoding === 'jpeg') {
+        encoding = body.encoding
+        options.onChange()
+      }
     } else if (body.type === 'status') {
       const next = readDevice(body)
       if (next) applyDevice(next)
@@ -185,25 +208,23 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
       const read = readScreenText(body)
       if (read) text.show(read)
     } else if (body.type === 'input_refused') {
-      if (typeof body.reason === 'string') options.onInputRefused(body.reason)
+      const reason = readReason(body)
+      if (reason) options.onInputRefused(reason)
+    } else if (body.type === 'notice') {
+      const reason = readReason(body)
+      if (reason) options.onNotice(reason)
     }
   }
 
   /** No screen, and none coming by itself: the pill says how the device stands, and the view why, with a way on. */
-  function stop(message: string, offer: Offer, state: DeviceState): void {
+  function stop(words: Words, state: DeviceState): void {
     cancelReconnect()
     status.showState(state)
-    status.say(message, offer)
+    status.say(words)
     options.onChange()
   }
 
   /** A start is under way, which can take a boot: the pill says so, not how the device stood before. */
-  function starting(): void {
-    status.stopBootTimer()
-    status.showState('booting')
-    status.say(`Starting the ${deviceNoun(device)}…`)
-  }
-
   function ended(event: CloseEvent): void {
     dropSink()
     status.stopBootTimer()
@@ -212,11 +233,15 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
     options.onEnd()
     // The server closes a socket before the last status could reach it, so the pill follows the close itself.
     const noun = deviceNoun(device)
-    if (event.code === CLOSE_STOPPED) return stop(`The ${noun} stopped.`, 'start', 'stopped')
+    if (event.code === CLOSE_STOPPED) {
+      // Its last status may have said why: shut down by somebody else.
+      if (device?.state === 'stopped') return options.onChange()
+      return stop(said.stopped(device), 'stopped')
+    }
     // Switched off -- but it may be switched on again, and nothing else here would notice: trying again only asks.
-    if (event.code === CLOSE_FORBIDDEN) return stop(event.reason || `The ${noun} is off here.`, 'retry', 'failed')
+    if (event.code === CLOSE_FORBIDDEN) return void whyNot(event.reason || `The ${noun} is off here.`)
     if (event.code === CLOSE_UNSUPPORTED || event.code === CLOSE_BAD_MESSAGE) {
-      return stop(event.reason || 'This viewer and the server do not speak the same protocol.', 'retry', 'failed')
+      return stop(said.failed(event.reason || 'This viewer and the server do not speak the same protocol.'), 'failed')
     }
     // A restart will bring the device back: not the dropped connection a count of attempts guards against.
     const restarting = event.code === CLOSE_RESTARTING
@@ -228,22 +253,51 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
     if (wasLive && reconnectLater(why)) return
     // Not coming back by itself. A device that stopped is stopped, and one that failed still says why it failed;
     // anything else could not be reached.
-    if (device?.state === 'stopped') return stop(why, 'retry', 'stopped')
-    stop(device?.state === 'failed' && device.reason ? device.reason : why, 'retry', 'failed')
+    if (device?.state === 'stopped') return stop(said.stopped(device), 'stopped')
+    // One that failed has said why already.
+    if (device?.state === 'failed') return options.onChange()
+    stop(said.failed(why), 'failed')
+  }
+
+  /** The server let nobody in, in a sentence without a code: how the scope stands says which reason it is. */
+  async function whyNot(sentence: string): Promise<void> {
+    stop(said.failed(sentence), 'failed')
+    const mine = tries
+    const standing = await transport.status().catch(() => null)
+    const words = standing
+      && wordsOf({ text: standing.reason ?? sentence, code: standing.code, about: standing.about }, device, options.can())
+    if (words && mine === tries) stop(words, 'failed')
+  }
+
+  /** The start was refused: why, in the viewer's words where it has them. */
+  async function refused(error: Error): Promise<void> {
+    const say = () => {
+      const words = refusalWords(error, device ?? options.known(), options.can())
+      stop(words ?? said.failed(error.message || 'The simulator could not start.'), 'failed')
+      return words
+    }
+    const words = say()
+    if (words?.blank) return
+    // Nothing to start is another thing than something that does not; and by its name an iPad is no phone.
+    const mine = tries
+    const found = await options.devices().catch(() => null)
+    if (mine !== tries || !found) return
+    if (!words && !found.length) stop(said.noDevice(), 'failed')
+    else say()
   }
 
   const socket = createTicketedSocket({
     binaryType: 'arraybuffer',
     mint: async () => {
       // While reconnecting, the pill already says so.
-      if (dropped === null) starting()
+      if (dropped === null) status.starting(device)
       const started = await transport.start()
       // Closed or put away while the start was asked for: nothing is painted and no timer starts on a view that is gone.
       if (!options.wanted()) throw new Error('the simulator view was closed')
       options.onStarted(started)
-      applyDevice(started.device)
+      applyDevice(started.device && { ...started.device, code: started.code, about: started.about })
       // Told nothing of the device yet: still starting until the socket's first status says how it stands.
-      if (!started.device) starting()
+      if (!started.device) status.starting(null)
       return started.ticket
     },
     url: (ticket) => transport.socketUrl(ticket),
@@ -258,14 +312,12 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
     onRefused: (err) => {
       // While reconnecting, a refused start is the server still away: keep trying while there are attempts left.
       if (dropped !== null && reconnectLater(dropped)) return
-      cancelReconnect()
-      status.showState('failed')
-      status.say(err.message || 'The simulator could not start.', 'retry')
-      options.onChange()
+      void refused(err)
     },
   })
 
   async function connect(): Promise<void> {
+    tries++
     if (options.wanted()) await socket.connect()
   }
 
@@ -285,6 +337,7 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
     allows: (capability) => hello?.capabilities.includes(capability) ?? false,
     connect,
     close() {
+      tries++
       dropSink()
       socket.close()
     },
@@ -298,16 +351,17 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
     },
     send: (message) => socket.sendJson(message),
     cancelReconnect,
-    end(message, offer) {
+    end(words) {
       // A socket closed on purpose says nothing of its own ending, so what it ends is put in step here.
+      tries++
       dropSink()
       socket.close()
       text.clear()
       encoding = null
       status.stopBootTimer()
-      if (device) device = { ...device, state: 'stopped', reason: null }
+      if (device) device = { ...device, state: 'stopped', reason: null, code: null, about: null }
       options.onEnd()
-      stop(message, offer, 'stopped')
+      stop(words, 'stopped')
     },
   }
 }

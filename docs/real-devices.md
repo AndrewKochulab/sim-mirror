@@ -136,13 +136,14 @@ builds it on your Mac with your team.
 
 ### Setting it up, once
 
-1. **Pick the device**, plugged in and unlocked. While it can only be watched, the foot under it says **Set up touch**.
-2. **Press Set up touch**, then **Set up touch** in the note that opens. SimMirror fetches release 16.12.10 (commit
+1. **Pick the device**, plugged in and unlocked. While it can only be watched, a note over it offers
+   **Set up touch**.
+2. **Press Set up touch**, then **Set it up** in the dialog that opens. SimMirror fetches release 16.12.10 (commit
    `00c38220c3e84906c965b996ffc4c12d09fef62f`), refuses it unless its SHA-256 is
    `27343e6064b204f7a1bff20096597d5f318564465d91e2fee66ea71bc1ddc222`, makes [two changes](#safety), and builds it with
    `xcodebuild` as `dev.simmirror.<team>.WebDriverAgentRunner` for the device -- which lets Xcode register the device
-   with your team, so the profile covers it. The first build takes a minute or two; the note follows it, and the
-   device can be touched once it is done. From a terminal, `sim-mirror wda setup --device <udid>` does the same. Xcode
+   with your team, so the profile covers it. The first build takes a minute or two; the dialog follows it and
+   can be closed meanwhile, and the device can be touched once it is done. From a terminal, `sim-mirror wda setup --device <udid>` does the same. Xcode
    must be signed in to your developer account.
 3. **On the device, the first time**, trust your developer in Settings › General › VPN & Device Management if it asks,
    and turn on Settings › Developer › **Enable UI Automation**.

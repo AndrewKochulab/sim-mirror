@@ -32,6 +32,7 @@ from sim_mirror.platform.adb import AdbError
 from sim_mirror.platform.android_sdk import AndroidSdk
 from sim_mirror.platform.emulator import EmulatorConsole, EmulatorError, EmulatorOptions, free_port, port_of
 from sim_mirror.protocol import DeviceChoice, DeviceKind
+from sim_mirror.reasons import because
 from sim_mirror.scope import Scope
 
 if TYPE_CHECKING:
@@ -126,7 +127,7 @@ class AndroidBackend:
                 else "No Android emulator here can start: make one in Android Studio's Device Manager."
             )
         if found.detail is not None:
-            raise NoDevice(f"{found.name}: {found.detail}.")
+            raise NoDevice(because(f"{found.name}: {found.detail}.", found.detail))
         return DeviceRef(found.id, found.name, found.runtime, False, "android", found.connection)
 
     async def prepare(self, instance: DeviceInstance, config: SimConfig) -> None:

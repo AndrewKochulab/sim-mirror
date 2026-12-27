@@ -13,7 +13,7 @@
  * connector is chosen.
  */
 import { createBar, pressable, BAR_BUTTONS, type BarState, type HandCalls } from './bar'
-import { deviceNoun } from './device-kind'
+import { isReal } from './device-kind'
 import { pickerMarkup } from './device-picker'
 import { createDisplayMenu, type DisplayMenu } from './display-menu'
 import { escapeHTML } from './escape'
@@ -25,20 +25,32 @@ import { createNote } from './note'
 import { createOpenDevices } from './open-devices'
 import { createPlaceMenu, type PlaceMenu } from './place-menu'
 import { createPopover, type Layers } from './popover'
+import { createPutAway } from './put-away'
+import { said, wordsOf, type Offers, type Reason } from './reasons'
 import { createRecordingControl, type RecordingControl } from './recording-control'
 import { createSettings } from './settings'
 import type { SettingsPanel } from './settings-panel'
 import type { Stage } from './stage'
-import { createTop } from './top'
+import { couldBeTouched, sectionOf, standingOf } from './standing'
+import { createTop, type OpenDevice } from './top'
 import { createTouchSetup, type TouchSetupControl } from './touch-setup'
 import { TEXT_MAX_CHARS } from './protocol.generated'
-import type { Capability, Device, DeviceChoice, PanelButton, ScopeStatus, ServerHello, SettingsView } from './protocol.generated'
+import type {
+  Capability, Device, DeviceChoice, PanelButton, ScopeStatus, ServerHello, SettingValue, SettingsView,
+} from './protocol.generated'
 import type { StatusView } from './status-view'
 import type { SimMirrorTransport } from './transport'
 import type { ViewerInput } from './viewer-input'
 import type { ViewerStream } from './viewer-stream'
 
 export type Placement = 'dock' | 'window' | 'page'
+
+/** How long a button says that it copied. */
+const COPIED_MS = 2000
+
+/** Whether the page stands on the Mac whose devices it shows, so its System Settings are the ones that count. */
+const onThisMac = () => /mac/i.test(navigator.platform) && navigator.maxTouchPoints === 0
+  && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
 
 const PRESSED = new Set<string>(BAR_BUTTONS.map(([button]) => button))
 
@@ -64,6 +76,12 @@ export interface ControlsOptions {
   onPlace?(next: 'dock' | 'window'): void
   pageHref?: string
   onClose?(): void
+  /** This page can show the server's film. */
+  decodes(): boolean
+  /** The page is SimMirror's own, opened from a terminal. */
+  terminal: boolean
+  /** Show the device again, after nobody looked. */
+  onShow(): void
   /** The device this view shows instead of the scope's own, by UDID, as the view was made; null to follow its own. */
   device?: string | null
   /** Told when a person picks what this view shows: a device's UDID, or null to follow the scope's own again. */
@@ -80,8 +98,18 @@ export interface Controls {
   applyHello(hello: ServerHello | null): void
   /** How the device stands: what it is, whether it is dark, and whether it is being recorded. */
   applyDevice(device: Device | null): void
-  /** Say something over the screen without taking it away: input the device did not take. */
+  /** Say something over the screen without taking it away: input that did not go. */
   tell(message: string): void
+  /** The server gave a reason while the screen goes on: input the device did not take, what an agent or an app did. */
+  hear(reason: Reason): void
+  /** Whether an agent works on the device now. */
+  agentActs(on: boolean): void
+  /** What can be offered here. */
+  can(): Offers
+  /** The device this view is for, whether it is there or not. */
+  readonly shown: OpenDevice
+  /** Ask which devices there are. */
+  devices(): Promise<readonly DeviceChoice[]>
   destroy(): void
 }
 
@@ -89,12 +117,23 @@ export function createControls(options: ControlsOptions): Controls {
   const { el, menus, transport, stream, status, input, stage, foot, icon, layers } = options
   const q = <T extends Element>(selector: string) => el.querySelector<T>(selector)!
   const button = (action: string) => q<HTMLButtonElement>(`[data-smv="${action}"]`)
-  const note = createNote(options.note, icon)
+  const putAway = createPutAway()
+  let standingShown = false
+  const mode = q<HTMLButtonElement>('[data-smv-mode]')
+  const note = createNote(options.note, {
+    icon, putAway,
+    // Put away, what would let the device be touched is still in the foot.
+    onStanding: (shown) => {
+      standingShown = shown
+      paintMode()
+    },
+  })
   const bar = createBar(el, icon)
   // Bound, since a host's transport may be an object whose methods use `this`.
   const calls: HandCalls = { turn: transport.turn?.bind(transport), keepPicture: transport.keepPicture?.bind(transport) }
   let hello: ServerHello | null = null
   let dark = false
+  let working = false
 
   const open = createOpenDevices({
     transport, stream, status, note, device: options.device, onDevice: options.onDevice, onChange: () => paint(),
@@ -139,10 +178,8 @@ export function createControls(options: ControlsOptions): Controls {
   const { touch, setUpTouch } = transport
   const touchSetup: TouchSetupControl | null = touch && setUpTouch
     ? createTouchSetup({
-      noteEl: options.note, note,
-      transport: { touch: touch.bind(transport), setUpTouch: setUpTouch.bind(transport) },
-      openSettings: settings
-        ? () => void settings.show(stream.device?.kind === 'android' ? 'android' : 'real_devices') : undefined,
+      root: el, icon, layers, transport: { touch: touch.bind(transport), setUpTouch: setUpTouch.bind(transport) },
+      onChange: () => stand(), tell: (message) => note.sayText(message),
     })
     : null
 
@@ -182,12 +219,7 @@ export function createControls(options: ControlsOptions): Controls {
 
   function letGo(shutdown: boolean): void {
     input.flushTyped()
-    const noun = deviceNoun(stream.device)
-    stream.end(shutdown ? 'The device is shut down.'
-      : noun === 'device' ? 'The device is let go, as it was.'
-        : noun === 'emulator' ? 'The emulator is let go; it keeps running for next time.'
-          : 'The simulator is let go; its device keeps running for next time.',
-    'start')
+    stream.end(shutdown ? said.stopped(stream.device) : said.letGo(stream.device))
     void transport.stop(shutdown).catch(() => undefined)
   }
 
@@ -224,6 +256,39 @@ export function createControls(options: ControlsOptions): Controls {
     }
   }
 
+  /** Copy what helps at the terminal; the button says that it is. */
+  async function copy(pressed: HTMLElement): Promise<void> {
+    const label = pressed.textContent
+    try {
+      await navigator.clipboard.writeText(pressed.dataset.smvCopy!)
+      pressed.textContent = 'Copied'
+      window.setTimeout(() => { pressed.textContent = label }, COPIED_MS)
+    } catch {
+      note.sayText(`This page may not copy. Type it: ${pressed.dataset.smvCopy}`)
+    }
+  }
+
+  /** Change the one setting that keeps the device away, and start again -- or show it, where it takes more than a press. */
+  async function change({ smvPath: path = '', smvValue: value = '' }: DOMStringMap): Promise<void> {
+    try {
+      await changeSettings!.call(transport, {
+        target: 'scope', set: [{ path, value: JSON.parse(value) as SettingValue }], unset: [], confirmation: null,
+      }).then(told)
+    } catch {
+      return void settings!.show(path.includes('.') ? path.split('.')[0] : 'general')
+    }
+    stream.restart()
+  }
+
+  /** Shut a simulator down and start it again: what it does not take any more it then does. */
+  async function restart(): Promise<void> {
+    input.flushTyped()
+    note.hide()
+    stream.end(said.starting(stream.device!.name))
+    await transport.stop(true).catch(() => undefined)
+    stream.restart()
+  }
+
   const actions: Record<string, (target: HTMLElement) => void> = {
     appearance() {
       if (!stream.send({ type: 'appearance', mode: dark ? 'light' : 'dark' })) return
@@ -248,13 +313,19 @@ export function createControls(options: ControlsOptions): Controls {
       picker.close('toggle')
       void settings?.toggle(from)
     },
-    mode() {
+    mode(from) {
       picker.close('toggle')
-      const kind = stream.device?.kind
-      if (kind !== undefined && kind !== 'simulator' && touchSetup) void touchSetup.open()
+      const { device } = stream
+      if (device && touchSetup && couldBeTouched({ device, hello })) void touchSetup.open(from, device)
       // Where what would let the device be touched is set.
-      else void settings?.show(kind === 'physical' ? 'real_devices' : kind === 'android' ? 'android' : 'connectors')
+      else void settings?.show(sectionOf(device))
     },
+    'settings-at': (from) => void settings?.show(from.dataset.smvSection!),
+    'set-up-touch': () => void (touchSetup ? touchSetup.again() : stream.restart()),
+    change: (from) => void change(from.dataset),
+    copy: (from) => void copy(from),
+    restart: () => void restart(),
+    show: () => options.onShow(),
     paste: () => void paste(),
     'use-for-project': (target) => void open.useForProject(target.dataset.smvDevice!),
     follow: () => void open.show(null),
@@ -302,6 +373,41 @@ export function createControls(options: ControlsOptions): Controls {
     }
   }
 
+  /** What can be offered here, for what the view says. */
+  const can = (): Offers => ({
+    settings: settings !== null, pick: hello === null || hello.capabilities.includes('device_list'), beside: open.many,
+    terminal: options.terminal, mac: onThisMac(),
+  })
+
+  /** Say what is so of the device while its picture is there. */
+  function stand(): void {
+    const device = stream.open ? stream.device : null
+    touchSetup?.follow(couldBeTouched({ device, hello }) ? device : null)
+    const standing = standingOf({
+      device, hello, encoding: stream.encoding, decodes: options.decodes(), touch: touchSetup?.setup ?? null, can: can(),
+    })
+    note.stand(standing?.key ?? '', standing?.words ?? null)
+  }
+
+  /** An agent works on a real device that somebody may have in their hand: said once for each. */
+  function askWhoHolds(): void {
+    const { device } = stream
+    const key = `${device?.udid}:hold`
+    if (!working || !isReal(device) || putAway.has(key)) return
+    putAway.add(key)
+    note.say(said.youHold(device))
+  }
+
+  /** What would let the device be touched stays within reach where the note does not say it. */
+  function paintMode(): void {
+    const { device } = stream
+    const looks = device?.state === 'ready' && hello !== null
+      && (!hello.capabilities.includes('input_touch') || couldBeTouched({ device, hello }))
+    mode.hidden = standingShown || !looks
+    mode.textContent = isReal(device) || device?.kind === 'android' ? 'Set up touch' : 'View only'
+    mode.title = hello?.fallback_reason ?? ''
+  }
+
   function paint(): void {
     const { device } = stream
     const narrow = options.narrow()
@@ -319,6 +425,8 @@ export function createControls(options: ControlsOptions): Controls {
     button('settings').hidden = settings === null || narrow
     button('close').hidden = !options.onClose
     el.dataset.placement = options.placement()
+    stand()
+    askWhoHolds()
   }
   paint()
 
@@ -338,6 +446,16 @@ export function createControls(options: ControlsOptions): Controls {
       open.stands(device)
     },
     tell: (message) => note.sayText(message),
+    hear: (reason) => note.say(wordsOf(reason, stream.device, can()) ?? said.plainly(reason.text)),
+    agentActs(on) {
+      working = on
+      askWhoHolds()
+    },
+    can,
+    get shown() {
+      return open.shown
+    },
+    devices: () => open.list(),
     destroy() {
       el.removeEventListener('click', onClick)
       picker.destroy()

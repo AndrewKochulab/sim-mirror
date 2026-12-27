@@ -27,13 +27,16 @@ export interface Row {
 
 const kebab = (name: string) => name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`)
 
+/** What the viewer hears of a button, as its attributes. */
+export const dataMarkup = (data: Readonly<Record<string, string>>): string =>
+  Object.entries(data).map(([name, value]) => ` data-${kebab(name)}="${escapeHTML(value)}"`).join('')
+
 export function rowMarkup(row: Row, icon: IconRenderer): string {
   const role = row.checked === undefined ? 'menuitem' : row.toggle ? 'menuitemcheckbox' : 'menuitemradio'
-  const data = Object.entries(row.data).map(([name, value]) => ` data-${kebab(name)}="${escapeHTML(value)}"`).join('')
   const tag = row.href === undefined
     ? 'button type="button"' : `a href="${escapeHTML(row.href)}" target="_blank" rel="noopener"`
   return `<${tag} role="${role}"${row.checked === undefined ? '' : ` aria-checked="${row.checked}"`}`
-    + `${row.off ? ' aria-disabled="true"' : ''}${row.bad ? ' data-tone="bad"' : ''}${data}>`
+    + `${row.off ? ' aria-disabled="true"' : ''}${row.bad ? ' data-tone="bad"' : ''}${dataMarkup(row.data)}>`
     + `${row.icon ? icon(row.icon) : ''}<strong>${escapeHTML(row.label)}</strong>`
     + `${row.detail ? `<span>${escapeHTML(row.detail)}</span>` : ''}</${row.href === undefined ? 'button' : 'a'}>`
 }

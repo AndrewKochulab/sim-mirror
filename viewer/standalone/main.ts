@@ -16,6 +16,8 @@
  * the address in step, without reloading, and its title names the device it shows.
  */
 import { createHttpTransport, TransportError } from '../src/http-transport'
+import { LINK_USED } from '../src/refusal'
+import type { SimMirrorTransport } from '../src/transport'
 import { createViewer, type ViewHandle } from '../src/viewer'
 
 export const APP_ID = 'sim-mirror-app'
@@ -82,28 +84,57 @@ function notice(root: HTMLElement, text: string): null {
   return null
 }
 
+/** A server that lets nobody in: the view says why, and asking again is what `again` does. */
+function closed(scope: string, error: Error, again: (() => void) | null): SimMirrorTransport {
+  const transport = createHttpTransport({ scope, fetch: () => Promise.reject(error) })
+  let asked = false
+  return {
+    ...transport,
+    start() {
+      // The view asks as it opens, and then only when a person does.
+      if (asked) again?.()
+      asked = true
+      return transport.start()
+    },
+  }
+}
+
 export async function boot(root: HTMLElement, env: PageEnv): Promise<ViewHandle | null> {
   const place = readPlace(env.location)
   if (!place) return notice(root, 'This is not a SimMirror viewer address.')
-  const again = place.page === 'viewer' ? 'Open the viewer again with `sim-mirror open`.'
-    : 'Reload the page that shows this frame.'
-  if (!place.code) return notice(root, `This page lets you in with a one-time link. ${again}`)
+  const terminal = place.page === 'viewer'
   const pathname = env.location.pathname
+  env.title(`${place.scope} · SimMirror`)
+
+  /** The view, saying why nobody is let in. */
+  function shut(error: Error, again: (() => void) | null): ViewHandle {
+    const view = createViewer(root, { transport: closed(place!.scope, error, again), placement: 'page', terminal })
+    view.setActive(true)
+    return view
+  }
+
+  if (!place.code) return shut(new TransportError('This page lets you in with a one-time link.', 401, { code: LINK_USED }), null)
   env.history.replaceState(null, '', addressOf(pathname, place.device))
   let session: Session
   try {
     session = await exchange(place.code, env.fetch)
   } catch (error) {
-    return notice(root, `${(error as Error).message}. ${again}`)
+    const spent = (error as Partial<TransportError>).status === 401
+    const view = shut(spent ? new TransportError((error as Error).message, 401, { code: LINK_USED }) : error as Error, spent ? null : () => {
+      // Its code is not spent while nobody answered.
+      view.destroy()
+      void boot(root, env)
+    })
+    return view
   }
   let titled = `${place.scope} · SimMirror`
-  env.title(titled)
   const view = createViewer(root, {
     transport: createHttpTransport({
       scope: place.scope, token: () => session.token, fetch: env.fetch,
       settings: session.kind === 'viewer' || session.kind === 'settings', device: place.device,
     }),
     placement: 'page',
+    terminal,
     device: place.device,
     // A tab says which device it shows, so two tabs side by side are told apart.
     onState: ({ device }) => {

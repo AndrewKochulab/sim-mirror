@@ -42,7 +42,10 @@ from sim_mirror.protocol._generated import (
     Device,
     Encoding,
     InputRefused,
+    Notice,
     Point,
+    ReasonAbout,
+    ReasonCode,
     ScreenText,
     ServerHello,
     Share,
@@ -50,6 +53,7 @@ from sim_mirror.protocol._generated import (
     StreamStart,
     TextBox,
 )
+from sim_mirror.reasons import about_of, code_of
 
 #: How a server names itself in its hello.
 SERVER = f"sim-mirror/{__version__}"
@@ -82,6 +86,7 @@ def server_hello(
     connector: str,
     capabilities: Iterable[Capability],
     fallback_reason: str | None = None,
+    fallback_code: ReasonCode | None = None,
 ) -> ServerHello:
     return {
         "type": "hello",
@@ -91,6 +96,7 @@ def server_hello(
         "connector": connector,
         "capabilities": list(dict.fromkeys(capabilities)),
         "fallback_reason": fallback_reason,
+        "fallback_code": fallback_code,
     }
 
 
@@ -130,7 +136,8 @@ def stream_start(encoding: Encoding) -> StreamStart:
 
 
 def status_event(device: Device) -> StatusEvent:
-    return {"type": "status", **device}
+    reason = device["reason"]
+    return {"type": "status", **device, "code": code_of(reason), "about": about_of(reason)}
 
 
 def agent_intent(
@@ -202,9 +209,14 @@ def screen_text(event_id: str, boxes: Sequence[TextBox] = (), *, hold_ms: int = 
     return {"type": "screen_text", "id": event_id, "hold_ms": hold_ms, "boxes": list(boxes[:SCREEN_TEXT_MAX_BOXES])}
 
 
-def input_refused(reason: str) -> InputRefused:
+def notice(code: ReasonCode, reason: str, about: ReasonAbout | None = None) -> Notice:
+    """Something a person watching the device should know, while its screen goes on."""
+    return {"type": "notice", "reason": reason, "code": code, "about": about}
+
+
+def input_refused(reason: str, code: ReasonCode | None = None) -> InputRefused:
     """A person's input the device did not take, and why, for the viewer it came from."""
-    return {"type": "input_refused", "reason": reason}
+    return {"type": "input_refused", "reason": reason, "code": code}
 
 
 def frame(encoding: Encoding, data: bytes) -> bytes:

@@ -73,7 +73,7 @@ the scope's own, which the views following the scope's own -- and the agents wor
 | Part | What is there |
 |---|---|
 | The top | The devices open in this view, a plus that opens another, who works on the one shown, how long it has been recorded, the settings, and *Close* where the page listens for it |
-| The stage | The device in its frame, as large as the room lets it be. A note stands above it and takes its room there, so it covers nothing |
+| The stage | The device in its frame, as large as the room lets it be. A note stands above it and takes its room there, so it covers nothing. Without a picture, the reason stands on the device's own screen, with a way on ([what the viewer says](../what-the-viewer-says.md)) |
 | The bar | What a hand does often: the device's own buttons, a recording of it, how it looks and where it is. Everything else is behind the dots |
 | The foot | How the device stands, what it is, whether a person can only look at it, and how large it is drawn: a press makes it larger than the room, and fits it in again |
 
@@ -213,6 +213,7 @@ view.setActive(true)
 | `icon(name)` | Draws the viewer's icons; Lucide's, inline, when absent |
 | `frames` | Told about each picture of the screen -- `received()`, `decoded(ms)`, `drawn()`, `dropped(count)`, each optional -- to measure how smoothly it draws; nothing of the picture itself is passed |
 | `device` | One of the scope's devices, by UDID, to show instead of its own, told to the transport's `use`; it follows the scope's own when absent, or with a transport that has no `use` |
+| `terminal` | Whether the page was opened from a terminal, so the viewer may give a command that helps there; false when absent |
 | `onDevice(udid)` | Told when a person picks what the view shows: a UDID, or `null` to follow the scope's own again -- to keep it in a page's address |
 
 | Handle | Does |

@@ -31,6 +31,8 @@ from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
+from sim_mirror.reasons import Reason
+
 if TYPE_CHECKING:
     from sim_mirror.config.model import SimConfig
     from sim_mirror.perception.orientation import Orientation
@@ -180,7 +182,8 @@ class ConnectorError(Exception):
 
 def one_finger_only(connector: str) -> str:
     """Why a two-finger touch, such as a pinch, cannot be played on a device whose connector takes one finger."""
-    return f"{connector} touches the screen with one finger at a time, so it cannot pinch or use two fingers"
+    said = f"{connector} touches the screen with one finger at a time, so it cannot pinch or use two fingers"
+    return Reason(said, "one_finger")
 
 
 def button_refusal(button: str, pressable: Sequence[str]) -> str | None:
