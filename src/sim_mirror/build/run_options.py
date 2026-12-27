@@ -24,8 +24,11 @@ REGION = r"^[A-Z]{2}$"
 #: The most reports of a checker listed.
 REPORTS_MAX = 10
 _REPORT_MAX = 300
-#: The line a checker closes each report with: ``SUMMARY: ThreadSanitizer: data race Counter.swift:12 in add()``.
-_REPORT = re.compile(r"SUMMARY: (?:Address|Thread)Sanitizer: (?P<said>\S.*?)\s*\Z")
+#: What a checker's closing line of each report says before what it found:
+#: ``SUMMARY: ThreadSanitizer: data race Counter.swift:12 in add()``.
+_CLOSING = ("SUMMARY: AddressSanitizer: ", "SUMMARY: ThreadSanitizer: ")
+#: How much of a log's line is read for one: an app may log lines as long as it likes.
+_LINE_MAX = 4096
 
 
 @dataclass(frozen=True)
@@ -82,9 +85,20 @@ def reports(log: Path) -> tuple[str, ...]:
     found: dict[str, None] = {}
     try:
         with log.open(encoding="utf-8", errors="replace") as lines:
-            for line in lines:
-                if (report := _REPORT.search(line)) is not None:
-                    found.setdefault(report["said"][:_REPORT_MAX])
+            within = False
+            while part := lines.readline(_LINE_MAX):
+                if not within and (said := _reported(part)):
+                    found.setdefault(said)
+                within = not part.endswith("\n")
     except OSError:
         return ()
     return tuple(found)
+
+
+def _reported(line: str) -> str:
+    """What a checker's closing line says it found; "" for any other line."""
+    for closing in _CLOSING:
+        _, there, said = line.partition(closing)
+        if there:
+            return said.strip()[:_REPORT_MAX]
+    return ""
