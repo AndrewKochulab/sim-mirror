@@ -8,6 +8,8 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Changed
 
+- The timeline of a call tells only of crashes on its own simulator. Before, one that named no app also told of an app
+  that crashed on another simulator at that moment.
 - **The viewer is laid out anew.** The devices open in a view stand at its top, each in a tab; the device stands in its
   frame; what a hand does often is in a bar under it; and a foot says how it stands and how large it is drawn. What is
   done now and then -- letting the device go, shutting it down, a window or a page of its own, *Use for the project* --
@@ -28,7 +30,7 @@ All notable changes to SimMirror are documented here. The format follows
   and make the checks. The routes come with `create_http_router`, so a host has them without a change, and the server's
   hello says `apps`, `state` and `checks` where there is something to offer.
   [What a person can ask for](docs/embedding/python-fastapi.md#what-a-person-can-ask-for).
-- `sim_app` lists the apps installed (`list`) and how a simulator's apps crashed (`crashes`), and reads its log further
+- `sim_app` lists the apps installed (`list`) and how the apps on its simulator crashed (`crashes`), and reads its log further
   back (`skip`).
 - `sim_test` takes more of what Xcode can do: `coverage` (how much of the app's code ran, and how that changed since the
   same tests ran before), `checker` (`memory` or `threads`), `until_failure` (run a test again until it fails) and the

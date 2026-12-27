@@ -159,8 +159,10 @@ the agents' tool, called by the person: the same code, the same bounds, the same
 | `POST /checks/audit`, `/compare`, `/looks`, `/motion` | `sim_audit`, `sim_compare`, `sim_matrix` and `sim_motion`, with their arguments |
 | `POST /web` | `sim_web`, all but `eval` |
 
-Each takes `?udid=` for another device of the scope, and none starts a device: without one running they answer 409. What
-the device's connector cannot do is 409 too, and the reason's [code](../answers-in-fields.md#when-it-was-not-done) is in
+Each takes `?udid=` for another device of the scope, and none starts a device: without one running they answer 409, also
+when it was stopped a moment before. `/looks` therefore takes no `devices`, as `sim_matrix` does: ask for each device by
+itself. `/crashes` tells only of apps that ran on that simulator, never of another scope's or another host's. What the
+device's connector cannot do is 409 too, and the reason's [code](../answers-in-fields.md#when-it-was-not-done) is in
 the `Sim-Mirror-Refused` header. `passed` is `false` where a call was made and found something wrong, such as a picture
 that differs.
 
@@ -170,6 +172,31 @@ there is something to ask. A server older than these routes says neither `apps`,
 A person never waits for an agent, and what keeps agents off a device -- observe mode, a pause, another agent at work
 -- does not keep a person off. A build or a test run does. The checks that play for a while, `/looks` and `/motion`, wait
 for an agent's call that is under way, and keep agents off until they are done.
+
+These routes come with the router, and every one asks your `Authenticator` first. To refuse some of them, or all, raise
+`Refused` in `person`, which is given the request:
+
+```python
+from sim_mirror.api import Person, Refused
+
+#: What this app has no page for, by how its address goes on after the scope's own.
+NOT_OFFERED = (
+    "/apps", "/link", "/logs", "/crashes", "/state", "/elements", "/pictures", "/checks", "/web", "/device/rotate",
+)
+
+
+class MyAuthenticator:
+    async def person(self, request, scope_id):
+        user = await signed_in(request)
+        asked = request.url.path.partition(f"/projects/{scope_id}/simulator")[2]
+        if asked.startswith(NOT_OFFERED) and not user.may_do_more(scope_id):
+            raise Refused(403, "This page does not offer that.")
+        return Person(scope_of(scope_id))
+```
+
+A later version may add routes: to be asked before each is open, list what you offer instead, and refuse the rest. This
+does not make a screen one that can only be watched: who holds a ticket for the screen's socket touches the device
+there. What may be installed is `Policy.install_roots` alone: with no folder there, `POST /apps` installs nothing.
 
 ## Settings
 

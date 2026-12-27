@@ -283,6 +283,9 @@ class _Sweep:
 
 
 def _sweep(args: Mapping[str, Any], ctx: ToolContext) -> _Sweep:
+    if ctx.caller.person and args.get("devices") is not None:
+        # Each device has its own guards -- who works on it, what runs on it -- and a person's call passed one's.
+        raise ToolRefused("a person's check is of one device: ask for each by itself, without devices")
     cells = plan(args)
     base = whole_arg(args.get("base"), 1, (1, len(cells)), "base")
     try:

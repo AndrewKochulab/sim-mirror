@@ -20,7 +20,7 @@ SCHEMA: Schema = (
     "it to the front, so give relaunch: true to start it fresh; install a built .app, or an .apk on Android (a "
     "path in a folder you may install from, or DerivedData); open_url; logs: the device log for the last "
     "since_s seconds, for a bundle_id (else errors and faults), optionally filtered, the newest lines of it -- skip "
-    "passes over those read already; crashes: how a simulator's apps crashed in the last since_s seconds (default a "
+    "passes over those read already; crashes: how this simulator's apps crashed in the last since_s seconds (default a "
     "day), and where each report is; list: the apps installed, and which run; info: the app installed "
     "under a bundle_id, and for one sim_build_run stamped with its commit (build.stamp_source), whether it is the "
     "code in your folder now. launch, terminate, install and open_url change the device: where one agent drives "
