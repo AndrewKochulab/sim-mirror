@@ -8,6 +8,7 @@ import asyncio
 import io
 import json
 import plistlib
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -367,6 +368,17 @@ async def test_a_picture_is_kept_in_the_recordings_folder_by_its_label(site: Ser
     assert Path(kept).parent == site.rig.root / "Movies" and kept.endswith("-home-screen.png")
     assert Path(kept).read_bytes().startswith(b"\x89PNG")
     assert "needs a letter or a digit" in (await ask(site, "POST", "/pictures", {"label": "!!"}, status=400)).text
+
+
+async def test_pictures_of_one_second_are_all_kept(site: Served) -> None:
+    await up(site)
+    now = datetime(2026, 9, 30, 11, 50, tzinfo=timezone.utc)
+    site.runtime.recordings._wall = lambda: now
+    saved = [(await found(site, "POST", "/pictures", {"label": "Home"}))["pictures"] for _ in range(2)]
+    first, second = (Path(one["saved"]) for [one] in saved)
+    assert second.name == f"{first.stem}-2.png" and first.exists() and second.exists()
+    listed = site.runtime.recordings.with_pictures(site.rig.config.get(scope()), [])
+    assert {one["id"] for one in listed} == {first.name, second.name}
 
 
 async def test_a_comparison_that_differs_is_an_answer_and_not_a_refusal(site: Served) -> None:

@@ -21,7 +21,9 @@ function made(calls: Partial<KeptCalls> = {}, more: Partial<KeptFilesOptions> = 
   const onChange = vi.fn()
   const files = createKeptFiles({ calls: all, file, save, onChange, toast: createToast(document.body, lucideSvg), ...more })
   const toast = document.querySelector<HTMLElement>('.smv-toast')!
-  return { files, calls: all, file, save, onChange, toast, says: () => [toast.textContent, toast.dataset.tone] }
+  /** What stands with a way back, in turn. */
+  const undos = () => [...document.querySelectorAll<HTMLElement>('.smv-toast')].filter((one) => one !== toast)
+  return { files, calls: all, file, save, onChange, toast, undos, says: () => [toast.textContent, toast.dataset.tone] }
 }
 
 beforeEach(() => {
@@ -56,23 +58,42 @@ describe('what is done with one that was kept', () => {
   })
 
   it('is deleted with a way back for as long as the server keeps it', async () => {
-    const { files, calls, toast, says, onChange } = made({ bringBack: vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('')) })
+    const { files, calls, undos, says, onChange } = made({ bringBack: vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('')) })
     await files.delete(film())
     expect([calls.delete, onChange]).toSatisfy((all: ReturnType<typeof vi.fn>[]) => all.every((one) => one.mock.calls.length === 1))
-    expect(says()).toEqual(['DeletedUndo', ''])
-    toast.querySelector('button')!.click()
+    expect(undos().map((one) => one.textContent)).toEqual(['Deleted “Share a list”Undo'])
+    undos()[0].querySelector('button')!.click()
     await flush()
     expect(calls.bringBack).toHaveBeenCalledExactlyOnceWith('f1')
-    expect([toast.hidden, onChange.mock.calls.length]).toEqual([true, 2])
+    expect([undos().length, onChange.mock.calls.length]).toEqual([0, 2])
     await files.delete(film())
-    toast.querySelector('button')!.click()
+    undos()[0].querySelector('button')!.click()
     await flush()
     expect(says()).toEqual(['Share a list could not be brought back.', 'bad'])
     await files.delete(film())
     vi.advanceTimersByTime(9999)
-    expect(toast.hidden).toBe(false)
+    expect(undos().length).toBe(1)
     vi.advanceTimersByTime(1)
-    expect(toast.hidden).toBe(true)
+    expect(undos().length).toBe(0)
+  })
+
+  it('can still be brought back when another is deleted, or saved, after it', async () => {
+    const { files, calls, undos, says } = made()
+    await files.delete(film())
+    vi.advanceTimersByTime(4000)
+    await files.delete(picture())
+    await files.save(FILE)
+    expect([undos().length, says()[0]]).toEqual([2, 'Saved to your downloads'])
+    undos()[0].querySelector('button')!.click()
+    undos()[0].querySelector('button')!.click()
+    await flush()
+    expect(vi.mocked(calls.bringBack).mock.calls).toEqual([['f1'], [picture().id]])
+    // Each has its own ten seconds.
+    await files.delete(film())
+    vi.advanceTimersByTime(4000)
+    await files.delete(picture())
+    vi.advanceTimersByTime(6000)
+    expect(undos().map((one) => one.querySelector('span')!.textContent)).toEqual([`Deleted “${picture().title}”`])
   })
 
   it('is shown in the Finder, or says that it was not', async () => {

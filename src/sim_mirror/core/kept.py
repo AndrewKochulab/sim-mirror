@@ -3,22 +3,29 @@
 
 A film is its files -- ``<id>.mp4``, ``<id>.gif``, a copy as ``<id>.pr.mp4`` -- with ``<id>.json`` saying what they are
 and, where the screen could be pictured as it began, ``<id>.small.jpg`` to know it by in a list. A picture is a PNG
-named the same way and nothing else: when it was taken, of which device and what it was called are read from its name.
+named the same way and nothing else: when it was taken, of which device and what it was called are read from its name,
+and its id is that whole name, ``<...>.png``. So a film and a picture never have one id, also when both are of one
+second.
 
-**Deleting has a way back.** What is deleted is put away first, under hidden names nothing lists or serves, and goes for
-good only after a while (`Recordings.delete`). What a process that ended left put away goes with the next one deleted or
-kept, once it is `STALE_S` old.
+**Only its own files.** What belongs to a film is what its note names, and what is named above. A file a person put
+beside it, whatever its name, is never moved or removed.
 
-Every name asked for is checked against what a recording's file can be called, so nothing outside the folder is read,
-moved or deleted.
+**Deleting has a way back.** What is deleted is put away first, all of it or nothing, under hidden names nothing lists
+or serves, and goes for good only after a while (`Recordings.delete`). What a process that ended left put away goes
+once it is `STALE_S` old, when the folder is next looked at.
+
+Every name asked for is checked against what a recording's file can be called, and a link that leads out of the folder
+is not one of its files: nothing outside the folder is read, moved or deleted.
 """
 
 from __future__ import annotations
 
 import contextlib
 import json
+import logging
 import os
 import re
+import secrets
 import struct
 import time
 from collections.abc import Iterable, Iterator
@@ -29,15 +36,26 @@ from typing import Any, cast
 from sim_mirror.protocol import Recording, RecordingFile
 from sim_mirror.storage.private import write_atomic
 
+logger = logging.getLogger(__name__)
+
 _ID = r"[0-9]{8}-[0-9]{6}-[a-z0-9-]{1,64}"
-#: A recording's id: when it began, and the device's name made safe for a file.
-IDENTIFIER = re.compile(rf"\A{_ID}\Z")
+#: A film's id: when it began, and the device's name made safe for a file.
+FILM_ID = re.compile(rf"\A{_ID}\Z")
+#: A picture's id: its file's name.
+PICTURE_ID = re.compile(rf"\A{_ID}\.png\Z")
 #: A kept file's name: the recording's id, and what it is.
 FILE_NAME = re.compile(rf"\A{_ID}(?:\.[a-z]{{1,16}})?\.(mp4|gif|png|jpg)\Z")
+#: What a film's file is called after its id.
+_OF_A_FILM = re.compile(r"\A(?:\.[a-z]{1,16})?\.(mp4|gif)\Z")
 #: What the name of a film's small picture ends in.
 SMALL = ".small.jpg"
-#: What a file put away is called beside its own name, hidden.
+#: What the raw recording of a film that could not be rendered ends in: a simulator's movie, and a stream.
+RAW = (".raw.mp4", ".raw")
+#: What a film's note ends in. It is moved last, so a film half moved is still one.
+NOTE = ".json"
+#: What a file put away is called, hidden: its own name, then a mark that tells one delete from the next.
 AWAY = ".gone"
+_PUT_AWAY = re.compile(rf"\A\.(.+)\.([0-9a-f]{{8}}){re.escape(AWAY)}\Z")
 #: How old a file put away is, in seconds, before whoever put it away is taken to have ended.
 STALE_S = 60.0
 _SLUG = re.compile(r"[^a-z0-9]+")
@@ -61,13 +79,14 @@ class Kept:
 
     def films(self) -> list[Recording]:
         """The recordings kept, newest first."""
-        found = [film for note in self._here("*.json") if (film := _film(note)) is not None]
+        found = [film for note in self._here(f"*{NOTE}") if (film := _film(note)) is not None]
         return sorted(found, key=lambda film: film["started_at"], reverse=True)
 
     def pictures(self, devices: Iterable[str] = ()) -> list[Recording]:
         """The pictures kept, newest first. `devices` are the names of those there are, to know a picture's by."""
         known = {slug_of(name): name for name in devices}
-        found = [picture for path in self._here("*.png") if (picture := _picture(path, known)) is not None]
+        paths = [path for path in self._here("*.png") if PICTURE_ID.match(path.name) and self._inside(path)]
+        found = [picture for path in paths if (picture := _picture(path, known)) is not None]
         return sorted(found, key=lambda picture: picture["started_at"], reverse=True)
 
     def all(self, devices: Iterable[str] = ()) -> list[Recording]:
@@ -77,94 +96,160 @@ class Kept:
         return sorted([*films, *self.pictures(known)], key=lambda one: one["started_at"], reverse=True)
 
     def film(self, identifier: str) -> Recording | None:
-        return _film(self.folder / f"{identifier}.json") if IDENTIFIER.match(identifier) else None
+        return _film(self.folder / f"{identifier}{NOTE}") if FILM_ID.match(identifier) else None
 
     def file(self, name: str) -> Path | None:
         """A kept file by its name, or None: nothing outside the folder, and nothing but what a recording is."""
         path = self.folder / name
-        return path if FILE_NAME.match(name) and path.is_file() else None
+        return path if FILE_NAME.match(name) and self._inside(path) else None
+
+    def _inside(self, path: Path) -> bool:
+        """Whether this is a file of the folder's: a link that leads out of it is not."""
+        return path.is_file() and path.resolve().parent == self.folder.resolve()
 
     def holds(self, identifier: str) -> bool:
         """Whether there is a film or a picture of this id."""
-        return bool(IDENTIFIER.match(identifier)) and any(True for _ in self._here(f"{identifier}.*"))
+        return bool(self._files(identifier))
+
+    def _files(self, identifier: str) -> list[Path]:
+        """Everything that is this film's or picture's own, its note last."""
+        if PICTURE_ID.match(identifier):
+            names = [identifier]
+        elif (film := self.film(identifier)) is not None:
+            made = [file["name"] for file in film["files"]]
+            names = [*made, *(f"{identifier}{end}" for end in (SMALL, *RAW, NOTE))]
+        else:
+            return []
+        return [path for name in names if (path := self.folder / name).is_file() or path.is_symlink()]
+
+    def shown(self, identifier: str) -> Path | None:
+        """The file to show of a film or a picture: its first, or the raw recording of one that has none."""
+        beside = (SMALL, NOTE)
+        there = (path for path in self._files(identifier) if path.is_file() and not path.name.endswith(beside))
+        return next(there, None)
 
     def note(self, film: Recording) -> None:
         """Write what a film is whole, or not at all: a list never reads one half written."""
-        write_atomic(self.folder / f"{film['id']}.json", json.dumps(film, indent=1).encode("utf-8"), mode=0o600)
+        write_atomic(self.folder / f"{film['id']}{NOTE}", json.dumps(film, indent=1).encode("utf-8"), mode=0o600)
 
-    def put_away(self, identifier: str) -> bool:
-        """Put away everything of one film or picture. Answers whether there was anything."""
-        if not self.holds(identifier):
-            return False
-        for path in list(self._here(f"{identifier}.*")):
-            with contextlib.suppress(OSError):
-                path.rename(path.with_name(f".{path.name}{AWAY}"))
-        return True
+    def put_away(self, identifier: str) -> str | None:
+        """Put away everything of one film or picture. Answers this delete's mark, for `forget`, or None when there
+        was nothing. Raises `OSError`, and leaves all of it, when a file cannot be moved."""
+        files = self._files(identifier)
+        if not files:
+            return None
+        mark = secrets.token_hex(4)
+        _move([(path, path.with_name(f".{path.name}.{mark}{AWAY}")) for path in files])
+        return mark
 
     def bring_back(self, identifier: str) -> bool:
-        """Bring back what was put away. Answers whether it was still there."""
+        """Bring back what was put away. Answers whether it was still there. Raises `OSError`, and leaves all of it
+        put away, when a file cannot be moved."""
         away = self._away(identifier)
-        for path in away:
-            with contextlib.suppress(OSError):
-                path.rename(path.with_name(path.name.removeprefix(".").removesuffix(AWAY)))
+        _move([(path, path.with_name(name)) for path, name, _ in away])
         return bool(away)
 
-    def forget(self, identifier: str) -> None:
-        """Remove for good what was put away."""
-        for path in self._away(identifier):
-            with contextlib.suppress(OSError):
-                path.unlink()
+    def forget(self, identifier: str, mark: str) -> None:
+        """Remove for good what one delete put away: not what was brought back and deleted again since."""
+        for path, _, its in self._away(identifier):
+            if its == mark:
+                with contextlib.suppress(OSError):
+                    path.unlink()
 
     def forget_stale(self) -> None:
         """Remove for good what a process that ended had put away."""
         for path in self._here(f".*{AWAY}"):
             with contextlib.suppress(OSError):
                 # When its name changed, which leaves the time it was written as it was.
-                if time.time() - path.stat().st_ctime > STALE_S:
+                if time.time() - path.lstat().st_ctime > STALE_S:
                     path.unlink()
 
-    def _away(self, identifier: str) -> list[Path]:
-        return list(self._here(f".{identifier}.*{AWAY}")) if IDENTIFIER.match(identifier) else []
+    def _away(self, identifier: str) -> list[tuple[Path, str, str]]:
+        """What is put away of a film or a picture, its note last: each with its own name, and its delete's mark."""
+        if not (FILM_ID.match(identifier) or PICTURE_ID.match(identifier)):
+            return []
+        found = [(path, said[1], said[2]) for path in self._here(f".{identifier}.*") if (said := _named_away(path))]
+        # A picture's file begins as a film's of the same second does, and is not the film's.
+        own = [one for one in found if one[1] == identifier or not PICTURE_ID.match(one[1])]
+        return sorted(own, key=lambda one: one[1].endswith(NOTE))
 
     def prune(self, keep: int) -> list[str]:
-        """Let the oldest films go beyond `keep`; a picture stays until it is deleted. Answers the ids that went."""
-        gone = [film["id"] for film in self.films()[keep:]]
-        for identifier in filter(IDENTIFIER.match, gone):
-            for path in self._here(f"{identifier}.*"):
-                with contextlib.suppress(OSError):
-                    path.unlink()
-        return gone
+        """Let the oldest films go beyond `keep`; a picture stays until it is deleted. Answers the ids that went: one
+        with a file that cannot be removed keeps its note, and goes the next time."""
+        return [film["id"] for film in self.films()[keep:] if _remove(self._files(film["id"]))]
+
+
+def _named_away(path: Path) -> re.Match[str] | None:
+    return _PUT_AWAY.match(path.name)
+
+
+def _move(moves: list[tuple[Path, Path]]) -> None:
+    """Rename every file, or none: what was moved is moved back when one cannot be."""
+    done: list[tuple[Path, Path]] = []
+    try:
+        for here, there in moves:
+            here.rename(there)
+            done.append((here, there))
+    except OSError:
+        for here, there in reversed(done):
+            with contextlib.suppress(OSError):
+                there.rename(here)
+        raise
+
+
+def _remove(files: list[Path]) -> bool:
+    """Remove files in turn, up to one that cannot be. Answers whether all went."""
+    try:
+        for path in files:
+            path.unlink(missing_ok=True)
+    except OSError as exc:
+        logger.warning("%s could not be removed: %s", exc.filename, exc.strerror)
+        return False
+    return True
 
 
 def _film(note: Path) -> Recording | None:
-    """What a note says was kept, or None when it is not one."""
+    """What a note says was kept, or None when it is not one: a note is a film's only under the film's own name, so one
+    copied by hand is not a second film. What it does not say of the film is said in its place."""
     with contextlib.suppress(OSError, ValueError):
         film = json.loads(note.read_text(encoding="utf-8"))
-        if _is_film(film):
+        if _is_film(film) and note.name == f"{film['id']}{NOTE}":
             small = note.with_name(f"{film['id']}{SMALL}")
             # A film kept by an older SimMirror says less of itself, and nothing of whether it stutters.
             capture = film.get("capture")
-            said = {"kind": "film", "title": None, "by": None, **film}
+            said = {"kind": "film", "duration_ms": 0, "title": None, "by": None, "notes": [], **film}
+            if not isinstance(film.get("device"), str):
+                said["device"] = film["id"][16:].replace("-", " ")
+            said["files"] = [_file_said(note.with_name(entry["name"]), entry) for entry in film["files"]]
             said["capture"] = {"stutters": False, **capture} if isinstance(capture, dict) else None
             said["small"] = small.name if small.is_file() else None
             return cast(Recording, said)
     return None
 
 
+def _file_said(path: Path, entry: dict[str, Any]) -> dict[str, Any]:
+    shape = {"format": path.suffix.removeprefix("."), "bytes": 0, "width": 0, "height": 0}
+    return {"name": path.name, "path": str(path), **shape, **entry}
+
+
 def _is_film(value: Any) -> bool:
     return (
         isinstance(value, dict)
         and isinstance(value.get("id"), str)
+        and bool(FILM_ID.match(value["id"]))
         and isinstance(value.get("started_at"), str)
         and isinstance(value.get("files"), list)
-        and all(isinstance(entry, dict) and FILE_NAME.match(str(entry.get("name", ""))) for entry in value["files"])
+        and all(isinstance(entry, dict) and _is_file_of(value["id"], entry.get("name")) for entry in value["files"])
     )
+
+
+def _is_file_of(identifier: str, name: Any) -> bool:
+    """Whether a file is this film's own by its name: the film's id, and what it is."""
+    return isinstance(name, str) and name.startswith(identifier) and bool(_OF_A_FILM.match(name[len(identifier) :]))
 
 
 def _picture(path: Path, devices: dict[str, str]) -> Recording | None:
     """A picture by its name, its size read from its first bytes; None when it is not one of these."""
-    if not IDENTIFIER.match(path.stem):
-        return None
     try:
         with path.open("rb") as opened:
             head = opened.read(len(_PNG) + 8)
@@ -185,7 +270,7 @@ def _picture(path: Path, devices: dict[str, str]) -> Recording | None:
         "height": height,
     }
     return {
-        "id": path.stem,
+        "id": path.name,
         "kind": "picture",
         "device": device,
         "started_at": taken.isoformat(timespec="seconds").replace("+00:00", "Z"),

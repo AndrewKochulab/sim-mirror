@@ -17,7 +17,7 @@ describe('a few words that something is done', () => {
   it('stand for a while and go by themselves, read out as they come', () => {
     const toast = createToast(document.body, lucideSvg)
     const el = document.querySelector<HTMLElement>('.smv-toast')!
-    expect([el.hidden, el.getAttribute('role')]).toEqual([true, 'status'])
+    expect([el.hidden, el.parentElement!.getAttribute('role')]).toEqual([true, 'status'])
     toast.tell({ title: '<b>Copied</b>' })
     expect([el.hidden, el.textContent, el.dataset.tone, el.querySelector('button')]).toEqual([false, '<b>Copied</b>', '', null])
     vi.advanceTimersByTime(5000)
@@ -28,7 +28,23 @@ describe('a few words that something is done', () => {
     vi.advanceTimersByTime(1)
     expect([el.hidden, el.textContent]).toEqual([true, ''])
     toast.destroy()
-    expect(document.querySelector('.smv-toast')).toBeNull()
+    expect(document.querySelector('.smv-toasts')).toBeNull()
+  })
+
+  it('stand their whole time where they take something back, whatever is said beside them', () => {
+    const toast = createToast(document.body, lucideSvg)
+    const said = () => [...document.querySelectorAll<HTMLElement>('.smv-toast')].filter((one) => !one.hidden).map((one) => one.querySelector('span')!.textContent)
+    const back = vi.fn()
+    toast.tell({ title: 'One', way: { label: 'Undo', press: back }, forMs: 10_000, stays: true })
+    toast.tell({ title: 'Two', way: { label: 'Undo', press: back }, forMs: 10_000, stays: true })
+    toast.tell({ title: 'Copied' })
+    toast.hide()
+    toast.tell({ title: 'Saved' })
+    expect(said()).toEqual(['Saved', 'One', 'Two'])
+    vi.advanceTimersByTime(9999)
+    expect(said()).toEqual(['One', 'Two'])
+    toast.destroy()
+    expect([said(), vi.getTimerCount()]).toEqual([[], 0])
   })
 
   it('have one way on, which is taken once', () => {

@@ -17,6 +17,7 @@ import pytest
 from sim_mirror.config.model import SimConfig
 from sim_mirror.config.schema import SETTINGS, Whole
 from sim_mirror.connectors.base import Capability
+from sim_mirror.core import kept
 from sim_mirror.core.kept import FILE_NAME
 from sim_mirror.core.recordings import (
     MAX_SECONDS,
@@ -437,3 +438,23 @@ async def test_a_recording_that_did_not_start_leaves_its_name_free(tmp_path: Pat
     run = await recordings.start(instance, config, control, by="Ann", options=options(config))
     assert run.id == recording_stem(WHEN.astimezone(), instance.name)
     await recordings.stop(instance)
+
+
+async def test_a_recording_whose_note_cannot_be_written_says_where_it_is(tmp_path: Path, monkeypatch: Any) -> None:
+    rig = DeviceRig(tmp_path)
+    instance = await rig.up()
+    config = rig.config.get(TP1)
+    folder = tmp_path / "r"
+    recordings = recordings_over(FakeRenderer(), folder, [0.0])
+    run = await recordings.start(instance, config, rig.manager.control(instance), by="Ann", options=options(config))
+    real = kept.write_atomic
+
+    def full(path: Path, *args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(kept, "write_atomic", full)
+    film = folder / f"{run.id}.mp4"
+    with pytest.raises(RecordingRefused, match="no list shows it: its note: No space left on device") as said:
+        await recordings.stop(instance)
+    monkeypatch.setattr(kept, "write_atomic", real)
+    assert str(film) in str(said.value) and [path.name for path in folder.iterdir()] == [film.name]

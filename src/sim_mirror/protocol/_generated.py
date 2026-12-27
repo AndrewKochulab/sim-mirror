@@ -827,6 +827,7 @@ class Recording(TypedDict):
     """A recording of a device's screen that was kept -- or, listed only when pictures are asked for, a picture of
     it.
     """
+    #: What it is asked for by: a film's is the start its files' names share, a picture's is its file's whole name.
     id: str
     #: What it is. An older server does not send it: all it lists are films.
     kind: Literal["film", "picture"]

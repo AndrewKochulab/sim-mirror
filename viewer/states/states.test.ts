@@ -101,7 +101,7 @@ describe('the stand-in', () => {
     await drawn.stands
     await drawn.server.transport.turn!()
     expect(drawn.view.device?.screen?.points).toEqual({ w: 874, h: 402 })
-    expect(await drawn.server.transport.keepPicture!()).toBe('s2')
+    expect(await drawn.server.transport.keepPicture!()).toBe('s2.png')
   })
 
   it('answers a press as a device does', async () => {

@@ -33,7 +33,7 @@ function made(more: Partial<SavedOptions> = {}) {
   return {
     saved, toggle, calls, tell, onChange, settled,
     side: () => row.querySelector('.smv-side'), dialog: () => root.querySelector('[role="dialog"]:not([hidden]) h2')?.textContent,
-    toast: () => root.querySelector('.smv-toast')!.textContent,
+    toast: () => root.querySelector('.smv-toasts')!.textContent,
   }
 }
 
@@ -84,7 +84,7 @@ describe('the films and pictures of a view', () => {
     ;[...document.querySelectorAll<HTMLElement>('[role="dialog"] .smv-btn')].find((one) => one.textContent === 'Delete')!.click()
     await settled()
     // The list beside the device is read when it opens, and again once one is gone.
-    expect([toast(), calls.list.mock.calls.length]).toEqual(['DeletedUndo', 2])
+    expect([toast(), calls.list.mock.calls.length]).toEqual(['Deleted “Weekend”Undo', 2])
     saved.show('f1')
     await settled()
     expect(calls.show).toHaveBeenCalledExactlyOnceWith('f1')

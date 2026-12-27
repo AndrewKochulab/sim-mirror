@@ -212,7 +212,10 @@ on from a page takes a code from the terminal. See [Real devices](real-devices.m
 
 A recording shows whatever was on the screen. Recordings are kept in `recording.folder`, which only you can open
 (0700), each file readable only by you (0600); moving the folder takes a code from the terminal. The routes that
-list and download recordings take a file's name alone and serve only a file the folder holds, never a path.
+list, download and delete recordings take a file's name alone and reach only a file the folder holds, never a path or a
+link that leads out of it, and delete only what SimMirror made. Each host sharing the daemon has a folder of its own
+inside it, which another host's pages and the Mac's own do not reach. A viewer credential for one of the Mac's own
+scopes lists, plays and deletes what all of those scopes kept: they are one person's.
 See [Recording](recording.md#privacy).
 
 ## The relay

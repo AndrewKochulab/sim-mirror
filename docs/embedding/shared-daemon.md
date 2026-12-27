@@ -34,6 +34,11 @@ running, and another host's running simulators are left out of its picker. Once 
 **A host's scopes are its own group**, named for the namespace, so `device.mode = "shared"` gives each host one device,
 apart from the Mac's.
 
+**Recordings and pictures stay apart.** What is recorded for a host's scopes is kept in `hosts/<namespace>` inside the
+person's [recordings folder](../recording.md#privacy), and only that host's pages and agents reach it. A film a host made
+before SimMirror did this is still in the folder itself, where the Mac's own pages list it; moved into the host's folder,
+with the `.json` beside it, it is in the host's list again.
+
 **What stays shared** is the daemon itself: `device.max_booted` counts every host's devices, `server.*` and
 `security.*` are the daemon's, and settings a scope has not set come from config.toml, as for any scope.
 

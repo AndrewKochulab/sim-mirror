@@ -67,7 +67,7 @@ export interface ControlsOptions {
   note: HTMLElement
   /** Where the settings panel is drawn. */
   settingsPanel: HTMLElement
-  transport: SimMirrorTransport & HandCalls
+  transport: SimMirrorTransport
   stream: ViewerStream
   status: StatusView
   input: ViewerInput

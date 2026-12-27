@@ -87,6 +87,11 @@ export interface SimMirrorTransport {
   kept?: KeptCalls
   /** Change how the device looks, answering what was done. A transport without it offers no Display menu. */
   changeDevice?(change: DeviceChange): Promise<string>
+  /** Turn the device a quarter to the left. A transport without it offers no Turn it. */
+  turn?(): Promise<unknown>
+  /** Take a picture of the screen and keep it, answering its id among what is kept. A transport without it offers no
+   * Take a picture. */
+  keepPicture?(): Promise<string>
   /** Whether a real device can be touched, and what a person can do. A transport without it and `setUpTouch` offers
    * no Set up touch. */
   touch?(): Promise<TouchSetup>

@@ -42,6 +42,12 @@ All notable changes to SimMirror are documented here. The format follows
   bundler takes both along. A page that serves `index.js` by itself still shows, drives and records the device; it serves
   `places.js` beside it for the settings, and to look at and save what was recorded.
 
+- **Hosts that share the daemon no longer share recordings.** What is recorded for a host's scopes is kept in
+  `hosts/<namespace>` inside `recording.folder`, and only its own pages list and play it. Before, every page of the
+  daemon listed what all of them had recorded. Films a host made earlier stay where they are, and the Mac's own pages
+  list them. [Recordings stay apart](docs/embedding/shared-daemon.md#what-a-host-may-do). Nothing changes for a daemon
+  no host shares, nor for an application that runs SimMirror itself.
+
 ### Added
 
 - A `code` beside each reason the server knows, and what it speaks of (`about`): in the screen socket's status, in input
@@ -61,6 +67,7 @@ All notable changes to SimMirror are documented here. The format follows
 - `GET /recordings?pictures=true`, `DELETE /recordings/{id}` and its `back`, `copy` and `show`, and `around` in
   `POST /recording`. A recording says its `kind`, `title`, who made it (`by`) and its small picture (`small`); the list
   says what the server `offers`. Nothing that was there changed.
+- *Turn it* and *Take a picture* in the viewer's bar, on a device that can be turned or photographed.
 - A person's page can do what an agent can: turn the device, keep a picture, list, install, open and close its apps, open
   a link, read the log and the crashes in pages, save how the device is and put that back, read what is on the screen,
   and make the checks. The routes come with `create_http_router`, so a host has them without a change, and the server's

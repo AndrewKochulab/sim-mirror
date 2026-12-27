@@ -267,7 +267,8 @@ interface SimMirrorTransport {
 Every other call is optional, and what it is for is offered only with it: `startRecording`, `stopRecording` and
 `recordingFile` for *Record*; `recordings`, or `kept`, for the list of all that is kept -- `recordings` lists it, and
 `kept` also has the pictures, deletes with a way back, makes a small copy and shows one in the Finder
-([the calls behind them](../recording.md#all-that-is-kept)).
+([the calls behind them](../recording.md#all-that-is-kept)); `turn` for *Turn it*, and `keepPicture`, answering the
+picture's id, for *Take a picture*.
 
 `use` is what lets a view show a device of its own: after it, every call is about that device -- the HTTP transport
 adds `?udid=` to the scope's routes -- so the next `start` mints a ticket for its screen. A transport without it shows

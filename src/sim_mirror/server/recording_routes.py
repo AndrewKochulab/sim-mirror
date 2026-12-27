@@ -19,7 +19,8 @@ device it is of.
 from __future__ import annotations
 
 import sys
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import contextmanager
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -91,6 +92,15 @@ async def part_at(
     return await current.actions.region(instance, person, under[0].ref, limit)
 
 
+@contextmanager
+def refused() -> Iterator[None]:
+    """What cannot be done is a conflict, with why."""
+    try:
+        yield
+    except (RecordingRefused, ActionError) as exc:
+        raise HTTPException(409, str(exc)) from exc
+
+
 def on_a_mac() -> bool:
     return sys.platform == "darwin"
 
@@ -132,6 +142,8 @@ def add_recording_routes(
         current, scope = await asked(request)
         config = current.config.get(scope)
         if not current.recordings.holds(config, identifier):
+            if current.recordings.being_made(config, identifier):
+                raise HTTPException(409, "it is still being made; it is there in a moment")
             raise HTTPException(404, "it is not there any more")
         return current.recordings, config
 
@@ -139,14 +151,17 @@ def add_recording_routes(
     async def recording_delete(identifier: str, request: Request) -> dict[str, Any]:
         """Delete a film or a picture. ``back_for_s`` is how long it can be brought back."""
         recordings, config = await one_kept(request, identifier)
-        recordings.delete(config, identifier)
+        with refused():
+            recordings.delete(config, identifier)
         return ok({"id": identifier, "back_for_s": BACK_FOR_S})
 
     @router.post("/recordings/{identifier}/back")
     async def recording_back(identifier: str, request: Request) -> dict[str, Any]:
         """Bring back what was deleted a moment ago."""
         current, scope = await asked(request)
-        if not current.recordings.bring_back(current.config.get(scope), identifier):
+        with refused():
+            back = current.recordings.bring_back(current.config.get(scope), identifier)
+        if not back:
             raise HTTPException(404, "it is gone: that was a while ago")
         return ok({"id": identifier})
 
@@ -154,10 +169,8 @@ def add_recording_routes(
     async def recording_copy(identifier: str, request: Request, body: CopyAsked | None = None) -> dict[str, Any]:
         """Keep a copy of a film beside it, as small as a pull request takes."""
         recordings, config = await one_kept(request, identifier)
-        try:
+        with refused():
             return ok({"recording": await recordings.copy(config, identifier, (body or CopyAsked()).preset)})
-        except RecordingRefused as exc:
-            raise HTTPException(409, str(exc)) from exc
 
     @router.post("/recordings/{identifier}/show")
     async def recording_show(identifier: str, request: Request) -> dict[str, Any]:
@@ -178,7 +191,7 @@ def add_recording_routes(
         if instance is None or instance.session is None:
             raise HTTPException(409, "the device is not running; start it first")
         config = current.config.get(scope)
-        try:
+        with refused():
             wanted = body or RecordingAsked()
             options = RecordingOptions.from_config(
                 config,
@@ -194,8 +207,6 @@ def add_recording_routes(
             )
             control = current.manager.control(instance)
             await current.recordings.start(instance, config, control, by=PERSON, options=options)
-        except (RecordingRefused, ActionError) as exc:
-            raise HTTPException(409, str(exc)) from exc
         assert instance.recording is not None
         return ok({"recording": instance.recording.state(current.manager.now())})
 
@@ -207,7 +218,5 @@ def add_recording_routes(
         instance = current.manager.instance(scope, udid)
         if instance is None or (instance.recording is None and current.recordings.ended(instance) is None):
             raise HTTPException(409, "nothing is being recorded")
-        try:
+        with refused():
             return ok(await current.recordings.stop(instance))
-        except RecordingRefused as exc:
-            raise HTTPException(409, str(exc)) from exc

@@ -69,7 +69,7 @@ export function keptOf(now = Date.now()): Recording[] {
     one({ id: 's1', title: 'Share a list', by: 'Claude', started_at: at(1, 14, 12), files: [
       file('s1.mp4', 'mp4', 1206, 2622, 28_600_000), file('s1.pr.mp4', 'mp4', 450, 978, 2_500_000),
     ] }),
-    one({ id: 's2', kind: 'picture', title: 'Weekend, dark', started_at: at(1, 13, 50), duration_ms: 0, small: 's2.png', files: [
+    one({ id: 's2.png', kind: 'picture', title: 'Weekend, dark', started_at: at(1, 13, 50), duration_ms: 0, small: 's2.png', files: [
       file('s2.png', 'png', 1206, 2622, 412_000),
     ] }),
     one({ id: 's3', title: 'Adding an item', started_at: at(2, 9, 30), duration_ms: 9_000, files: [file('s3.gif', 'gif', 600, 1304, 2_000_000)] }),
@@ -207,7 +207,7 @@ export function createStandIn(state: State): StandIn {
       socketUrl: (ticket) => ticket,
       changeDevice: async (change) => `Changed: ${change.action.replaceAll('_', ' ')}.`,
       turn: async () => change(live!, { device: { screen: turned(device.screen) } }),
-      keepPicture: async () => 's2',
+      keepPicture: async () => 's2.png',
       startRecording: async (_format, ask) => {
         // The one thing on the drawn list that can be recorded by itself: its *Share*.
         const part = ask?.around ? SHARE : null

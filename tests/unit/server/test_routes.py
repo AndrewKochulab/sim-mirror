@@ -4,6 +4,7 @@ admission; and an agent's manifest and calls -- each asking the host who is ther
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -374,7 +375,7 @@ async def test_a_person_looks_through_what_was_kept_deletes_one_and_brings_it_ba
 
         copied = (await http.post(f"{at}/{film['id']}/copy", json={"preset": "pr"})).json()["data"]["recording"]
         assert copied["files"][1]["name"] == f"{film['id']}.pr.mp4"
-        refused = await http.post(f"{at}/{picture}/copy")
+        refused = await http.post(f"{at}/{picture}.png/copy")
         assert refused.status_code == 409 and "not there any more" in refused.json()["detail"]
 
         assert (await http.post(f"{at}/{film['id']}/show")).json()["ok"]
@@ -397,6 +398,62 @@ async def test_a_person_looks_through_what_was_kept_deletes_one_and_brings_it_ba
     site.runtime.recordings = Recordings(FakeRenderer(missing="no helper"), folder_for=lambda config: folder)
     async with site.http() as http:
         assert (await http.get(at)).json()["data"]["offers"] == ["delete"]
+
+
+async def test_a_recording_still_being_made_is_not_deleted_halfway(tmp_path: Path) -> None:
+    begun, go = asyncio.Event(), asyncio.Event()
+
+    class Slow(FakeRenderer):
+        async def render(self, job: Any, config: Any) -> Any:
+            if ".pr." in job.mp4.name:
+                begun.set()
+                await go.wait()
+            return await super().render(job, config)
+
+    site = served(tmp_path)
+    folder = tmp_path / "recordings"
+    site.runtime.recordings = Recordings(Slow(), tool_recorder=SimctlRecorder(), folder_for=lambda config: folder)
+    at = "/api/v1/scopes/tp-1/recordings"
+    async with site.http() as http:
+        await site.started()
+        await http.post("/api/v1/scopes/tp-1/recording", json={"also": "pr"})
+        stopping = asyncio.create_task(http.delete("/api/v1/scopes/tp-1/recording"))
+        await begun.wait()
+        [making] = (await http.get(at)).json()["data"]["finishing"]
+        early = await http.delete(f"{at}/{making['id']}")
+        assert (early.status_code, early.json()["detail"]) == (409, "it is still being made; it is there in a moment")
+        go.set()
+        film = (await stopping).json()["data"]["recording"]
+        assert all((folder / file["name"]).exists() for file in film["files"]) and len(film["files"]) == 2
+        assert (await http.delete(f"{at}/{film['id']}")).json()["ok"]
+
+
+async def test_a_person_is_told_when_a_film_cannot_be_moved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    site = served(tmp_path)
+    folder = tmp_path / "recordings"
+    recorder = SimctlRecorder()
+    site.runtime.recordings = Recordings(FakeRenderer(), tool_recorder=recorder, folder_for=lambda config: folder)
+    async with site.http() as http:
+        await site.started()
+        await http.post("/api/v1/scopes/tp-1/recording", json={})
+        film = (await http.delete("/api/v1/scopes/tp-1/recording")).json()["data"]["recording"]
+        at = f"/api/v1/scopes/tp-1/recordings/{film['id']}"
+
+        def stuck(path: Path, target: Path) -> Path:
+            raise PermissionError(1, "Operation not permitted")
+
+        with monkeypatch.context() as locked:
+            locked.setattr(Path, "rename", stuck)
+            refused = await http.delete(at)
+        assert (refused.status_code, refused.json()["detail"]) == (
+            409,
+            "it could not be deleted: Operation not permitted",
+        )
+        assert (await http.delete(at)).json()["ok"]
+        with monkeypatch.context() as locked:
+            locked.setattr(Path, "rename", stuck)
+            assert (await http.post(f"{at}/back")).status_code == 409
+        assert (await http.post(f"{at}/back")).json()["ok"]
 
 
 async def test_a_person_records_only_what_they_pressed(tmp_path: Path) -> None:

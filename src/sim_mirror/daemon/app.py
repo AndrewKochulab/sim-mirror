@@ -42,6 +42,7 @@ from sim_mirror.core.runtime import Runtime
 from sim_mirror.daemon import health
 from sim_mirror.daemon.auth import TokenAuthenticator
 from sim_mirror.daemon.confirmations import PendingChanges
+from sim_mirror.daemon.folders import HostFolders
 from sim_mirror.daemon.lease import LEASE_S, Leases
 from sim_mirror.daemon.passes import CODE_TTL_S, OneShotCodes, ViewerSessions, ttl_of
 from sim_mirror.daemon.pauses import PAUSE_MAX_S, Pauses
@@ -148,7 +149,7 @@ def build_daemon(
         return (mine.id if mine else None) == (theirs.id if theirs else None)
 
     runtime = Runtime.build(
-        config=config,
+        config=HostFolders(config, tokens),
         state=state,
         memory=memory,
         policy=ConfigPolicy(config, tokens, state),
@@ -207,7 +208,12 @@ def create_app(daemon: Daemon, on_stopped: Callable[[], object] | None = None) -
     app.include_router(create_agent_router(source, auth), prefix=AGENT)
     if daemon.settings is not None:
         settings = create_settings_router(
-            source, daemon.settings, auth, confirmations=daemon.confirmations, daemon_scope=SERVER_SCOPE
+            source,
+            daemon.settings,
+            auth,
+            config=daemon.config,
+            confirmations=daemon.confirmations,
+            daemon_scope=SERVER_SCOPE,
         )
         app.include_router(settings, prefix=SCOPES + "/settings")
     app.include_router(create_page_router(daemon.static_dir))

@@ -83,7 +83,8 @@ export function createKeptFiles({ calls, file, toast, onChange, save = saveFile 
     },
     delete: async (one) => {
       if (await doing(() => calls!.delete(one.id), 'It could not be deleted.') === null) return
-      toast.tell({ title: 'Deleted', way: { label: 'Undo', press: () => void back(one) }, forMs: BACK_FOR_MS })
+      const way = { label: 'Undo', press: () => void back(one) }
+      toast.tell({ title: `Deleted “${titleOf(one)}”`, way, forMs: BACK_FOR_MS, stays: true })
       onChange()
     },
     small: async (one) => {

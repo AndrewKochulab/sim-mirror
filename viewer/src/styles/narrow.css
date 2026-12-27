@@ -89,7 +89,7 @@
 }
 
 /* The hand is at the foot: what is only read stands at the top. */
-.smv[data-room="phone"] .smv-toast {
+.smv[data-room="phone"] .smv-toasts {
   top: 60px;
   bottom: auto;
 }

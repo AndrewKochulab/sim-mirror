@@ -7,6 +7,7 @@
 import { buttonsOf } from './device-kind'
 import type { IconName, IconRenderer } from './icons'
 import type { Capability, Device, PanelButton } from './protocol.generated'
+import type { SimMirrorTransport } from './transport'
 
 /** The device's own buttons the bar offers, in its order, with what each is called. */
 export const BAR_BUTTONS: ReadonlyArray<[button: PanelButton & IconName, title: string]> = [
@@ -17,12 +18,7 @@ export const BAR_BUTTONS: ReadonlyArray<[button: PanelButton & IconName, title: 
 const KEPT_NARROW: readonly PanelButton[] = ['back', 'home', 'app_switch']
 
 /** What a hand does through calls of its own, each there only when the transport has it. */
-export interface HandCalls {
-  /** Turn the device a quarter to the left. */
-  turn?(): Promise<unknown>
-  /** Take a picture of its screen and keep it, answering its id among what is kept. */
-  keepPicture?(): Promise<string>
-}
+export type HandCalls = Pick<SimMirrorTransport, 'turn' | 'keepPicture'>
 
 export function barMarkup(icon: IconRenderer): string {
   const button = (action: string, name: IconName, title: string, extra = '') =>
