@@ -441,7 +441,7 @@ class GradleToolchain:
         code, seconds = run.returncode, run.seconds
         if build.kind == "build":
             summary = gradle_log.read_log(self._log(build), build.folder, succeeded=code == 0, seconds=seconds)
-            build.state = "succeeded" if summary.succeeded else "failed"
+            build.state, build.found = "succeeded" if summary.succeeded else "failed", summary
             if summary.succeeded:
                 found = built_app(self._module_folder(build), build.configuration)
                 build.app, build.bundle_id = found if found is not None else (None, None)
@@ -452,12 +452,15 @@ class GradleToolchain:
         attempts = self._attempts(build)
         if not attempts:
             if code == 0:
-                build.state = "succeeded"
-                return render_tests(SuiteSummary(True, 0, 0, 0, (), seconds), label=build.label, root=build.folder)
+                none = SuiteSummary(True, 0, 0, 0, (), seconds)
+                build.state, build.found = "succeeded", none
+                return render_tests(none, label=build.label, root=build.folder)
             summary = gradle_log.read_log(self._log(build), build.folder, succeeded=False, seconds=seconds)
+            build.found = summary
             return render_build(summary, label=build.label, root=build.folder, warnings=build.warnings, kind="test")
         tests = junit.summary(attempts, seconds)
         tests = placed(tests, ending_paths(build.folder, [failure.file for failure in tests.failures if failure.file]))
+        build.found = tests
         lines = render_tests(tests, label=build.label, root=build.folder)
         if tests.passed and code != 0:
             # Every test passed, and Gradle failed all the same: after the tests, or for a reason of its own.

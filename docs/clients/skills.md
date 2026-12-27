@@ -42,6 +42,8 @@ skills, the MCP server still provides the core interaction rules and tool descri
 executed; the flag is deliberately conservative. A wait failure never undoes completed actions. Errors before
 execution may have only text; a lost connection leaves execution uncertain.
 
+A script that wants every tool's answer in fields asks for them: [answers in fields](../answers-in-fields.md).
+
 Build/test results include `build_id`, `state`, `kind`, `installed`, `launched`, `folder`, `commit` and `dirty`.
 `state` describes the build/test job; a compiled app can still fail installation or launch. Failed/cancelled/timed-out
 jobs and unsuccessful build-run delivery set `isError`. Tests do not use the build-run installation/launch flags;

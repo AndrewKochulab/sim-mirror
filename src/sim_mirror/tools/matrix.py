@@ -369,7 +369,9 @@ async def _device(ctx: ToolContext, udid: str | None) -> DeviceInstance:
     others = ctx.others_on(udid)
     if others:
         names = ", ".join(agent.title for agent in others)
-        raise ToolRefused(f"{udid} is worked on by another agent ({names}): sweep only devices no other agent uses")
+        raise ToolRefused(
+            f"{udid} is worked on by another agent ({names}): sweep only devices no other agent uses", "held"
+        )
     return await ready_device(ctx, udid)
 
 
@@ -380,7 +382,8 @@ def _require(ctx: ToolContext, instance: DeviceInstance, sweep: _Sweep, cells: S
     if "orientation" in axes:
         if instance.kind == "physical":
             raise ToolRefused(
-                "a real iPhone is turned in the hand: sweep orientation on a simulator or an Android device"
+                "a real iPhone is turned in the hand: sweep orientation on a simulator or an Android device",
+                "unsupported",
             )
         require(ctx, instance, (Capability.ROTATE,), "sim_matrix's orientation")
     if axes & {"text_size", "contrast", "reduce_motion"}:
@@ -410,7 +413,8 @@ async def _on_device(
             display = await ctx.manager.control(instance).display(instance.udid)
         except DeviceControlError as exc:
             raise ToolRefused(
-                f"nothing was changed: the device's settings could not be read to put back: {exc}"
+                f"nothing was changed: the device's settings could not be read to put back: {exc}",
+                "failed",
             ) from exc
     changes = ctx.manager.changes(instance)
     now: dict[str, Any] = {}

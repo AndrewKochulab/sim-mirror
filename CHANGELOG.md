@@ -36,6 +36,13 @@ All notable changes to SimMirror are documented here. The format follows
 - In the viewer: more than one device open at once; where a device believes it is -- a place, a way, or none -- from the
   bar; what is copied on this computer pasted into the device; a device drawn larger than the room; a mark where a
   finger pressed, swept or pinched; and the arrow keys through the tabs, the bar and each menu.
+- Every agent tool can answer in fields beside its text, for a script: `sim-mirror mcp --fields`, `"fields": true` over
+  HTTP, or `runtime.call(..., fields=True)`. A screen with its elements, each step played, what a build or a test run
+  found, and for a refusal a code that stays when its words change. Nobody who does not ask sees a difference
+  ([answers in fields](docs/answers-in-fields.md)).
+- `device.unchosen`: with `ask`, a call that needs a device while nobody has chosen one is refused, and names the
+  devices to choose from; nothing is made or started. The default, `make`, is what happens today: the scope is given a
+  device. A device chosen or used before is remembered and needs no new choice.
 - `viewer.appearance`: `auto` (the default), `dark` or `light`. The viewer changes at once, without a new connection.
 - More of the look can be set from a page: `--sim-mirror-ground`, `lift`, `hover`, `field`, `border-subtle`,
   `border-strong`, `text-quiet`, `text-off`, `accent-text`, `focus`, `shadow`, `font-mono`, `font-size-small`,
@@ -45,8 +52,11 @@ All notable changes to SimMirror are documented here. The format follows
   itself; the daemon's own pages do.
 - The format of a walkthrough: a YAML file with steps and what must be seen, which people and programs can both write.
   `protocol/flows/` has its words and a JSON schema for editors, and `sim_mirror.flows` reads one, with a line for
-  every fault, and writes one back without touching what did not change. Nothing plays them yet. PyYAML is now a
-  dependency of its own; it came with uvicorn before.
+  every fault, and writes one back without touching what did not change. PyYAML is now a dependency of its own; it came
+  with uvicorn before.
+- `FlowPlayer`, which plays a walkthrough on a driver a host writes (`FlowDriver`): by whole name and kind, waiting for
+  what must be seen, with four results -- passed, failed, flaky, not judged. It needs no device and no Mac. A driver for
+  simulators and phones is still to come ([Walkthroughs](docs/walkthroughs.md)).
 
 ## [3.14.0] - 2026-12-05
 

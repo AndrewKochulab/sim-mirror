@@ -91,7 +91,7 @@ def _masks_arg(value: object) -> list[Any]:
 def _read(path: Path, name: str) -> bytes:
     if not path.is_file():
         hint = ": save one first with save_baseline: true" if name == "reference" else ""
-        raise ToolRefused(f"there is no {name} at {path}{hint}")
+        raise ToolRefused(f"there is no {name} at {path}{hint}", "not_found")
     if path.stat().st_size > FILE_MAX:
         raise ToolRefused(f"the {name} at {path} is larger than {FILE_MAX // (1024 * 1024)} MB")
     return path.read_bytes()
@@ -139,7 +139,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
             compare, wanted, data, size=size, masks=rects, tolerance=tolerance, threshold_pct=threshold
         )
     except PictureUnreadable as exc:
-        raise ToolRefused(str(exc)) from None
+        raise ToolRefused(str(exc), "unreadable") from None
     said: dict[str, Any] = {**done.comparison.to_json(), "reference": str(reference), "compared": compared_with}
     picture: bytes | None = None
     try:
@@ -187,7 +187,7 @@ async def _screen(
 
 async def _save_baseline(args: Mapping[str, Any], ctx: ToolContext, reference: Path) -> Result:
     if reference.exists() and not flag_arg(args.get("overwrite"), "overwrite"):
-        raise ToolRefused(f"{reference} is there already: give overwrite: true to replace the baseline")
+        raise ToolRefused(f"{reference} is there already: give overwrite: true to replace the baseline", "not_allowed")
     for unused in ("mask", "tolerance", "threshold_pct", "scale"):
         if args.get(unused) is not None:
             raise ToolRefused(f"{unused} is for comparing: save_baseline only saves the screen")

@@ -7,8 +7,8 @@ standalone install, `JsonDeviceMemory`, a private file in SimMirror's state fold
 after a restart, and a device a person picks stays picked.
 
 A remembered device that no longer exists -- deleted in Xcode, its runtime removed -- is replaced the next time the
-scope asks. A device SimMirror made is listed as made, and is deleted only when a person asks for that: switching the
-simulator off touches nothing on disk.
+scope asks; under ``device.unchosen = "ask"`` none is made, and somebody chooses another. A device SimMirror made is
+listed as made, and is deleted only when a person asks for that: switching the simulator off touches nothing on disk.
 """
 
 from __future__ import annotations
@@ -36,6 +36,10 @@ class NoDevice(Exception):
     """No device can be had for a scope, with why -- a status 409 carries to a viewer."""
 
     status = 409
+
+
+class NobodyChose(NoDevice):
+    """A scope has no device, and one may only be chosen for it, never made (``device.unchosen``)."""
 
 
 @dataclass(frozen=True)
@@ -143,7 +147,8 @@ class DeviceDirectory:
         self._copy = copy or HostCopy()
 
     async def resolve(self, simctl: Simctl, scope: Scope, config: SimConfig) -> DeviceRef:
-        """The scope's device: the remembered one while it exists, else a new one, remembered."""
+        """The scope's device: the remembered one while it exists, else a new one, remembered. Raises `NobodyChose`
+        instead of making one under ``device.unchosen = "ask"``."""
         shared = config.device_mode == "shared"
         remembered = self.memory.assigned(scope, shared)
         if remembered:
@@ -151,6 +156,8 @@ class DeviceDirectory:
             if device is not None:
                 created = device.udid in self.memory.created(scope)
                 return DeviceRef(device.udid, device.name, runtime_label(device.runtime_id), created=created)
+        if config.device_unchosen == "ask":
+            raise NobodyChose("no device is chosen")
         runtime = pick_runtime(await simctl.runtimes(), config.runtime)
         if runtime is None:
             raise NoDevice(self._copy.no_runtime(config.runtime))

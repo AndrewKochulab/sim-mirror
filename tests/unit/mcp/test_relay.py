@@ -121,6 +121,14 @@ def test_a_client_lists_the_servers_tools_as_they_are_now_and_every_call_goes_to
     assert call_timeout == relay.CALL_TIMEOUT_S
 
 
+def test_a_script_s_relay_asks_for_every_answer_in_fields() -> None:
+    opener = Opener(DONE, MANIFEST)
+    call = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "sim_snapshot"}}
+    assert run([call], opener, flags=[*FLAGS, "--fields"])[0]["result"] == DONE
+    sent = json.loads(opener.requests[0][0].data)  # type: ignore[arg-type]
+    assert sent == {"name": "sim_snapshot", "arguments": {}, "fields": True}
+
+
 def test_a_host_mounts_it_under_its_own_paths_and_names_it_its_own_way() -> None:
     opener = Opener(MANIFEST)
     flags = ["--url-env", "HOST_URL", "--server-name", "host-simulator", "--manifest-path", "/simulator/manifest"]

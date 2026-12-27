@@ -430,6 +430,7 @@ def test_mcp_serves_a_project_through_the_daemon_holding_its_lease_and_revoking_
     assert asked.index("/api/v1/agent/call") < asked.index("/api/v1/agent/lease"), "leased from the first call"
     assert daemon.made("DELETE", "/api/v1/admin/tokens/t1") == [("Bearer admin-token", None)]
     assert launcher.relay_argv()[:2] == ["--url-env", "SIM_MIRROR_URL"]
+    assert launcher.relay_argv(fields=True)[0] == "--fields" and "--fields" not in launcher.relay_argv()
     assert launcher.relay_argv()[-4:] == ["--roots-header", "X-SimMirror-Roots", "--server-version", __version__]
     assert replies[0]["result"]["serverInfo"] == {"name": "sim-mirror", "version": __version__}, "says which it is"
 

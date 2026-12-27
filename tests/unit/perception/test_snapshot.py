@@ -306,6 +306,9 @@ def test_what_is_off_screen_empty_or_a_container_is_left_out_and_the_rest_is_cap
         "a modal is in front: Allow “Notes” to use your location?",
         "the companion cut this tree short",
     )
+    assert (snapshot.size, snapshot.orientation, snapshot.unlisted, snapshot.modal) == ((402, 874), "portrait", 1, True)
+    secure, switch = snapshot.elements
+    assert (secure.name, secure.holding, switch.name, switch.holding) == ("", None, "Wi-Fi", "1")
     whole = snap({"elements": elements, "modal": True}, max_elements=10)
     assert 'e3 slider "Volume" (100,215)' in whole.text() and "a modal is in front" in whole.notes
     assert snap({"elements": None}).elements == () and snap({}).header.endswith("pt · #" + snap({}).digest[:4])
@@ -314,6 +317,10 @@ def test_what_is_off_screen_empty_or_a_container_is_left_out_and_the_rest_is_cap
         screen=Screen(100, 100, 50, 50, 2.0),
     )
     assert odd.elements[0].line() == 'e1 gauge "Battery" (5,5)'
+    long = "A name far longer than the room a line has for it, " * 4 + "to its end"
+    told = snap({"elements": [{"type": "TextField", "label": "Note", "value": long,
+                               "frame": {"x": 0, "y": 0, "width": 10, "height": 10}}]}).elements[0]  # fmt: skip
+    assert told.holding == long and long not in told.line()
     nameless = snap({"elements": [{"label": "?", "frame": {"x": 0, "y": 0, "width": 10, "height": 10}}]})
     assert nameless.elements[0].kind == "element"
 

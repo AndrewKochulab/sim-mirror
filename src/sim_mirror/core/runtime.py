@@ -17,6 +17,7 @@ saying who works on it.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import os
 import sys
@@ -84,7 +85,7 @@ from sim_mirror.storage.app_support import helpers_dir
 from sim_mirror.storage.claims import Claims
 from sim_mirror.tools.context import ToolContext
 from sim_mirror.tools.registry import ToolRegistry
-from sim_mirror.tools.results import Result, text
+from sim_mirror.tools.results import Result, refused
 from sim_mirror.web.content import WebContent
 
 #: Where what each device still has changed is written down, in the host's run folder (`core.device_changes`).
@@ -442,31 +443,35 @@ class Runtime:
             return self.config.get(own)
         return self.config.get(scope)
 
-    async def call(self, caller: Caller, name: object, arguments: object) -> Result:
+    async def call(self, caller: Caller, name: object, arguments: object, *, fields: bool = False) -> Result:
         """Run one tool call for this agent -- or answer why not, as an error result: among the reasons, another agent
         drives the device a call that changes it would change (`core.drivers`), or works on it (`core.selections`).
         What the agent should know first -- who else works on its device -- starts the answer.
 
         A call that names a ``lane`` is made by the agent of that lane of the caller's connection (`core.lanes`): an
-        agent of its own, with its own device, folder and snapshots."""
-        refused = await self.refusal(caller.scope)
-        if refused:
-            return text(refused, error=True)
+        agent of its own, with its own device, folder and snapshots.
+
+        With `fields`, every answer carries its fields as ``structuredContent`` beside the same text (`tools.answers`)
+        and a refusal its code (`core.codes`), for a script. Without, only the tools that always did carry any: some MCP
+        clients show their agent the fields of an answer in place of its text."""
+        why = await self.refusal(caller.scope)
+        if why:
+            return refused(why, "not_allowed", fields=fields)
         try:
             caller, arguments = in_lane(caller, arguments)
         except InvalidLane as exc:
-            return text(str(exc), error=True)
+            return refused(str(exc), "bad_arguments", fields=fields)
         self.selections.begin(caller)
         try:
-            return await self._call(caller, name, arguments)
+            return await self._call(caller, name, arguments, fields)
         finally:
             self.selections.end(caller)
 
-    async def _call(self, caller: Caller, name: object, arguments: object) -> Result:
+    async def _call(self, caller: Caller, name: object, arguments: object, fields: bool) -> Result:
         changing = changes_device(name, arguments)
         steal = arguments.get("steal") if isinstance(arguments, dict) else None
         if changing and steal is not None and not isinstance(steal, bool):
-            return text("steal is true or false", error=True)
+            return refused("steal is true or false", "bad_arguments", fields=fields)
         action = arguments.get("action") if isinstance(arguments, dict) else None
         per_agent = self.config.get(caller.scope).device_selection == "agent"
         notes: list[str] = []
@@ -481,12 +486,12 @@ class Runtime:
                 quiet = (name, action) == ("sim_device", "list")
                 notes += self._acting(caller, changing=changing, steal=steal is True, per_agent=per_agent, quiet=quiet)
         except Held as exc:
-            answer = text(str(exc), error=True)
+            answer = refused(str(exc), "held", fields=fields)
             return self._refused_choice(caller, wanted, answer) if choosing else answer
         if per_agent and not choosing and (name, action) != ("sim_device", "list"):
-            refused = self.selections.take_refusal(caller)
-            if refused is not None and refused != self._acting_udid(caller):
-                notes.append(self.copy.acting_after_refusal(refused, self._still_working_on(caller) or "no device"))
+            turned_down = self.selections.take_refusal(caller)
+            if turned_down is not None and turned_down != self._acting_udid(caller):
+                notes.append(self.copy.acting_after_refusal(turned_down, self._still_working_on(caller) or "no device"))
         checking = (name, action) != ("sim_device", "state")
         if checking:
             # Before the call, where the device is ready: an agent told after its first change would read its own
@@ -494,7 +499,9 @@ class Runtime:
             notes += await self._drifted(caller, per_agent)
         try:
             async with self.actions.working(caller, activity.of_call(name, arguments), udid=self._device_of(caller)):
-                result = await self.tools.call(name, arguments, self.tool_context(caller))
+                result = await self.tools.call(
+                    name, arguments, dataclasses.replace(self.tool_context(caller), fields=fields)
+                )
         finally:
             if changing:
                 instance = self.manager.instance(caller.scope, self.selections.of(caller) if per_agent else None)
@@ -507,6 +514,8 @@ class Runtime:
         if notes:
             said = result["content"][0]
             said["text"] = "".join(f"note: {note}\n" for note in notes) + said["text"]
+            if fields and isinstance(result.get("structuredContent"), dict):
+                result["structuredContent"]["told"] = notes
         return result
 
     async def _drifted(self, caller: Caller, per_agent: bool) -> list[str]:
@@ -619,9 +628,11 @@ class Runtime:
 
     async def _settle(self, caller: Caller) -> list[str]:
         """Give an agent that works on no device yet one nobody uses, when ``device.agent_default`` says ``free`` and
-        another live agent works on its scope's own: what to tell it, when it was given one."""
+        another live agent works on its scope's own: what to tell it, when it was given one. Never while a device is
+        only chosen (``device.unchosen = "ask"``)."""
         scope = caller.scope
-        if self.config.get(scope).agent_default != "free":
+        config = self.config.get(scope)
+        if config.agent_default != "free" or config.device_unchosen == "ask":
             return []
         default = self.manager.default_udid(scope)
         working = self.selections.on(default, besides=caller.key) if default is not None else []

@@ -19,7 +19,14 @@ from sim_mirror.core.availability import ONLY_ON_A_MAC
 from sim_mirror.core.control import SimulatorControl
 from sim_mirror.core.frames import StreamSettings
 from sim_mirror.core.instance import BOOTING, FAILED, READY, STOPPED, DeviceInstance
-from sim_mirror.core.manager import BOOT_TIMEOUT_S, GONE_CHECK_S, RESTART_S, SimulatorUnavailable
+from sim_mirror.core.manager import (
+    BOOT_TIMEOUT_S,
+    GONE_CHECK_S,
+    NAMED_TO_CHOOSE,
+    RESTART_S,
+    DeviceUnchosen,
+    SimulatorUnavailable,
+)
 from sim_mirror.core.signing import SigningTeams
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.keychain import Team
@@ -30,6 +37,7 @@ from sim_mirror.testing.fakes import (
     JPEG,
     PHONE_UDID,
     SCREEN,
+    FakeAndroidBackend,
     FakeConnector,
     FakeEngine,
     FakePhoneBackend,
@@ -664,6 +672,65 @@ async def test_the_picker_lists_this_macs_ios_simulators_and_a_pick_is_kept(tmp_
     with pytest.raises(SimulatorUnavailable, match="boom") as refused:
         await rig.manager.devices(TP1)
     assert refused.value.status == 502
+
+
+async def test_a_scope_nobody_chose_a_device_for_is_given_none_when_it_must_be_asked_for(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    rig.config.set(device_unchosen="ask")
+    with pytest.raises(DeviceUnchosen) as refused:
+        await rig.manager.ensure(TP1)
+    said = str(refused.value).splitlines()
+    assert said[0] == (
+        "No device is chosen for this project, and none is started unasked (device.unchosen). Choose one by its udid "
+        "-- an agent with sim_device choose:"
+    )
+    assert said[1] == f"iPhone 17 Pro · iOS 26.5 · Booted · udid {BOOTED_UDID}", "one that runs comes first"
+    assert len(said) <= NAMED_TO_CHOOSE + 2 and (refused.value.code, refused.value.status) == ("not_chosen", 409)
+    assert not any(args[1] in ("create", "boot") for args in rig.argv()) and rig.manager.instances() == []
+    assert rig.manager.default_udid(TP1) is None, "and nothing is remembered"
+    # A person's pick, and an agent's own by its udid, are choices: each is started, and remembered for the next call.
+    await rig.manager.choose(TP1, SHUTDOWN_UDID)
+    assert (await rig.up()).udid == SHUTDOWN_UDID
+    other = scope("tp-2")
+    assert (await rig.manager.ensure(other, BOOTED_UDID)).udid == BOOTED_UDID
+    with pytest.raises(DeviceUnchosen):
+        await rig.manager.ensure(other)
+
+
+async def test_a_remembered_device_needs_no_new_choice_and_one_that_is_gone_is_not_replaced(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    rig.config.set(device_unchosen="ask")
+    rig.memory.choose(TP1, False, BOOTED_UDID)
+    assert (await rig.manager.ensure(TP1)).udid == BOOTED_UDID
+    await rig.manager.stop(TP1)
+    rig.memory.choose(TP1, False, fixture_udid("iPhone 17 Pro Max")[:-1] + "0")
+    with pytest.raises(DeviceUnchosen, match="No device is chosen"):
+        await rig.manager.ensure(TP1)
+    assert not any(args[1] == "create" for args in rig.argv())
+
+
+async def test_a_call_says_itself_whether_a_device_may_be_made_whatever_the_setting(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    with pytest.raises(DeviceUnchosen):
+        await rig.manager.ensure(TP1, unchosen="ask")
+    rig.config.set(device_unchosen="ask")
+    assert (await rig.manager.ensure(TP1, unchosen="make")).created
+    # Named too when there are more than fit, and said when there are none.
+    for entries in rig.devices["devices"].values():
+        entries += [{**entry, "udid": made(100 + i)} for i in range(6) for entry in entries[:3]]
+    with pytest.raises(DeviceUnchosen, match=r"\n… and \d+ more$"):
+        await rig.manager.ensure(scope("tp-2"))
+    rig.devices["devices"].clear()
+    with pytest.raises(DeviceUnchosen, match="There is none here to choose"):
+        await rig.manager.ensure(scope("tp-3"))
+
+
+async def test_an_emulator_nobody_chose_is_not_started_either(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path, androids=FakeAndroidBackend(), android=FakeConnector("scrcpy", kinds=("android",)))
+    rig.manager._default_kind = lambda: "android"
+    with pytest.raises(DeviceUnchosen, match="Pixel 9 · Android 16"):
+        await rig.manager.ensure(TP1, unchosen="ask")
+    assert (await rig.manager.ensure(TP1)).kind == "android", "as before when nothing asks"
 
 
 async def test_orphans_are_reaped_at_boot_and_shutdown_leaves_devices_running(

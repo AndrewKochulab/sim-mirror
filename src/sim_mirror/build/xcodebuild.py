@@ -561,6 +561,7 @@ class XcodeToolchain:
                 build.state = "failed"
                 return [f"build {build.id} ended without a result to read ({build.label}); the log says why"]
             summary = xcresult.build_summary(document)
+            build.found = summary
             build.state = "succeeded" if summary.succeeded else "failed"
             if summary.succeeded:
                 build.app, build.bundle_id = await self._built_app(build)
@@ -578,7 +579,7 @@ class XcodeToolchain:
             document = await self._build_results(build)
             compiled = xcresult.build_summary(document) if isinstance(document, dict) else None
             if compiled is not None and not compiled.succeeded:
-                build.state = "failed"
+                build.state, build.found = "failed", compiled
                 return xcresult.render_build(
                     compiled, label=build.label, root=build.folder, warnings=build.warnings, kind="test"
                 )
@@ -591,7 +592,7 @@ class XcodeToolchain:
         summary_of_tests = xcresult.suite_summary(report, tests if isinstance(tests, dict) else None)
         places = source_paths(build.folder, [failure.file for failure in summary_of_tests.failures if failure.file])
         summary_of_tests = xcresult.placed(summary_of_tests, places)
-        build.state = "succeeded" if summary_of_tests.passed else "failed"
+        build.state, build.found = "succeeded" if summary_of_tests.passed else "failed", summary_of_tests
         return xcresult.render_tests(summary_of_tests, label=build.label, root=build.folder)
 
     async def _build_results(self, build: Build) -> Any:

@@ -746,6 +746,43 @@
    ]
   },
   {
+   "path": "device.unchosen",
+   "section": "device",
+   "doc": "What a call that needs a device does while nobody has chosen one. `make`: the scope is given one, a new simulator or an emulator there is, and it is started. `ask`: nothing is made or started; the call is refused and names the devices to choose from. A device chosen or used before is remembered and needs no new choice.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "make",
+     "ask"
+    ]
+   },
+   "value": "make",
+   "default": "make",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.unchosen <value> --scope demo",
+   "said": "When no device is chosen",
+   "hint": "To ask starts nothing by itself",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "make",
+     "said": "Make one"
+    },
+    {
+     "value": "ask",
+     "said": "Ask which"
+    }
+   ]
+  },
+  {
    "path": "device.exclusive",
    "section": "device",
    "doc": "Whether one agent at a time drives a device: another agent's call that would change it -- a tap, an app launched, a build, a recording, `sim_device choose` -- is refused while the agent that last changed it has acted within 2 minutes, or while another live agent works on it, unless that call says `steal: true`; after 2 quiet minutes it passes over by itself. On every device (`all`), on a real device only, an iPhone, iPad or Android phone (`real_devices`), or never (`off`). Where it is not refused, an agent is told first that another works on the device.",

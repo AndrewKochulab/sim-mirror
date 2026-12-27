@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -40,7 +40,7 @@ from sim_mirror.core.signing import SigningTeams
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.scope import Scope
 from sim_mirror.seams import Caller, FrameTimingSource
-from sim_mirror.tools.results import Result, ToolRefused
+from sim_mirror.tools.results import Result, ToolRefused, text
 from sim_mirror.tools.schemas import SCHEMAS
 from sim_mirror.validation import Invalid, whole
 
@@ -116,6 +116,8 @@ class ToolContext:
     frame_timings: FrameTimingSource | None = None
     #: Each device's saved baseline (`core.device_state`); None where none is kept.
     baselines: Baselines | None = None
+    #: Whether the call asked for its answer in fields too, beside the text (`Runtime.call`): what a script reads.
+    fields: bool = False
 
     @property
     def scope(self) -> Scope:
@@ -143,6 +145,12 @@ class ToolContext:
         return self.selections.on(udid, besides=self.caller.key)
 
 
+def answer(ctx: ToolContext, value: str, fields: Mapping[str, Any], *, error: bool = False) -> Result:
+    """A tool's answer: its text, and `fields` as ``structuredContent`` when the call asked for fields. Without that
+    the text goes alone, because some MCP clients show their agent only the fields of an answer that has both."""
+    return text(value, error=error, data=dict(fields) if ctx.fields else None)
+
+
 def whole_arg(value: object, default: int, bounds: tuple[int, int], name: str) -> int:
     try:
         return whole(value, default, bounds, name, None)
@@ -166,20 +174,22 @@ async def ready_device(ctx: ToolContext, udid: str | None = None) -> DeviceInsta
     try:
         instance = await ctx.manager.ensure(ctx.scope, udid if udid is not None else ctx.udid)
     except SimulatorUnavailable as exc:
-        raise ToolRefused(str(exc)) from exc
+        raise ToolRefused(str(exc), exc.code) from exc
     if udid is None and ctx.selections is not None and ctx.per_agent:
         ctx.selections.bind(ctx.caller, instance.udid)
     waited, limit = 0.0, READY_WAIT_S
     what = "simulator" if instance.kind == "simulator" else "device"
     while instance.state not in (READY, STALLED):
         if not instance.live:
-            raise ToolRefused(f"the {what} {instance.state}: {instance.reason or 'no reason was given'}")
+            raise ToolRefused(f"the {what} {instance.state}: {instance.reason or 'no reason was given'}", "unavailable")
         if waited >= limit:
             limit = _starting_limit(ctx, instance, waited)
         if waited >= limit:
             progress = _progress(ctx, instance)
             said = f": {progress}" if progress else ""
-            raise ToolRefused(f"the {what} is still {instance.state} after {round(waited)}s{said}; call again shortly")
+            raise ToolRefused(
+                f"the {what} is still {instance.state} after {round(waited)}s{said}; call again shortly", "not_ready"
+            )
         await ctx.sleep(READY_POLL_S)
         waited += READY_POLL_S
     if ctx.tool is not None:
@@ -212,7 +222,8 @@ def require(ctx: ToolContext, instance: DeviceInstance, needs: Iterable[Capabili
     lacking = frozenset(needs) - can
     if lacking & DRIVEN and instance.kind == "physical":
         raise ToolRefused(
-            ctx.copy.wda_off() if not ctx.config.wda_enabled else ctx.copy.not_driven(what, instance.live_note)
+            ctx.copy.wda_off() if not ctx.config.wda_enabled else ctx.copy.not_driven(what, instance.live_note),
+            "not_allowed" if not ctx.config.wda_enabled else "unsupported",
         )
     missing = sorted(capability.value for capability in lacking)
     if missing:
@@ -220,5 +231,6 @@ def require(ctx: ToolContext, instance: DeviceInstance, needs: Iterable[Capabili
         why = f" ({note})" if note else ""
         raise ToolRefused(
             f"{what} needs {', '.join(missing)}, which the {instance.connector} connector showing this device "
-            f"cannot do{why}. {ctx.copy.doctor_hint}"
+            f"cannot do{why}. {ctx.copy.doctor_hint}",
+            "unsupported",
         )

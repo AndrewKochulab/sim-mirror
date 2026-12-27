@@ -107,14 +107,16 @@ def _page_arg(value: object) -> str | None:
 
 def _device(instance: DeviceInstance) -> Device:
     if instance.kind not in WEB_KINDS:
-        raise ToolRefused(UNREACHED.get(instance.kind, f"a {instance.kind} device's web content is not read"))
+        raise ToolRefused(
+            UNREACHED.get(instance.kind, f"a {instance.kind} device's web content is not read"), "unsupported"
+        )
     return Device(instance.udid, instance.kind, instance.developer_dir)
 
 
 def _content(ctx: ToolContext) -> WebContent:
     web = ctx.actions.web
     if web is None:
-        raise ToolRefused("this SimMirror reads no web content")
+        raise ToolRefused("this SimMirror reads no web content", "unsupported")
     return web
 
 
@@ -273,10 +275,11 @@ def _expression(args: dict[str, Any], ctx: ToolContext) -> str:
         raise ToolRefused(
             "sim_web eval runs your own script in the page, which can change it, so it is off: a person turns it on "
             "with `sim-mirror config set agent.web_evaluate true`. dom, style, text, box and console read the page "
-            "without it"
+            "without it",
+            "not_allowed",
         )
     if ctx.config.agent_observe and not flag_arg(args.get("confirm"), "confirm"):
-        raise ToolRefused("observe mode is on: sim_web eval runs only when the call says confirm: true")
+        raise ToolRefused("observe mode is on: sim_web eval runs only when the call says confirm: true", "not_allowed")
     expression = args.get("expression")
     if not isinstance(expression, str) or not 0 < len(expression) <= EXPRESSION_MAX:
         raise ToolRefused(f"expression is JavaScript of at most {EXPRESSION_MAX} characters")
@@ -328,12 +331,12 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
                 return await _eval(page, expression)
             found = await web.run(page, script, argument)
             if isinstance(found, dict) and found.get("matched") == 0:
-                raise ToolRefused(f"nothing on the page matches {argument.get('selector')!r}")
+                raise ToolRefused(f"nothing on the page matches {argument.get('selector')!r}", "not_found")
             layout, why = await _layout(web, device, page, found, instance)
         finally:
             await page.close()
     except WebInspectorError as exc:
-        raise ToolRefused(str(exc)) from None
+        raise ToolRefused(str(exc), "not_found" if str(exc) == NOT_INSPECTABLE else "failed") from None
     lines = [_header(found, page, layout)]
     if action == "dom":
         lines += _dom_lines(found, layout)

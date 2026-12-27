@@ -38,6 +38,7 @@ from sim_mirror.core.pressed import HOLD_MS, cropped
 from sim_mirror.core.recordings import default_folder
 from sim_mirror.core.refusals import ObserveGuard
 from sim_mirror.storage.private import write_atomic
+from sim_mirror.tools.answers import device_fields, picture_fields
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require
 from sim_mirror.tools.results import Result, ToolRefused, images
 from sim_mirror.tools.schemas import SAVE_TO_MAX
@@ -71,15 +72,21 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         )
     lines.insert(0, f"{len(shots)} frame{'s' if len(shots) != 1 else ''} · {shots[0].width}x{shots[0].height}px")
     lines[0] += f" · {scale(shots[0], shown)}"
+    files: list[Path | None] = [None] * len(shots)
     if save_to is not None:
         try:
             lines += await asyncio.to_thread(save, shots, save_to)
         except OSError as exc:
-            raise ToolRefused(f"could not save to {save_to}: {exc.strerror or exc}") from exc
+            raise ToolRefused(f"could not save to {save_to}: {exc.strerror or exc}", "failed") from exc
+        files = [*numbered(save_to, len(shots))]
     note = screen_note(instance)
     if note:
         lines.append(f"note: {note}")
-    return images("\n".join(lines), [shot.jpeg for shot in shots] if return_image else [])
+    result = images("\n".join(lines), [shot.jpeg for shot in shots] if return_image else [])
+    if ctx.fields:
+        pictures = [picture_fields(shot, shown, file) for shot, file in zip(shots, files, strict=True)]
+        result["structuredContent"] = {"device": device_fields(instance), "pictures": pictures, "note": note}
+    return result
 
 
 async def _held(args: dict[str, Any], ctx: ToolContext, instance: DeviceInstance) -> tuple[list[Shot], Crop, list[str]]:
@@ -110,9 +117,9 @@ async def _held(args: dict[str, Any], ctx: ToolContext, instance: DeviceInstance
             lead_ms=ctx.config.cursor_lead_ms, max_elements=limit, guard=guard,
         )  # fmt: skip
     except ActionError as exc:
-        raise ToolRefused(f"nothing was pressed: {exc}") from None
+        raise ToolRefused(f"nothing was pressed: {exc}", exc.code) from None
     if acted.failed or not acted.pressed or not acted.pressed[0].pictures:
-        raise ToolRefused(acted.text)
+        raise ToolRefused(acted.text, next((step.code for step in acted.played if step.code), "failed"))
     held = acted.pressed[0]
     assert instance.interface is not None
     screen = instance.interface.screen
@@ -190,7 +197,7 @@ def _inside(real: Path, allowed: Sequence[Path], value: str, home: Checkout | No
         return real
     places = ", ".join(str(place) for place in allowed)
     also = " or another checkout of its repository" if home is not None else ""
-    raise ToolRefused(f"{name} must be inside {places}{also}: {value} is not")
+    raise ToolRefused(f"{name} must be inside {places}{also}: {value} is not", "not_allowed")
 
 
 def _in_checkout(real: Path, home: Checkout | None) -> bool:

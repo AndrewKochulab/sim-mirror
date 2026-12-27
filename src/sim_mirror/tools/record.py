@@ -23,10 +23,12 @@ from typing import Any
 
 from sim_mirror.connectors.base import Capability
 from sim_mirror.core.actions import ActionError
+from sim_mirror.core.codes import code_of
 from sim_mirror.core.recordings import RecordingOptions, RecordingRefused, RecordingRun, Recordings
 from sim_mirror.protocol import Recording, RecordingCapture, RecordingFinishing, RecordingStopped
-from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device
-from sim_mirror.tools.results import Result, ToolRefused, text
+from sim_mirror.tools.answers import device_fields
+from sim_mirror.tools.context import ToolContext, answer, flag_arg, make_tool, ready_device
+from sim_mirror.tools.results import Result, ToolRefused
 
 ACTIONS = ("start", "stop", "status", "list")
 #: How many kept recordings `list` names.
@@ -91,7 +93,7 @@ def _flag(args: dict[str, Any], name: str) -> bool | None:
 
 def _recordings(ctx: ToolContext) -> Recordings:
     if ctx.recordings is None:
-        raise ToolRefused("recording is not available here")
+        raise ToolRefused("recording is not available here", "unsupported")
     return ctx.recordings
 
 
@@ -101,19 +103,20 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         raise ToolRefused(f"action is one of {', '.join(ACTIONS)}")
     recordings = _recordings(ctx)
     if action == "list":
-        listed = [rendering(finishing) for finishing in recordings.finishing(ctx.config)]
-        listed += [describe(recording) for recording in recordings.listing(ctx.config)[:LISTED]]
-        return text("\n\n".join(listed) if listed else "no recordings kept yet")
+        unfinished, done = recordings.finishing(ctx.config), recordings.listing(ctx.config)[:LISTED]
+        listed = [*(rendering(finishing) for finishing in unfinished), *(describe(recording) for recording in done)]
+        kept = {"rendering": [dict(finishing) for finishing in unfinished], "recordings": [dict(r) for r in done]}
+        return answer(ctx, "\n\n".join(listed) if listed else "no recordings kept yet", kept)
     if action == "status":
-        return text(_status(ctx, recordings))
+        return answer(ctx, _status(ctx, recordings), _status_fields(ctx, recordings))
     try:
         if action == "stop":
             running = ctx.instance()
             if running is None:
-                raise ToolRefused("nothing is being recorded")
+                raise ToolRefused("nothing is being recorded", "not_found")
             _refuse_another_s(running.recording, ctx, flag_arg(args.get("steal"), "steal"))
-            answer = await recordings.stop(running, also=args.get("also"))
-            return text(stopped(answer, ask=KEPT_WHEN))
+            ended = await recordings.stop(running, also=args.get("also"))
+            return answer(ctx, stopped(ended, ask=KEPT_WHEN), {"stopped": dict(ended)})
         options = RecordingOptions.from_config(
             ctx.config,
             format=args.get("format"),
@@ -136,7 +139,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
             instance, ctx.config, control, by=ctx.caller.title, options=options, by_key=ctx.caller.key
         )
     except (RecordingRefused, ActionError) as exc:
-        raise ToolRefused(str(exc)) from exc
+        raise ToolRefused(str(exc), code_of(exc)) from exc
     fast = f" at {options.fps} fps" if options.fps != 30 else ""
     part = " (a region of the screen)" if crop is not None else ""
     said = [
@@ -144,7 +147,15 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         f"(it stops by itself after {options.max_seconds}s)",
         *(f"warning: {warning}" for warning in run.warnings),
     ]
-    return text("\n".join(said))
+    started = {
+        "device": device_fields(instance),
+        "format": options.format,
+        "fps": options.fps,
+        "max_seconds": options.max_seconds,
+        "region": crop is not None,
+        "warnings": list(run.warnings),
+    }
+    return answer(ctx, "\n".join(said), {"started": started})
 
 
 def _refuse_another_s(run: object, ctx: ToolContext, steal: bool) -> None:
@@ -156,8 +167,21 @@ def _refuse_another_s(run: object, ctx: ToolContext, steal: bool) -> None:
         return
     raise ToolRefused(
         f"{run.by} started this recording, and it is theirs to stop; pass steal: true to stop it anyway, only when the "
-        "person asked for it"
+        "person asked for it",
+        "held",
     )
+
+
+def _status_fields(ctx: ToolContext, recordings: Recordings) -> dict[str, Any]:
+    """`_status` for a script: the recording under way, those being rendered, and one that stopped by itself."""
+    running = ctx.instance()
+    recording = running.recording.state(ctx.manager.now()) if running is not None and running.recording else None
+    ended = recordings.ended(running) if running is not None else None
+    return {
+        "recording": None if recording is None else dict(recording),
+        "rendering": [dict(finishing) for finishing in recordings.finishing(ctx.config)],
+        "stopped_by_itself": None if ended is None else ended.id,
+    }
 
 
 def _status(ctx: ToolContext, recordings: Recordings) -> str:

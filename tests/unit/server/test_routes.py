@@ -256,6 +256,16 @@ async def test_an_agent_gets_its_manifest_and_its_calls_answered_as_mcp_results(
     }
 
 
+async def test_a_call_over_http_asks_for_its_answer_in_fields_beside_its_name(tmp_path: Path) -> None:
+    site = served(tmp_path)
+    async with site.http() as http:
+        body = {"name": "sim_device", "arguments": {}, "fields": True}
+        answer = (await http.post("/api/v1/agent/call", json=body)).json()
+        odd = (await http.post("/api/v1/agent/call", json={**body, "fields": "yes"})).json()
+    # Where no simulator can run the call is refused, in fields as well.
+    assert "structuredContent" in answer and "structuredContent" not in odd
+
+
 @pytest.mark.parametrize("body", [b"not json", b"[1, 2]", b"\xff\xfe", b"x" * (BODY_MAX + 1)])
 async def test_a_call_that_is_not_a_bounded_json_object_is_an_error_result(tmp_path: Path, body: bytes) -> None:
     site = served(tmp_path)
