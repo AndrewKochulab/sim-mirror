@@ -28,8 +28,9 @@
 .smv-dialog h2 {
   margin: 0;
   padding-right: 30px;
-  font-size: 16.5px;
+  font-size: 17px;
   font-weight: var(--smv-weight-strong);
+  letter-spacing: -0.012em;
 }
 
 .smv-dialog-box > p {
@@ -52,11 +53,6 @@
 
 .smv-dialog-ways .smv-btn {
   min-height: 32px;
-}
-
-.smv-dialog .smv-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
 }
 
 /* -- Who signs. */
@@ -170,15 +166,6 @@
 .smv[data-room="phone"] .smv-dialog-ways {
   flex-direction: column-reverse;
 }
-
-.smv[data-room="phone"] .smv-dialog-ways .smv-btn {
-  min-height: 44px;
-  border-radius: 22px;
-  font-size: 15px;
-}
-
-.smv[data-room="phone"] .smv-dialog-ways .smv-btn:not([data-look="main"]) { background: none; }
-.smv[data-touch]:not([data-room="phone"]) .smv-dialog-ways .smv-btn { min-height: 44px; }
 
 @media (prefers-reduced-motion: reduce) {
   .smv[data-room="phone"] .smv-dialog-box { animation: none; }

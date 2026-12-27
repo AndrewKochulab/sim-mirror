@@ -171,7 +171,8 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
   where.append(whereSaid)
   where.insertAdjacentHTML('beforeend', icon('choose'))
   const undo = pressable('smv-btn', 'Undo')
-  const save = pressable('smv-btn smv-btn-main', 'Save')
+  const save = pressable('smv-btn', 'Save')
+  save.dataset.look = 'main'
   foot.append(status, element('span', 'smv-spacer'), where, undo, save)
   main.append(head, body, codeBox, foot)
   box.append(nav, main)
@@ -265,7 +266,8 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
   function empty(mark: IconName, heads: string, text: string, does: string, main_: boolean, run: () => void): HTMLElement {
     const el = element('div', 'smv-settings-none')
     el.innerHTML = icon(mark)
-    const button = pressable(main_ ? 'smv-btn smv-btn-main' : 'smv-btn', does)
+    const button = pressable('smv-btn', does)
+    if (main_) button.dataset.look = 'main'
     button.addEventListener('click', run)
     el.append(element('strong', '', heads), element('p', '', text), button)
     return el
@@ -363,7 +365,8 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
     code.setAttribute('aria-label', 'The code')
     code.setAttribute('aria-describedby', text.id)
     code.setAttribute('aria-invalid', String(asked.wrong !== null))
-    const confirm = pressable('smv-btn smv-btn-main', 'Confirm')
+    const confirm = pressable('smv-btn', 'Confirm')
+    confirm.dataset.look = 'main'
     const ready = () => { confirm.disabled = saving || code.value.trim() === '' }
     code.addEventListener('input', () => {
       asked.typed = code.value
