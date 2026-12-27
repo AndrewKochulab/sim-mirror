@@ -1,258 +1,795 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The settings panel (settings-panel.ts, settings-fields.ts). */
-
-/* -- The settings panel (settings-panel.ts): a dialog over the whole stage, a tab per section of config.toml. */
+/* The settings (settings-panel.ts, settings-fields.ts): a dialog over the whole view, its pages at the left, what is on
+   the page chosen beside them, and what was changed in its foot. */
 .smv-settings {
+  /* What is quiet reads a little stronger on a dialog's lighter ground. */
+  --quiet: var(--smv-text-quiet);
   position: absolute;
   inset: 0;
   z-index: 22;
+  background: rgb(0 0 0 / 0.55);
+  animation: smv-fade 160ms linear;
+}
+
+.smv-settings-box {
+  position: absolute;
+  top: 50%;
+  left: 50%;
   display: flex;
-  flex-direction: column;
-  min-height: 0;
+  width: min(900px, calc(100% - 40px));
+  height: min(620px, calc(100% - 48px));
+  overflow: hidden;
+  border-radius: 22px;
   background: var(--smv-surface);
+  box-shadow: inset 0 0 0 1px var(--smv-border), var(--smv-shadow);
+  transform: translate(-50%, -50%);
 }
 
-.smv-settings-head,
-.smv-settings-foot {
+.smv-settings :is(h2, p) {
+  margin: 0;
+}
+
+.smv-settings :is(input, textarea) {
+  border: 0;
+  outline: none;
+  color: var(--smv-text);
+  font: inherit;
+}
+
+.smv-settings :is(input, textarea)::placeholder {
+  color: var(--quiet);
+  opacity: 1;
+}
+
+/* -- The pages. */
+.smv-settings-nav {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
+  flex-direction: column;
+  width: 214px;
+  padding: 18px 10px 10px;
+  border-right: 1px solid var(--smv-border-subtle);
+  background: color-mix(in oklab, var(--smv-ground) 45%, var(--smv-surface));
+}
+
+.smv-settings-nav > strong {
+  padding: 0 10px 12px;
+  font-size: 16px;
+  font-weight: var(--smv-weight-strong);
+  letter-spacing: -0.01em;
+}
+
+.smv-settings-find {
+  display: flex;
+  flex: none;
   align-items: center;
-  gap: var(--smv-space-5);
-  padding: var(--smv-space-5) var(--smv-space-6);
+  gap: 8px;
+  height: 34px;
+  margin: 0 2px 8px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--quiet);
+  background: var(--smv-field);
 }
 
-.smv-settings-head {
-  border-bottom: 1px solid var(--smv-border-subtle);
+.smv-settings-find:focus-within {
+  box-shadow: inset 0 0 0 1.5px var(--smv-focus);
 }
 
-.smv-settings-foot {
+.smv-settings-find svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.smv-settings-find input {
+  flex: 1;
+  min-width: 0;
+  background: none;
+}
+
+.smv-settings-pages {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+}
+
+.smv-settings-pages button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--smv-text-muted);
+  background: none;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.smv-settings-pages button svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+
+.smv-settings-pages button span {
+  flex: 1;
+}
+
+.smv-settings-pages button:hover {
+  color: var(--smv-text);
+  background: var(--smv-hover);
+}
+
+.smv-settings-pages button[aria-selected="true"] {
+  color: var(--smv-text);
+  background: color-mix(in srgb, var(--smv-text) 3.8%, var(--smv-surface));
+}
+
+.smv[data-look="light"] .smv-settings-pages button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--smv-text) 7%, var(--smv-surface));
+}
+
+.smv-settings-pages button b {
+  display: grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  color: var(--smv-on-accent);
+  background: var(--smv-accent);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.smv-settings-pages button:focus-visible {
+  outline-offset: -2px;
+}
+
+/* -- The page chosen. */
+.smv-settings-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.smv-settings-main > header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  padding: 16px 12px 10px 24px;
+}
+
+.smv-settings-main > header > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.smv-settings-main h2 {
+  font-size: 18px;
+  font-weight: var(--smv-weight-strong);
+  letter-spacing: -0.014em;
+}
+
+.smv-settings-main > header p {
+  color: var(--smv-text-muted);
+}
+
+.smv-settings-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 24px 22px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.smv-settings-main > footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 16px 12px 24px;
+  border-top: 1px solid var(--smv-border-subtle);
+  color: var(--quiet);
+  font-size: var(--smv-font-size-small);
+}
+
+.smv-settings-status[data-bad] {
+  color: var(--smv-danger);
+}
+
+.smv-settings .smv-btn {
+  flex: none;
+  height: 34px;
+  min-height: 0;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+
+.smv-settings .smv-btn-main {
+  color: var(--smv-on-accent);
+  background: linear-gradient(color-mix(in oklab, var(--smv-accent) 90%, white), var(--smv-accent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(0 0 0 / 0.25);
+}
+
+.smv-settings .smv-btn:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+
+.smv-settings .smv-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* -- A setting: what it is, and its value at the end of the row. */
+.smv-settings-list {
+  overflow: hidden;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--smv-text) 3%, transparent);
+  box-shadow: inset 0 0 0 1px var(--smv-border-subtle);
+}
+
+.smv-setting {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-height: 54px;
+  padding: 8px 8px 8px 16px;
+}
+
+.smv-setting + .smv-setting {
   border-top: 1px solid var(--smv-border-subtle);
 }
 
-.smv-settings-title {
-  margin: 0;
-  font-size: 1.15em;
-  font-weight: var(--smv-weight-strong);
+.smv-setting:focus-within {
+  background: color-mix(in oklab, var(--smv-text) 2.5%, transparent);
 }
 
-.smv-settings-scope {
-  flex: 1;
+.smv-setting-said {
+  display: grid;
+  flex: 1 1 0;
+  gap: 1px;
   min-width: 0;
+}
+
+.smv-setting[data-wide] .smv-setting-said {
+  flex: 0 0 190px;
+}
+
+.smv-setting-said strong {
+  font-weight: var(--smv-weight-medium);
+  overflow-wrap: anywhere;
+}
+
+.smv-setting-said u {
+  margin-left: 8px;
+  color: var(--smv-warning);
+  font-size: var(--smv-font-size-small);
+  font-weight: 400;
+  text-decoration: none;
+}
+
+.smv-setting[data-changed] .smv-setting-said strong::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  border-radius: 50%;
+  background: var(--smv-accent);
+  vertical-align: 2px;
+}
+
+.smv-setting-said :is(i, em) {
+  color: var(--quiet);
+  font-size: var(--smv-font-size-small);
+  font-style: normal;
+  line-height: 1.35;
+}
+
+.smv-setting-said em {
+  color: var(--smv-danger);
+}
+
+.smv-setting-said code {
   overflow: hidden;
+  color: var(--quiet);
+  font: 400 11px/1.5 var(--smv-font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.smv-setting-fixed {
+  display: flex;
+  align-items: center;
+  color: var(--quiet);
+  overflow-wrap: anywhere;
+}
+
+.smv-link {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--smv-accent-text);
+  background: none;
+  font: var(--smv-weight-medium) var(--smv-font-size-small)/1.45 var(--smv-font);
+  cursor: pointer;
+}
+
+.smv-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.smv-switch {
+  position: relative;
+  flex: none;
+  width: 34px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--smv-text) 18%, transparent);
+  cursor: pointer;
+  transition: background-color 200ms;
+}
+
+.smv-switch i {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.4);
+  transition: transform 280ms cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+.smv[data-look="light"] .smv-switch i {
+  box-shadow: 0 1px 3px rgb(20 25 44 / 0.1);
+}
+
+.smv-switch[aria-checked="true"] {
+  background: var(--smv-accent);
+}
+
+.smv-switch[aria-checked="true"] i {
+  transform: translateX(14px);
+}
+
+.smv-choice {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  max-width: 62%;
+  height: 36px;
+  padding: 0 9px 0 12px;
+  border: 0;
+  border-radius: 10px;
   color: var(--smv-text-muted);
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.smv-choice:hover:not(:disabled) {
+  color: var(--smv-text);
+  background: color-mix(in oklab, var(--smv-text) 7%, transparent);
+}
+
+.smv-choice:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.smv-choice b {
+  overflow: hidden;
+  font-weight: 400;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.smv-settings-notice,
-.smv-settings-status,
-.smv-pane-doc {
-  margin: 0;
-  color: var(--smv-text-muted);
+.smv-choice svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  color: var(--quiet);
 }
 
-.smv-settings-notice {
-  padding: var(--smv-space-4) var(--smv-space-6);
-  border-bottom: 1px solid var(--smv-border-subtle);
-  color: var(--smv-warning);
+.smv-number {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  height: 36px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--smv-text) 5%, transparent);
 }
 
-.smv-settings-status {
-  flex: 1;
-  min-width: 10rem;
+.smv-number .smv-icon {
+  width: 34px;
+  height: 36px;
+  border-radius: 10px;
 }
 
-.smv-tabs {
-  display: flex;
-  gap: var(--smv-space-2);
-  padding: var(--smv-space-3) var(--smv-space-6);
-  overflow-x: auto;
-  border-bottom: 1px solid var(--smv-border-subtle);
+.smv-number .smv-icon svg {
+  width: 14px;
+  height: 14px;
 }
 
-.smv-tab {
-  padding: var(--smv-space-3) var(--smv-space-5);
-  border: 0;
-  border-radius: var(--smv-radius);
-  color: var(--smv-text-muted);
+.smv-number .smv-icon:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+/* As wide as what it says: the words stand under the field too, unseen. The field's own width does not count: a browser
+   gives one about twenty letters, which on a phone leaves the setting's words no room. */
+.smv-number-value {
+  display: inline-grid;
+  min-width: 86px;
+}
+
+.smv-number-value::after {
+  content: attr(data-said);
+  grid-area: 1 / 1;
+  visibility: hidden;
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+}
+
+.smv-number-value input {
+  grid-area: 1 / 1;
+  width: 0;
+  min-width: 100%;
+  padding: 0;
+  border-radius: 6px;
   background: none;
-  font: inherit;
-  white-space: nowrap;
-  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
-.smv-tab[aria-selected="true"] {
-  color: var(--smv-text);
-  background: var(--smv-lift);
+.smv-number-value input:focus {
+  box-shadow: 0 0 0 1.5px var(--smv-focus);
 }
 
-.smv-pane {
+.smv-setting[data-invalid] .smv-number {
+  box-shadow: inset 0 0 0 1.5px var(--smv-danger);
+}
+
+.smv-settings .smv-text {
   flex: 1;
-  min-height: 0;
-  padding: var(--smv-space-5) var(--smv-space-6) var(--smv-space-7);
-  overflow-y: auto;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--smv-text) 5%, transparent);
+  font-size: 14px;
 }
 
-.smv-pane-doc {
-  padding-bottom: var(--smv-space-5);
-  border-bottom: 1px solid var(--smv-border-subtle);
+.smv-settings textarea.smv-text {
+  height: auto;
+  min-height: 38px;
+  padding: 9px 12px;
+  line-height: 20px;
+  resize: none;
 }
 
-.smv-field {
-  display: grid;
-  gap: var(--smv-space-3);
-  padding: var(--smv-space-6) 0;
-  border-bottom: 1px solid var(--smv-border-subtle);
+.smv-setting[data-invalid] .smv-text {
+  box-shadow: inset 0 0 0 1.5px var(--smv-danger);
 }
 
-.smv-field:last-child {
-  border-bottom: 0;
+.smv-settings .smv-text:focus {
+  box-shadow: inset 0 0 0 1.5px var(--smv-focus);
 }
 
-.smv-field-doc {
-  max-width: 72ch;
-  line-height: 1.45;
+.smv-setting[data-invalid] .smv-text:focus {
+  box-shadow: inset 0 0 0 1.5px var(--smv-danger);
 }
 
-.smv-field-name {
-  font-family: var(--smv-font-mono);
+/* -- In place of the settings: none is called so, or they could not be read. */
+.smv-settings-none {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 380px;
+  margin: 12vh auto 0;
+  padding: 34px 20px;
+  text-align: center;
+}
+
+.smv-settings-none > svg {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 8px;
+  color: var(--quiet);
+  stroke-width: 1.5;
+}
+
+.smv-settings-none strong {
+  font-size: 15px;
+}
+
+.smv-settings-none p {
+  margin-bottom: 12px;
+  color: var(--smv-text-muted);
+}
+
+.smv-settings-none .smv-btn {
+  height: 28px;
+  padding: 0 11px;
+}
+
+/* -- While they are read: each word and each control as a bar in its own place, so nothing moves when they come. */
+.smv-settings :is([data-reading] .smv-setting :is(label, i, code, .smv-setting-fixed, .smv-choice, .smv-number, .smv-switch, .smv-text), .smv-settings-pages[data-reading] i, .smv-settings-body[data-reading] .smv-setting:not(:has(label)) strong) {
+  --shine: color-mix(in oklab, var(--smv-text) 9%, transparent);
+  border-radius: 5px;
+  color: transparent;
+  background: linear-gradient(100deg, transparent 34%, var(--shine) 50%, transparent 66%) 170% 0 / 60% 100% no-repeat, var(--shine);
+  animation: smv-fade 160ms ease-out 120ms both, smv-shine 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+.smv-settings [data-reading] .smv-setting :is(label, i, code) {
+  justify-self: start;
+}
+
+.smv-settings [data-reading] .smv-setting :is(.smv-choice, .smv-number, .smv-switch, .smv-text) > * {
+  visibility: hidden;
+}
+
+.smv-settings [data-reading] .smv-setting u,
+.smv-settings [data-reading] .smv-setting strong::after {
+  visibility: hidden;
+}
+
+/* Nobody knows the words yet. */
+.smv-settings [data-reading] .smv-setting:not(:has(label)) :is(strong, i, code, .smv-setting-fixed) {
+  width: 150px;
+}
+
+.smv-settings [data-reading] .smv-setting:not(:has(label)) .smv-setting-said :is(i, code) {
+  width: 210px;
+}
+
+.smv-settings-pages[data-reading] i {
+  display: block;
+  width: 120px;
+  height: 14px;
+  margin: 10px 10px 20px;
+}
+
+@keyframes smv-shine {
+  from { background-position: 170% 0, 0 0; }
+  to { background-position: -70% 0, 0 0; }
+}
+
+/* -- What needs a person at the terminal. */
+.smv-settings-code {
+  flex: none;
+  margin: 0 16px 12px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--smv-warning) 9%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--smv-warning) 30%, transparent);
+}
+
+.smv-settings-code strong {
   font-weight: var(--smv-weight-medium);
 }
 
-.smv-field-doc,
-.smv-field-locked,
-.smv-field-error {
-  margin: 0;
-}
-
-.smv-field-doc,
-.smv-field-locked {
-  color: var(--smv-text-muted);
-}
-
-.smv-field-error {
-  color: var(--smv-danger);
-}
-
-.smv-field-invalid .smv-input {
-  border-color: var(--smv-danger);
-}
-
-.smv-field-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--smv-space-3);
-  margin-top: var(--smv-space-1);
-}
-
-.smv-chip {
-  padding: var(--smv-space-1) var(--smv-space-4);
-  line-height: 1.4;
-  border: 1px solid var(--smv-border);
-  border-radius: var(--smv-radius-full);
+.smv-settings-code p {
   color: var(--smv-text-muted);
   font-size: var(--smv-font-size-small);
 }
 
-.smv-chip-sensitive {
-  border-color: var(--smv-warning);
-  color: var(--smv-warning);
-}
-
-.smv-input {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 32rem;
-  padding: var(--smv-space-4) var(--smv-space-5);
-  border: 1px solid var(--smv-border-strong);
-  border-radius: var(--smv-radius);
-  color: var(--smv-text);
-  background: var(--smv-field);
-  font: inherit;
-}
-
-.smv-input:disabled,
-.smv-switch:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.smv-switch {
-  justify-self: start;
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--smv-accent);
-}
-
-.smv-link,
-.smv-button {
-  border-radius: var(--smv-radius);
-  font: inherit;
-  cursor: pointer;
-}
-
-.smv-link {
-  padding: var(--smv-space-1) var(--smv-space-3);
-  border: 0;
-  color: var(--smv-accent-text);
-  background: none;
-}
-
-.smv-button {
-  padding: var(--smv-space-4) var(--smv-space-6);
-  border: 1px solid var(--smv-border);
-  color: var(--smv-text);
-  background: var(--smv-lift);
-}
-
-.smv-button-primary {
-  border-color: var(--smv-accent);
-  color: var(--smv-on-accent);
-  background: var(--smv-accent);
-}
-
-.smv-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.smv-targets,
-.smv-confirm {
+.smv-settings-code > div {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--smv-space-5);
+  gap: 8px;
+  margin-top: 10px;
 }
 
-.smv-target {
-  display: inline-flex;
+.smv-settings-command {
+  display: flex;
   align-items: center;
-  gap: var(--smv-space-2);
+  gap: 10px;
+  height: 36px;
+  padding: 0 10px 0 12px;
+  border: 0;
+  border-radius: 10px;
+  color: var(--smv-text-muted);
+  background: color-mix(in oklab, var(--smv-ground) 60%, transparent);
   cursor: pointer;
 }
 
-.smv-confirm {
-  flex-basis: 100%;
+.smv-settings-command code {
+  color: var(--smv-text);
+  font: 400 12.5px var(--smv-font-mono);
 }
 
-.smv-confirm .smv-input {
-  width: 12rem;
-  font-family: var(--smv-font-mono);
+.smv-settings-command svg {
+  width: 14px;
+  height: 14px;
 }
 
-.smv-confirm-text {
-  flex-basis: 100%;
-  margin: 0;
-  color: var(--smv-warning);
+.smv-settings-code input {
+  flex: 1;
+  min-width: 120px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--smv-text) 7%, transparent);
+  font: 500 14px var(--smv-font-mono);
+  letter-spacing: 0.06em;
 }
 
-.smv-tab:focus-visible,
-.smv-link:focus-visible,
-.smv-button:focus-visible,
-.smv-input:focus-visible,
-.smv-switch:focus-visible {
-  outline: 2px solid var(--smv-focus);
-  outline-offset: 1px;
+.smv-settings-code input:focus {
+  box-shadow: inset 0 0 0 1.5px var(--smv-focus);
+}
+
+.smv-settings-code[data-bad] input {
+  box-shadow: inset 0 0 0 1.5px var(--smv-danger);
+}
+
+.smv-settings-code .smv-btn {
+  height: 36px;
+}
+
+.smv-settings-code em {
+  display: block;
+  margin-top: 7px;
+  color: var(--smv-danger);
+  font-size: var(--smv-font-size-small);
+  font-style: normal;
+}
+
+/* -- In a column, and on a phone, the pages are a row over the settings. */
+.smv:not([data-room="wide"]) .smv-settings-box {
+  flex-direction: column;
+}
+
+.smv:not([data-room="wide"]) .smv-settings-nav {
+  width: 100%;
+  padding: 14px 10px 6px;
+  border-right: 0;
+  border-bottom: 1px solid var(--smv-border-subtle);
+}
+
+.smv:not([data-room="wide"]) .smv-settings-pages {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.smv:not([data-room="wide"]) .smv-settings-pages button {
+  flex: none;
+  width: auto;
+}
+
+.smv[data-room="phone"] .smv-settings-box {
+  inset: auto 8px 8px;
+  width: auto;
+  height: 91%;
+  padding-bottom: 20px;
+  border-radius: 34px;
+  transform: none;
+}
+
+.smv[data-room="phone"] .smv-settings-pages button {
+  height: 40px;
+}
+
+.smv[data-room="phone"] .smv-settings-find,
+.smv[data-room="phone"] .smv-settings-code :is(input, .smv-settings-command) {
+  height: 44px;
+}
+
+.smv[data-room="phone"] .smv-settings-body {
+  padding: 4px 14px 22px;
+}
+
+.smv[data-room="phone"] .smv-settings-main > header {
+  padding-left: 18px;
+}
+
+.smv[data-room="phone"] .smv-setting[data-wide] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  padding: 10px 12px 12px 16px;
+}
+
+.smv[data-room="phone"] .smv-setting[data-wide] .smv-setting-said {
+  flex: none;
+}
+
+.smv[data-room="phone"] .smv-settings .smv-text {
+  flex: none;
+  min-height: 44px;
+}
+
+/* Under a finger. */
+.smv[data-touch] .smv-settings .smv-btn {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 18px;
+  font-size: 14px;
+  font-weight: var(--smv-weight-strong);
+}
+
+/* The text of a field: smaller, and a phone's browser would zoom the page to it. A host that keeps its page from that
+   sets its own size. */
+.smv[data-touch] .smv-settings :is(input, textarea) {
+  font-size: var(--sim-mirror-font-size, 16px);
+}
+
+.smv[data-touch] :is(.smv-settings, .smv-number) .smv-icon {
+  width: 40px;
+  height: 40px;
+}
+
+.smv[data-touch] .smv-number {
+  height: 40px;
+}
+
+.smv[data-touch] .smv-switch {
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+}
+
+.smv[data-touch] .smv-switch i {
+  width: 26px;
+  height: 26px;
+}
+
+.smv[data-touch] .smv-switch[aria-checked="true"] {
+  background: var(--smv-success);
+}
+
+.smv[data-touch] .smv-switch[aria-checked="true"] i {
+  transform: translateX(20px);
+}
+
+.smv[data-touch] :is(.smv-switch, .smv-link)::after {
+  content: "";
+  position: absolute;
+  inset: -11px -4px;
+}
+
+.smv[data-touch] .smv-link {
+  position: relative;
+}
+
+.smv[data-touch][data-room="phone"] .smv-settings-main > header {
+  align-items: center;
+  padding-block: 8px;
+}
+
+.smv[data-touch][data-room="phone"] .smv-settings-main > header .smv-icon {
+  width: 44px;
+  height: 44px;
+}
+
+.smv[data-touch][data-room="phone"] :is(.smv-settings-main > footer .smv-choice, .smv-settings-code .smv-btn) {
+  height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv-switch, .smv-switch i { transition: none; }
+  .smv-settings [data-reading] * { animation-name: smv-fade !important; }
 }

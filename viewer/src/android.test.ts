@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeSocket } from '../test-support/fake-socket'
-import { settingsView } from '../test-support/settings'
-import { DEVICE, FULL, HELLO, behind, flush, heads, live, said, socket } from '../test-support/viewer-harness'
+import { settingsView, section } from '../test-support/settings'
+import { DEVICE, FULL, HELLO, behind, flush, loaded, heads, live, said, socket } from '../test-support/viewer-harness'
 import { DEFAULT_BUTTONS, buttonsOf, connectionLabel, deviceNoun, isReal } from './device-kind'
 import { whatItIs } from './foot'
 import { lucideSvg } from './icons'
@@ -132,7 +132,7 @@ describe('an Android device without scrcpy', () => {
   it("opens the Android settings from the setup's note, and from the badge where no setup is offered", async () => {
     const touch = vi.fn(async (): Promise<TouchSetup> => ({ ...OFFER, state: 'off', message: 'scrcpy is off' }))
     const settings = vi.fn(async () => settingsView({
-      sections: [{ id: '', title: 'General', doc: '' }, { id: 'android', title: 'Android', doc: '' }],
+      sections: [section('', 'General'), section('android', 'Android')],
     }))
     const { $ } = await live(
       { transport: { touch, setUpTouch: vi.fn(), settings, changeSettings: vi.fn() } }, { ...HELLO, capabilities: ADB_ONLY },
@@ -141,13 +141,13 @@ describe('an Android device without scrcpy', () => {
     $<HTMLButtonElement>('[data-smv="mode"]').click()
     await flush()
     $<HTMLButtonElement>('[data-smv-touch="settings"]').click()
-    await flush()
+    await loaded()
     expect($<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent).toBe('Android')
     document.body.innerHTML = ''
     const bare = await live({ transport: { settings, changeSettings: vi.fn() } }, { ...HELLO, capabilities: ADB_ONLY })
     socket().message({ type: 'status', ...EMULATOR })
     bare.$<HTMLButtonElement>('[data-smv="mode"]').click()
-    await flush()
+    await loaded()
     expect(bare.$<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent).toBe('Android')
   })
 })

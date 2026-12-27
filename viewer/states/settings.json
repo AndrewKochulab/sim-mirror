@@ -1,0 +1,3337 @@
+{
+ "scope": "demo",
+ "access": "write",
+ "notice": null,
+ "sections": [
+  {
+   "id": "",
+   "title": "General",
+   "doc": "Whether devices are brought up at all.",
+   "said": "General",
+   "under": null
+  },
+  {
+   "id": "connectors",
+   "title": "Connectors",
+   "doc": "What reaches a device: the native helper or idb for full control, simctl to show it, mcpbridge to read it with Xcode 27, and the view hierarchy an app's debug build shares.",
+   "said": "How it connects",
+   "under": null
+  },
+  {
+   "id": "device",
+   "title": "Device",
+   "doc": "Which Xcode, device type and runtime, and how devices are shared and put away.",
+   "said": "Simulators",
+   "under": null
+  },
+  {
+   "id": "real_devices",
+   "title": "Real devices",
+   "doc": "The iPhones and iPads connected to this Mac: where their screen comes from, and WebDriverAgent, which touches and reads them.",
+   "said": "iPhone and iPad",
+   "under": null
+  },
+  {
+   "id": "android",
+   "title": "Android",
+   "doc": "Android emulators on this Mac and the phones adb reaches: the SDK, how an emulator starts, and scrcpy, which streams and touches them.",
+   "said": "Android",
+   "under": null
+  },
+  {
+   "id": "mac",
+   "title": "macOS apps",
+   "doc": "One app at a time, without taking the pointer or keyboard focus.",
+   "said": "Mac apps",
+   "under": null
+  },
+  {
+   "id": "stream",
+   "title": "Stream",
+   "doc": "How the screen is sent to a viewer.",
+   "said": "Picture",
+   "under": null
+  },
+  {
+   "id": "viewer",
+   "title": "Viewer",
+   "doc": "How the viewer itself is drawn.",
+   "said": "Viewer",
+   "under": ""
+  },
+  {
+   "id": "agent",
+   "title": "Agents",
+   "doc": "What agents are offered, and what a person watching them sees.",
+   "said": "Agents",
+   "under": null
+  },
+  {
+   "id": "perception",
+   "title": "Screen reading",
+   "doc": "How agents read a screen whose accessibility says nothing, and how they tell it has stopped moving.",
+   "said": "Reading the screen",
+   "under": null
+  },
+  {
+   "id": "build",
+   "title": "Build",
+   "doc": "Building and testing apps from an agent.",
+   "said": "Build and test",
+   "under": null
+  },
+  {
+   "id": "test",
+   "title": "Test",
+   "doc": "Test runs from an agent, and the queue they wait in with other tools on this Mac.",
+   "said": "Test",
+   "under": "build"
+  },
+  {
+   "id": "recording",
+   "title": "Recording",
+   "doc": "Recording a device's screen as an MP4 or a GIF, from the viewer or an agent, with its touches drawn in.",
+   "said": "Recordings",
+   "under": null
+  },
+  {
+   "id": "server",
+   "title": "Server",
+   "doc": "Where the daemon listens. A change takes effect when it restarts.",
+   "said": "Server",
+   "under": null
+  },
+  {
+   "id": "security",
+   "title": "Security",
+   "doc": "Which other web pages may call the daemon or show its viewer.",
+   "said": "Security",
+   "under": null
+  }
+ ],
+ "settings": [
+  {
+   "path": "enabled",
+   "section": "",
+   "doc": "Whether devices are booted and connectors started at all. Turning it off stops them.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set enabled <value> --scope demo",
+   "said": "Devices are used at all",
+   "hint": "Off stops them",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "viewer.appearance",
+   "section": "viewer",
+   "doc": "Whether the viewer is drawn dark or light. `auto` is as the system is, and changes with it. A colour that a page sets around the viewer (`--sim-mirror-surface` and the others) wins over both.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "auto",
+     "dark",
+     "light"
+    ]
+   },
+   "value": "auto",
+   "default": "auto",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set viewer.appearance <value> --scope demo",
+   "said": "Dark or light",
+   "hint": "By itself follows the system",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "auto",
+     "said": "By itself"
+    },
+    {
+     "value": "dark",
+     "said": "Dark"
+    },
+    {
+     "value": "light",
+     "said": "Light"
+    }
+   ]
+  },
+  {
+   "path": "connectors.preferred",
+   "section": "connectors",
+   "doc": "Which connector drives devices. `auto` uses the native helper, the fastest, falls back to idb when the helper cannot reach the device and idb_companion is installed, and to simctl, which can only show the screen. `mcpbridge` shows the screen and reads it through Xcode 27, without touching it, and is used only when named.",
+   "rule": {
+    "kind": "text",
+    "format": "connector",
+    "max_length": 32,
+    "required": true,
+    "example": "auto",
+    "suggestions": [
+     "auto",
+     "native",
+     "idb",
+     "simctl",
+     "mcpbridge"
+    ]
+   },
+   "value": "auto",
+   "default": "auto",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.preferred <value> --scope demo",
+   "said": "How devices are driven",
+   "hint": "The fastest that works is chosen by itself",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "auto",
+     "said": "By itself"
+    },
+    {
+     "value": "native",
+     "said": "SimMirror’s helper"
+    },
+    {
+     "value": "idb",
+     "said": "idb"
+    },
+    {
+     "value": "simctl",
+     "said": "simctl, only looking"
+    },
+    {
+     "value": "mcpbridge",
+     "said": "Xcode 27, only looking"
+    }
+   ]
+  },
+  {
+   "path": "connectors.native.helper_path",
+   "section": "connectors",
+   "doc": "The native helper to run. Empty: the one shipped with SimMirror, else the one `sim-mirror helper build` built.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/usr/local/bin/sim-mirror-helper",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set connectors.native.helper_path <value> --scope demo",
+   "said": "Another native helper",
+   "hint": "Empty uses the one that comes with SimMirror",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "connectors.native.hid_transport",
+   "section": "connectors",
+   "doc": "How the native helper sends touches, buttons and keys. A booted simulator takes touches only the way the first one reached it, so `auto` sends the way the app a person sees it in does, and their clicks keep working: SimulatorKit's Indigo messages, as Simulator.app sends, with an Xcode that has Simulator.app, and dtuhid, the input service simulators run with CoreSimulator 1155.4 or later, with one that has Device Hub instead -- each falling back to the other. Once dtuhid has reached a simulator since it booted, `auto` sends through dtuhid, which it then always takes. `dtuhid` or `indigo` uses only that one; `indigo` on a simulator dtuhid has reached refuses input, since its touches may be dropped.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "auto",
+     "dtuhid",
+     "indigo"
+    ]
+   },
+   "value": "auto",
+   "default": "auto",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.native.hid_transport <value> --scope demo",
+   "said": "How touches are sent",
+   "hint": "By itself is right for almost everybody",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "auto",
+     "said": "By itself"
+    },
+    {
+     "value": "dtuhid",
+     "said": "dtuhid"
+    },
+    {
+     "value": "indigo",
+     "said": "Indigo"
+    }
+   ]
+  },
+  {
+   "path": "connectors.native.startup_timeout",
+   "section": "connectors",
+   "doc": "How many seconds the native helper has to reach a device and open its screen before SimMirror gives up on it, and `auto` falls back to idb.",
+   "rule": {
+    "kind": "whole",
+    "low": 3,
+    "high": 120
+   },
+   "value": 15,
+   "default": 15,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.native.startup_timeout <value> --scope demo",
+   "said": "The helper has to answer within",
+   "hint": "",
+   "unit": "s",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "connectors.native.idle_key_frames",
+   "section": "connectors",
+   "doc": "Whether the native helper's H.264 stream sends a key frame every second while the screen is still, so a viewer that joins then sees the screen at once rather than when something next moves.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.native.idle_key_frames <value> --scope demo",
+   "said": "Show a still screen at once",
+   "hint": "For somebody who opens it later",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "connectors.idb.companion_path",
+   "section": "connectors",
+   "doc": "The idb_companion to run. Empty: the one on PATH, else where Homebrew installs it.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/opt/homebrew/bin/idb_companion",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set connectors.idb.companion_path <value> --scope demo",
+   "said": "Another idb_companion",
+   "hint": "Empty uses the one that is installed",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "connectors.mcpbridge.merge",
+   "section": "connectors",
+   "doc": "Whether an agent's snapshots also read the screen through Xcode 27's UI hierarchy (mcpbridge) when another connector drives the device, adding what accessibility leaves out: a web page's text and links, a widget's text, the status bar. Each snapshot takes 0.2 to 0.9 seconds longer. Needs Xcode 27, and Xcode's approval (`sim-mirror xcode approve`).",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.mcpbridge.merge <value> --scope demo",
+   "said": "Also read with Xcode 27",
+   "hint": "Adds web pages and widgets. A little slower",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "connectors.app.merge",
+   "section": "connectors",
+   "doc": "Whether an agent's snapshots also read the view hierarchy an app shares through SimMirror's debug SDK, when a debug build with it runs in front: what accessibility leaves out is added -- a tappable card, a custom control -- and what it found without a label is named. Nothing changes while no app shares one.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.app.merge <value> --scope demo",
+   "said": "Also read what the app itself shares",
+   "hint": "Needs the SimMirror SDK in your app",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "connectors.app.name_unlabeled",
+   "section": "connectors",
+   "doc": "Whether the app's hierarchy also names what accessibility found without a label -- an icon button, an empty field -- and what the app's developer named with `.simMirror`, rather than only adding what accessibility missed. A named element keeps its place, so a tap lands where it did.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.app.name_unlabeled <value> --scope demo",
+   "said": "Use the app’s names for icons",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "connectors.app.timeout_ms",
+   "section": "connectors",
+   "doc": "How long a snapshot waits for the app to answer with its hierarchy, in milliseconds, before going on without it. An app that reads SwiftUI's debug data answers in about 150 ms; allow 1000 for it.",
+   "rule": {
+    "kind": "whole",
+    "low": 50,
+    "high": 5000
+   },
+   "value": 500,
+   "default": 500,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.app.timeout_ms <value> --scope demo",
+   "said": "The app has to answer within",
+   "hint": "",
+   "unit": "ms",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "connectors.app.max_nodes",
+   "section": "connectors",
+   "doc": "The most views an app's hierarchy is read for. A larger one is cut short, and the snapshot says so.",
+   "rule": {
+    "kind": "whole",
+    "low": 100,
+    "high": 20000
+   },
+   "value": 3000,
+   "default": 3000,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set connectors.app.max_nodes <value> --scope demo",
+   "said": "Read at most",
+   "hint": "",
+   "unit": "views",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "device.type",
+   "section": "device",
+   "doc": "The device type to create, such as iPhone 17 Pro. Empty: the newest iPhone the runtime offers.",
+   "rule": {
+    "kind": "text",
+    "format": "name",
+    "max_length": 100,
+    "required": false,
+    "example": "",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.type <value> --scope demo",
+   "said": "New simulators are",
+   "hint": "Empty takes the newest iPhone",
+   "unit": "",
+   "common": 1,
+   "names": []
+  },
+  {
+   "path": "device.runtime",
+   "section": "device",
+   "doc": "The runtime to create devices with, such as iOS 26.5. Empty: the newest iOS runtime installed.",
+   "rule": {
+    "kind": "text",
+    "format": "name",
+    "max_length": 100,
+    "required": false,
+    "example": "",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.runtime <value> --scope demo",
+   "said": "With this iOS",
+   "hint": "Empty takes the newest one",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "device.max_booted",
+   "section": "device",
+   "doc": "How many devices are kept booted at once. Each takes 2-3 GB of memory.",
+   "rule": {
+    "kind": "whole",
+    "low": 1,
+    "high": 8
+   },
+   "value": 2,
+   "default": 2,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.max_booted <value> --scope demo",
+   "said": "At the same time, at most",
+   "hint": "",
+   "unit": "devices",
+   "common": 2,
+   "names": []
+  },
+  {
+   "path": "device.idle_minutes",
+   "section": "device",
+   "doc": "A device nobody watches, no agent holds and nothing builds on is stopped after this many minutes.",
+   "rule": {
+    "kind": "whole",
+    "low": 5,
+    "high": 240
+   },
+   "value": 15,
+   "default": 15,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.idle_minutes <value> --scope demo",
+   "said": "Stop a device nobody uses after",
+   "hint": "",
+   "unit": "min",
+   "common": 3,
+   "names": []
+  },
+  {
+   "path": "device.agent_idle_minutes",
+   "section": "device",
+   "doc": "An agent holds its device from its first tool call for as long as calls keep coming; one that has made none for this many minutes lets it go, and the device is then stopped as idle like any other. Its next call holds it again.",
+   "rule": {
+    "kind": "whole",
+    "low": 5,
+    "high": 240
+   },
+   "value": 30,
+   "default": 30,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.agent_idle_minutes <value> --scope demo",
+   "said": "An agent lets go after",
+   "hint": "",
+   "unit": "min",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "device.shutdown_on_idle",
+   "section": "device",
+   "doc": "Whether stopping an idle device also shuts it down, when SimMirror booted or created it.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.shutdown_on_idle <value> --scope demo",
+   "said": "Shut it down too",
+   "hint": "Only one that SimMirror started",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "device.status_bar",
+   "section": "device",
+   "doc": "`demo` gives every device a demo status bar -- 9:41, full signal, a full battery -- while SimMirror drives it, and gives it back its own after. A real device shows 9:41 by itself while its screen is mirrored over a cable.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "off",
+     "demo"
+    ]
+   },
+   "value": "off",
+   "default": "off",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.status_bar <value> --scope demo",
+   "said": "The demo status bar",
+   "hint": "9:41, full signal and battery",
+   "unit": "",
+   "common": 11,
+   "names": [
+    {
+     "value": "off",
+     "said": "Off"
+    },
+    {
+     "value": "demo",
+     "said": "On"
+    }
+   ]
+  },
+  {
+   "path": "device.restore_changes",
+   "section": "device",
+   "doc": "What SimMirror changed about a device's look and place -- light or dark, text size, contrast, reduce motion, the status bar, a simulated location, which way it is turned -- is put back when the device is let go: on a real device, an iPhone, iPad or Android phone (`real_devices`), on every device (`all`), or never (`off`).",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "real_devices",
+     "all",
+     "off"
+    ]
+   },
+   "value": "real_devices",
+   "default": "real_devices",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.restore_changes <value> --scope demo",
+   "said": "Put back what was changed",
+   "hint": "Look, text size, place, status bar",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "real_devices",
+     "said": "Real devices"
+    },
+    {
+     "value": "all",
+     "said": "All of them"
+    },
+    {
+     "value": "off",
+     "said": "Off"
+    }
+   ]
+  },
+  {
+   "path": "device.unchosen",
+   "section": "device",
+   "doc": "What a call that needs a device does while nobody has chosen one. `make`: the scope is given one, a new simulator or an emulator there is, and it is started. `ask`: nothing is made or started; the call is refused and names the devices to choose from. A device chosen or used before is remembered and needs no new choice.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "make",
+     "ask"
+    ]
+   },
+   "value": "make",
+   "default": "make",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.unchosen <value> --scope demo",
+   "said": "When no device is chosen",
+   "hint": "To ask starts nothing by itself",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "make",
+     "said": "Make one"
+    },
+    {
+     "value": "ask",
+     "said": "Ask which"
+    }
+   ]
+  },
+  {
+   "path": "device.exclusive",
+   "section": "device",
+   "doc": "Whether one agent at a time drives a device: another agent's call that would change it -- a tap, an app launched, a build, a recording, `sim_device choose` -- is refused while the agent that last changed it has acted within 2 minutes, or while another live agent works on it, unless that call says `steal: true`; after 2 quiet minutes it passes over by itself. On every device (`all`), on a real device only, an iPhone, iPad or Android phone (`real_devices`), or never (`off`). Where it is not refused, an agent is told first that another works on the device.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "real_devices",
+     "all",
+     "off"
+    ]
+   },
+   "value": "all",
+   "default": "all",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.exclusive <value> --scope demo",
+   "said": "One agent at a time drives",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "real_devices",
+     "said": "Real devices"
+    },
+    {
+     "value": "all",
+     "said": "All of them"
+    },
+    {
+     "value": "off",
+     "said": "Off"
+    }
+   ]
+  },
+  {
+   "path": "device.selection",
+   "section": "device",
+   "doc": "Who a device is chosen for. `agent`: each agent connection works on a device of its own -- the one it chose with `sim_device choose`, else the one its first call was given -- so one agent switching never moves another, and the scope's own device, which its viewer shows, changes only when the agent is the only one working or asks with `default: true`. `scope`: every agent of a scope shares its one device, and a choose moves them all.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "agent",
+     "scope"
+    ]
+   },
+   "value": "agent",
+   "default": "agent",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.selection <value> --scope demo",
+   "said": "A device belongs to",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "agent",
+     "said": "Each agent"
+    },
+    {
+     "value": "scope",
+     "said": "The project"
+    }
+   ]
+  },
+  {
+   "path": "device.agent_default",
+   "section": "device",
+   "doc": "The device an agent that has chosen none is given, under `device.selection = \"agent\"`. `scope`: the scope's own device, with a note first when another agent already works on it. `free`: while another agent works on the scope's device, a simulator or emulator nobody uses -- each one booted takes 2-3 GB of memory -- else the scope's device.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "scope",
+     "free"
+    ]
+   },
+   "value": "scope",
+   "default": "scope",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.agent_default <value> --scope demo",
+   "said": "A new agent gets",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "scope",
+     "said": "The project"
+    },
+    {
+     "value": "free",
+     "said": "A free one"
+    }
+   ]
+  },
+  {
+   "path": "device.mode",
+   "section": "device",
+   "doc": "`per_scope` gives every scope a device of its own, so agents never tap on each other's apps; `shared` gives a whole group one device.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "per_scope",
+     "shared"
+    ]
+   },
+   "value": "per_scope",
+   "default": "per_scope",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.mode <value> --scope demo",
+   "said": "Each project has its own device",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "per_scope",
+     "said": "Yes"
+    },
+    {
+     "value": "shared",
+     "said": "No, all share one"
+    }
+   ]
+  },
+  {
+   "path": "device.typing",
+   "section": "device",
+   "doc": "How text reaches the device. `auto` types it as key presses when every character is on a US keyboard and the Mac's keyboard layout is US or ABC, and pastes it otherwise; `keys` types whatever has keys, for a US-shaped layout SimMirror does not know; `paste` always pastes, keeping every character exact -- iOS 26 asks to Allow Paste, and iOS 27 refuses the paste.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "auto",
+     "keys",
+     "paste"
+    ]
+   },
+   "value": "auto",
+   "default": "auto",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_connection",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.typing <value> --scope demo",
+   "said": "How text is typed",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "auto",
+     "said": "By itself"
+    },
+    {
+     "value": "keys",
+     "said": "Key by key"
+    },
+    {
+     "value": "paste",
+     "said": "Pasted"
+    }
+   ]
+  },
+  {
+   "path": "device.name_prefix",
+   "section": "device",
+   "doc": "How devices SimMirror creates are named in Xcode's device list: the prefix, then the scope.",
+   "rule": {
+    "kind": "text",
+    "format": "name",
+    "max_length": 100,
+    "required": true,
+    "example": "",
+    "suggestions": null
+   },
+   "value": "SimMirror",
+   "default": "SimMirror",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set device.name_prefix <value> --scope demo",
+   "said": "Names of new simulators begin with",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "device.developer_dir",
+   "section": "device",
+   "doc": "The Xcode to use, as its Contents/Developer folder. Empty: the one `xcode-select` names.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/Applications/Xcode.app/Contents/Developer",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set device.developer_dir <value> --scope demo",
+   "said": "Another Xcode",
+   "hint": "Empty uses the one this Mac uses",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.enabled",
+   "section": "real_devices",
+   "doc": "Whether the iPhones and iPads connected to this Mac are offered beside simulators. A person picks one, or an agent does while `real_devices.agents_choose` lets it.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.enabled <value> --scope demo",
+   "said": "Offer iPhones and iPads on a cable",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.agents_choose",
+   "section": "real_devices",
+   "doc": "Whether an agent may switch its project to a connected iPhone or iPad itself (`sim_device choose`). Off, only a person picks one, in the viewer or with `sim-mirror devices choose`; an agent may still choose a simulator.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.agents_choose <value> --scope demo",
+   "said": "Agents may switch to one",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.team_id",
+   "section": "real_devices",
+   "doc": "The Apple development team that signs WebDriverAgent, and builds for a real device of a project that names no team. A project's own team comes first; empty, and with no project team, the one team this Mac's certificates sign for. `sim-mirror wda teams` lists them.",
+   "rule": {
+    "kind": "text",
+    "format": "team",
+    "max_length": 10,
+    "required": false,
+    "example": "9Q48L5C2K5",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.team_id <value> --scope demo",
+   "said": "Signing team",
+   "hint": "Empty takes the team of your project",
+   "unit": "",
+   "common": 9,
+   "names": []
+  },
+  {
+   "path": "real_devices.screen",
+   "section": "real_devices",
+   "doc": "Where a real device's screen comes from. `auto` takes the live picture over its cable, else WebDriverAgent's when it runs, else a screenshot a second; the others use only that one.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "auto",
+     "usb",
+     "wda",
+     "screenshot"
+    ]
+   },
+   "value": "auto",
+   "default": "auto",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.screen <value> --scope demo",
+   "said": "Where its screen comes from",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "auto",
+     "said": "By itself"
+    },
+    {
+     "value": "usb",
+     "said": "The cable"
+    },
+    {
+     "value": "wda",
+     "said": "WebDriverAgent"
+    },
+    {
+     "value": "screenshot",
+     "said": "Pictures"
+    }
+   ]
+  },
+  {
+   "path": "real_devices.wda.enabled",
+   "section": "real_devices",
+   "doc": "Whether WebDriverAgent is used to touch, type on and read a real device. A person sets it up once -- Set up touch in the viewer, or `sim-mirror wda setup` -- which builds it with the team and installs it on the device; after that a new Xcode or another device is set up by itself. Off, a real device is view only.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.wda.enabled <value> --scope demo",
+   "said": "Touch it with WebDriverAgent",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.wda.keep_running",
+   "section": "real_devices",
+   "doc": "Whether WebDriverAgent keeps running on a device after SimMirror lets the device go, so it answers at once next time.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.wda.keep_running <value> --scope demo",
+   "said": "Keep WebDriverAgent running",
+   "hint": "It answers at once next time",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.wda.startup_timeout",
+   "section": "real_devices",
+   "doc": "How long WebDriverAgent has to start on a device, in seconds; the first start builds it.",
+   "rule": {
+    "kind": "whole",
+    "low": 30,
+    "high": 600
+   },
+   "value": 180,
+   "default": 180,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.wda.startup_timeout <value> --scope demo",
+   "said": "WebDriverAgent has to start within",
+   "hint": "",
+   "unit": "s",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.wda.source_timeout_ms",
+   "section": "real_devices",
+   "doc": "How long a snapshot waits for WebDriverAgent to build a screen's element tree, in milliseconds, before it reads the screen's pixels instead. WebDriverAgent goes on building it, and answers nothing else until it is done, so until then snapshots read the pixels at once.",
+   "rule": {
+    "kind": "whole",
+    "low": 1000,
+    "high": 60000
+   },
+   "value": 5000,
+   "default": 5000,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.wda.source_timeout_ms <value> --scope demo",
+   "said": "Read a screen within",
+   "hint": "",
+   "unit": "ms",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.wda.source_max_children",
+   "section": "real_devices",
+   "doc": "How many children of each element WebDriverAgent reads into a screen's element tree: the rows of a long list, each read whole -- those scrolled off screen too. A list past it is listed only to there, and the snapshot says so; more takes longer to read.",
+   "rule": {
+    "kind": "whole",
+    "low": 20,
+    "high": 10000
+   },
+   "value": 200,
+   "default": 200,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.wda.source_max_children <value> --scope demo",
+   "said": "Rows read from a long list",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.wda.path",
+   "section": "real_devices",
+   "doc": "A WebDriverAgent checkout to build instead of the release SimMirror fetches and checks.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/Users/you/src/WebDriverAgent",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.wda.path <value> --scope demo",
+   "said": "Another WebDriverAgent",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.capture_timeout",
+   "section": "real_devices",
+   "doc": "How long a device's cable has to show its screen, in seconds. The first time, a device takes about six to switch its cable over.",
+   "rule": {
+    "kind": "whole",
+    "low": 3,
+    "high": 60
+   },
+   "value": 15,
+   "default": 15,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.capture_timeout <value> --scope demo",
+   "said": "The cable has to show it within",
+   "hint": "",
+   "unit": "s",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.log_buffer_mb",
+   "section": "real_devices",
+   "doc": "How much of a cabled device's log is kept for `sim_app logs`, in megabytes. A busy device writes a megabyte in seconds.",
+   "rule": {
+    "kind": "whole",
+    "low": 4,
+    "high": 256
+   },
+   "value": 32,
+   "default": 32,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.log_buffer_mb <value> --scope demo",
+   "said": "Keep of its log",
+   "hint": "",
+   "unit": "MB",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "real_devices.developer_dir",
+   "section": "real_devices",
+   "doc": "The Xcode a real device is reached, built for and set up with, as its Contents/Developer folder. Empty: `device.developer_dir`'s. A device on iOS 27 needs Xcode 27.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/Applications/Xcode.app/Contents/Developer",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set real_devices.developer_dir <value> --scope demo",
+   "said": "Another Xcode for real devices",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.enabled",
+   "section": "android",
+   "doc": "Whether Android emulators on this Mac, and the Android phones adb reaches, are offered beside simulators. An emulator is started and shut down as a simulator is; a phone is picked by a person, or by an agent while `android.agents_choose` lets it.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set android.enabled <value> --scope demo",
+   "said": "Offer Android devices",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.phones",
+   "section": "android",
+   "doc": "Whether the Android phones adb reaches -- by cable, or over Wi-Fi once paired -- are offered beside emulators. A phone is never started or shut down by SimMirror, and what it changes there is put back.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set android.phones <value> --scope demo",
+   "said": "Offer phones too",
+   "hint": "Not only emulators",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.agents_choose",
+   "section": "android",
+   "doc": "Whether an agent may switch its project to an Android phone itself (`sim_device choose`). Off, only a person picks one, in the viewer or with `sim-mirror devices choose`; an agent may still choose an emulator.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set android.agents_choose <value> --scope demo",
+   "said": "Agents may switch to a phone",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.scrcpy.enabled",
+   "section": "android",
+   "doc": "Whether scrcpy's server streams an Android device's screen as live H.264 and takes its touches, keys and text. A person sets it up once -- Set up touch in the viewer, or `sim-mirror android setup` -- which fetches the release SimMirror pins and checks it. Off, or before that, adb alone shows a screenshot a few times a second and taps slowly.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_connection",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set android.scrcpy.enabled <value> --scope demo",
+   "said": "Show it live with scrcpy",
+   "hint": "Otherwise a few pictures a second",
+   "unit": "",
+   "common": 10,
+   "names": []
+  },
+  {
+   "path": "android.emulator.window",
+   "section": "android",
+   "doc": "Whether an emulator SimMirror starts shows its own window too. Off, it runs headless and is seen only in SimMirror's viewer.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set android.emulator.window <value> --scope demo",
+   "said": "Show the emulator’s own window too",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.emulator.gpu",
+   "section": "android",
+   "doc": "How an emulator SimMirror starts draws: as the emulator chooses (`auto`), on the Mac's GPU (`host`), or in software (`swiftshader_indirect`), slower but sure.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "auto",
+     "host",
+     "swiftshader_indirect"
+    ]
+   },
+   "value": "auto",
+   "default": "auto",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set android.emulator.gpu <value> --scope demo",
+   "said": "How the emulator draws",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "auto",
+     "said": "By itself"
+    },
+    {
+     "value": "host",
+     "said": "On the graphics chip"
+    },
+    {
+     "value": "swiftshader_indirect",
+     "said": "In software"
+    }
+   ]
+  },
+  {
+   "path": "android.emulator.cold_boot",
+   "section": "android",
+   "doc": "Whether an emulator SimMirror starts boots from cold, rather than resuming where its quick-boot snapshot left it.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set android.emulator.cold_boot <value> --scope demo",
+   "said": "Always start it from zero",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.emulator.boot_timeout",
+   "section": "android",
+   "doc": "How long an emulator has to boot, in seconds. A first boot of a new AVD takes about a minute.",
+   "rule": {
+    "kind": "whole",
+    "low": 30,
+    "high": 900
+   },
+   "value": 240,
+   "default": 240,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set android.emulator.boot_timeout <value> --scope demo",
+   "said": "It has to start within",
+   "hint": "",
+   "unit": "s",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.sdk_path",
+   "section": "android",
+   "doc": "The Android SDK adb and the emulator are run from. Empty: `$ANDROID_HOME`, else `$ANDROID_SDK_ROOT`, else Android Studio's, `~/Library/Android/sdk`.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/Users/you/Library/Android/sdk",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set android.sdk_path <value> --scope demo",
+   "said": "Another Android SDK",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.java_home",
+   "section": "android",
+   "doc": "The JDK Gradle builds an Android app with. Empty: `$JAVA_HOME`, else Android Studio's own, else the Mac's.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/Applications/Android Studio.app/Contents/jbr/Contents/Home",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set android.java_home <value> --scope demo",
+   "said": "Another JDK for Gradle",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "android.scrcpy.path",
+   "section": "android",
+   "doc": "A scrcpy server to use instead of the one SimMirror fetches: it must be a release SimMirror knows, which is checked by its hash.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/opt/homebrew/share/scrcpy/scrcpy-server",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_connection",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set android.scrcpy.path <value> --scope demo",
+   "said": "Another scrcpy",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "mac.apps.enabled",
+   "section": "mac",
+   "doc": "Offer macOS apps as targets, each confined to one application process.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set mac.apps.enabled <value> --scope demo",
+   "said": "Offer Mac apps",
+   "hint": "One app and one window at a time",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "mac.apps.agents_choose",
+   "section": "mac",
+   "doc": "Allow agents to choose a macOS application target.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set mac.apps.agents_choose <value> --scope demo",
+   "said": "Agents may choose one",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "mac.apps.accessibility",
+   "section": "mac",
+   "doc": "Allow process-scoped accessibility for apps without SimMirrorKit.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set mac.apps.accessibility <value> --scope demo",
+   "said": "Use apps without the SDK",
+   "hint": "Through Accessibility",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "mac.apps.keys_to_process",
+   "section": "mac",
+   "doc": "Allow verified keyboard delivery to the target process; global keyboard events are never used.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set mac.apps.keys_to_process <value> --scope demo",
+   "said": "Send keys to the app",
+   "hint": "Never to the rest of the Mac",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "mac.apps.overlay",
+   "section": "mac",
+   "doc": "Draw the agent over a macOS app it drives, on this Mac: its pointer, each click and what it is doing, in a window of the helper's own laid over the app's window -- click-through, never focused, and never in a screenshot or recording of the app. It follows the window as it moves, and goes when the agent does. Off, only viewers draw the agent. Needs `agent.cursor` too.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_device",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set mac.apps.overlay <value> --scope demo",
+   "said": "Show the agent over the app’s window",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "stream.encoding",
+   "section": "stream",
+   "doc": "How the screen is streamed. `auto` is H.264 where the viewer can decode it and JPEG where it cannot.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "auto",
+     "jpeg",
+     "h264"
+    ]
+   },
+   "value": "auto",
+   "default": "auto",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "next_connection",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set stream.encoding <value> --scope demo",
+   "said": "Picture",
+   "hint": "By itself takes H.264 where it can",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "auto",
+     "said": "By itself"
+    },
+    {
+     "value": "jpeg",
+     "said": "Single pictures"
+    },
+    {
+     "value": "h264",
+     "said": "H.264"
+    }
+   ]
+  },
+  {
+   "path": "stream.fps",
+   "section": "stream",
+   "doc": "Frames per second the screen is streamed at.",
+   "rule": {
+    "kind": "whole",
+    "low": 5,
+    "high": 60
+   },
+   "value": 30,
+   "default": 30,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set stream.fps <value> --scope demo",
+   "said": "Pictures a second",
+   "hint": "",
+   "unit": "",
+   "common": 4,
+   "names": []
+  },
+  {
+   "path": "stream.max_width",
+   "section": "stream",
+   "doc": "The widest a streamed frame is, in pixels.",
+   "rule": {
+    "kind": "whole",
+    "low": 320,
+    "high": 1600
+   },
+   "value": 900,
+   "default": 900,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set stream.max_width <value> --scope demo",
+   "said": "At most this wide",
+   "hint": "",
+   "unit": "px",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "stream.quality",
+   "section": "stream",
+   "doc": "JPEG quality, in percent.",
+   "rule": {
+    "kind": "whole",
+    "low": 30,
+    "high": 100
+   },
+   "value": 75,
+   "default": 75,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set stream.quality <value> --scope demo",
+   "said": "Quality of single pictures",
+   "hint": "",
+   "unit": "%",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.tools",
+   "section": "agent",
+   "doc": "Whether agents are offered the simulator's MCP tools.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.tools <value> --scope demo",
+   "said": "Agents get the device’s tools",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.cursor",
+   "section": "agent",
+   "doc": "Whether viewers draw the agent's pointer, touches and trails.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.cursor <value> --scope demo",
+   "said": "Show the agent’s pointer",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.cursor_color",
+   "section": "agent",
+   "doc": "The colour of the agent's pointer, its label and the rings its taps leave, as `#RRGGBB` -- a host's own primary colour, say. Empty: a viewer's accent (`--sim-mirror-cursor`, else `--sim-mirror-accent`), and over a macOS app the Mac's accent colour. The label's text is white or near-black, whichever reads better on it.",
+   "rule": {
+    "kind": "text",
+    "format": "color",
+    "max_length": 7,
+    "required": false,
+    "example": "#7c5cff",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.cursor_color <value> --scope demo",
+   "said": "Its colour",
+   "hint": "Empty takes the theme’s",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.cursor_lead_ms",
+   "section": "agent",
+   "doc": "How long the agent's pointer takes to reach a point before the touch lands, so a person watching sees where it goes first. Only while someone watches.",
+   "rule": {
+    "kind": "whole",
+    "low": 0,
+    "high": 1000
+   },
+   "value": 250,
+   "default": 250,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.cursor_lead_ms <value> --scope demo",
+   "said": "It arrives before the touch by",
+   "hint": "",
+   "unit": "ms",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.cursor_park_after_s",
+   "section": "agent",
+   "doc": "How long after the agent's last tool call or gesture its pointer moves out of the way, to the screen's corner, labelled Idle. Never while a call runs, a build or a test included. Before that it stays where the agent last acted, saying Thinking… once the agent has been quiet a few seconds. Agents commonly think for 5 to 15 seconds between actions; a real break is far longer.",
+   "rule": {
+    "kind": "whole",
+    "low": 5,
+    "high": 3600
+   },
+   "value": 30,
+   "default": 30,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.cursor_park_after_s <value> --scope demo",
+   "said": "It moves aside after",
+   "hint": "",
+   "unit": "s",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.cursor_linger_s",
+   "section": "agent",
+   "doc": "How long the agent's pointer stays on a viewer's screen, resting where the agent last acted, after the agent's last tool call -- and for as long as one runs, a build or a test included. `0` lets it go once each gesture is drawn. It is drawn by the viewer, over the screen: never in a screenshot or recording of the device.",
+   "rule": {
+    "kind": "whole",
+    "low": 0,
+    "high": 3600
+   },
+   "value": 60,
+   "default": 60,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.cursor_linger_s <value> --scope demo",
+   "said": "It goes away after",
+   "hint": "",
+   "unit": "s",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.observe",
+   "section": "agent",
+   "doc": "Observe mode, for walking through an app on an account that is not the agent's to change: a tap, a long press or typing into an element whose label or identifier has one of `agent.observe_words` or `agent.observe_languages`' words, a sideways swipe on a list row, a drag that ends on such an element, and `submit` or return on a screen with a button that has one, are refused unless the `sim_act` call says `confirm: true`. A guard rail against a slip, not a lock: an agent can confirm.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.observe <value> --scope demo",
+   "said": "Only look, never change",
+   "hint": "Refuses Delete, Save, Send and the like",
+   "unit": "",
+   "common": 5,
+   "names": []
+  },
+  {
+   "path": "agent.observe_words",
+   "section": "agent",
+   "doc": "What observe mode keeps agents off: words and phrases, separated by commas, matched as whole words in an element's label and its identifier, ignoring case -- `save` is not \"Saved\", `log out` is \"Logout\" too, and `trash` is the identifier `trashButton` and the icon `trash.fill`. English and SF Symbols' names: `agent.observe_languages` adds other languages' words.",
+   "rule": {
+    "kind": "text",
+    "format": "words",
+    "max_length": 1000,
+    "required": false,
+    "example": "delete, sign out",
+    "suggestions": null
+   },
+   "value": "delete, remove, erase, reset, restore, log out, log off, sign out, unlink, unpair, disconnect, forget, deactivate, save, apply, submit, send, confirm, purchase, buy, pay, subscribe, unsubscribe, transfer, trash, xmark bin, minus circle",
+   "default": "delete, remove, erase, reset, restore, log out, log off, sign out, unlink, unpair, disconnect, forget, deactivate, save, apply, submit, send, confirm, purchase, buy, pay, subscribe, unsubscribe, transfer, trash, xmark bin, minus circle",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.observe_words <value> --scope demo",
+   "said": "Words it keeps off",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.observe_languages",
+   "section": "agent",
+   "doc": "The languages besides English whose words observe mode also keeps agents off -- German \"Löschen\", French \"Supprimer\", Japanese \"削除\" -- matched as `agent.observe_words` are. Every language there are words for, by default: an app's language is not always its device's. Empty for none.",
+   "rule": {
+    "kind": "text",
+    "format": "languages",
+    "max_length": 100,
+    "required": false,
+    "example": "de, fr",
+    "suggestions": null
+   },
+   "value": "de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, uk, zh",
+   "default": "de, es, fr, it, ja, ko, nl, pl, pt, ru, tr, uk, zh",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.observe_languages <value> --scope demo",
+   "said": "Also in these languages",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.web_evaluate",
+   "section": "agent",
+   "doc": "Whether `sim_web eval` may run an agent's own JavaScript in an inspectable web view of the device. The script runs with the page's own rights -- it can read what the page can, and change it -- so it is off until a person turns it on; under `agent.observe` each call must also say `confirm: true`. SimMirror's own reads of a page (`sim_web dom`, `style`, `text`, `box`, `console`) need no setting.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set agent.web_evaluate <value> --scope demo",
+   "said": "Agents may run JavaScript in a web page",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.screenshot_width",
+   "section": "agent",
+   "doc": "How wide a screenshot an agent gets back, in pixels.",
+   "rule": {
+    "kind": "whole",
+    "low": 160,
+    "high": 1200
+   },
+   "value": 400,
+   "default": 400,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.screenshot_width <value> --scope demo",
+   "said": "Pictures for agents are this wide",
+   "hint": "",
+   "unit": "px",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "agent.snapshot_max_elements",
+   "section": "agent",
+   "doc": "The most elements an agent's snapshot of the screen lists.",
+   "rule": {
+    "kind": "whole",
+    "low": 20,
+    "high": 400
+   },
+   "value": 120,
+   "default": 120,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set agent.snapshot_max_elements <value> --scope demo",
+   "said": "Things listed from a screen, at most",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "perception.ocr",
+   "section": "perception",
+   "doc": "When an agent's snapshot reads the text in the screen's pixels, with macOS's Vision. `fallback` reads it when the accessibility tree says nothing -- an app still loading, a game, a canvas -- and lets a device whose connector cannot read the tree, such as simctl, be read at all; `merge` also adds the text the tree leaves out, on every snapshot, which takes 0.3 to 1 second more each; `off` never reads pixels. The first read compiles a small Swift helper with the scope's Xcode, once.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "off",
+     "fallback",
+     "merge"
+    ]
+   },
+   "value": "fallback",
+   "default": "fallback",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.ocr <value> --scope demo",
+   "said": "Read text from the picture",
+   "hint": "When nothing else says what is there",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "off",
+     "said": "Off"
+    },
+    {
+     "value": "fallback",
+     "said": "When needed"
+    },
+    {
+     "value": "merge",
+     "said": "Always"
+    }
+   ]
+  },
+  {
+   "path": "perception.ocr_overlay",
+   "section": "perception",
+   "doc": "Whether viewers outline the text read from the screen's pixels, and say what a box reads when it is pointed at. It is drawn over the screen: never in a screenshot or recording of the device.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.ocr_overlay <value> --scope demo",
+   "said": "Outline what was read",
+   "hint": "",
+   "unit": "",
+   "common": 12,
+   "names": []
+  },
+  {
+   "path": "perception.ocr_level",
+   "section": "perception",
+   "doc": "How carefully text is read from pixels: `accurate` reads small and stylised text better, `fast` takes a fraction of the time.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "accurate",
+     "fast"
+    ]
+   },
+   "value": "accurate",
+   "default": "accurate",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.ocr_level <value> --scope demo",
+   "said": "How carefully",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "accurate",
+     "said": "Carefully"
+    },
+    {
+     "value": "fast",
+     "said": "Quickly"
+    }
+   ]
+  },
+  {
+   "path": "perception.ocr_languages",
+   "section": "perception",
+   "doc": "The languages text is read in, most likely first, as codes such as en-US or uk-UA separated by commas. Empty: whichever the text looks like.",
+   "rule": {
+    "kind": "text",
+    "format": "languages",
+    "max_length": 100,
+    "required": false,
+    "example": "en-US, uk-UA",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.ocr_languages <value> --scope demo",
+   "said": "Languages",
+   "hint": "Empty takes those of this Mac",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "perception.ocr_correction",
+   "section": "perception",
+   "doc": "Whether words read from pixels are corrected against a dictionary. Turn it off for codes, numbers and names that are not words.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.ocr_correction <value> --scope demo",
+   "said": "Correct words with a dictionary",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "perception.ocr_min_confidence",
+   "section": "perception",
+   "doc": "How sure, in percent, the reading must be of a line of text for a snapshot to list it.",
+   "rule": {
+    "kind": "whole",
+    "low": 0,
+    "high": 100
+   },
+   "value": 30,
+   "default": 30,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.ocr_min_confidence <value> --scope demo",
+   "said": "Leave out what is less sure than",
+   "hint": "",
+   "unit": "%",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "perception.ocr_timeout_ms",
+   "section": "perception",
+   "doc": "The longest one reading of the screen's pixels may take, in milliseconds. Compiling the helper the first time has a longer limit of its own.",
+   "rule": {
+    "kind": "whole",
+    "low": 500,
+    "high": 30000
+   },
+   "value": 5000,
+   "default": 5000,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.ocr_timeout_ms <value> --scope demo",
+   "said": "One reading takes at most",
+   "hint": "",
+   "unit": "ms",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "perception.web",
+   "section": "perception",
+   "doc": "Whether a snapshot whose accessibility says nothing reads the web content of the app in front through its web inspector -- WebKit's on a simulator, DevTools on Android -- before the screen's pixels: a hybrid app's page then reads as its controls and text, with refs that tap them. Only a debug build's web view marked inspectable has a page to read; a square is drawn on the page for a moment the first time, to find it on the screen. Not read under `perception.ocr = merge`.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.web <value> --scope demo",
+   "said": "Read web pages in an app",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "perception.settle",
+   "section": "perception",
+   "doc": "How a settle wait tells that the screen has stopped moving. `perceptual` compares a coarse grid of the screen's brightness, and stops watching small places that never stop moving -- a spinner, a pulsing dot, a caret; `exact` waits until not one byte of a screenshot changes, as SimMirror 1.0 did.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "perceptual",
+     "exact"
+    ]
+   },
+   "value": "perceptual",
+   "default": "perceptual",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.settle <value> --scope demo",
+   "said": "When a screen counts as still",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "perceptual",
+     "said": "As a person sees it"
+    },
+    {
+     "value": "exact",
+     "said": "Exactly"
+    }
+   ]
+  },
+  {
+   "path": "perception.settle_tolerance",
+   "section": "perception",
+   "doc": "How many cells of that grid, besides those found never to stop moving, may still change while the screen counts as settled.",
+   "rule": {
+    "kind": "whole",
+    "low": 0,
+    "high": 64
+   },
+   "value": 2,
+   "default": 2,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.settle_tolerance <value> --scope demo",
+   "said": "Small movements allowed",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "perception.settle_grid",
+   "section": "perception",
+   "doc": "How many cells across that grid is: more sees smaller changes, fewer lets more motion pass. At 32, a cell of a phone's screen is about 12 points square.",
+   "rule": {
+    "kind": "whole",
+    "low": 8,
+    "high": 64
+   },
+   "value": 32,
+   "default": 32,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set perception.settle_grid <value> --scope demo",
+   "said": "How finely it looks",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "build.tools",
+   "section": "build",
+   "doc": "Whether agents are offered `sim_build_run` and `sim_test`. They run xcodebuild, so a host also has to allow commands.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set build.tools <value> --scope demo",
+   "said": "Agents may build and test",
+   "hint": "It runs commands on this Mac",
+   "unit": "",
+   "common": 6,
+   "names": []
+  },
+  {
+   "path": "build.configuration",
+   "section": "build",
+   "doc": "The build configuration used when a call names none. Empty: the one the scheme builds with in Xcode -- its Run action's for `sim_build_run`, its Test action's for `sim_test` -- and Debug for a scheme that has no file to say.",
+   "rule": {
+    "kind": "text",
+    "format": "configuration",
+    "max_length": 128,
+    "required": false,
+    "example": "Debug",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set build.configuration <value> --scope demo",
+   "said": "Configuration",
+   "hint": "Empty takes the one of the scheme",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "build.expected_bundle_id",
+   "section": "build",
+   "doc": "The bundle id of the app `sim_build_run` should install. A build of another -- a configuration with a bundle id of its own -- is not installed, and the answer names both. A `sim_test` run whose tests run in another app is not started, since xcodebuild would install it. Empty: any.",
+   "rule": {
+    "kind": "text",
+    "format": "bundle_id",
+    "max_length": 255,
+    "required": false,
+    "example": "com.example.Notes",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set build.expected_bundle_id <value> --scope demo",
+   "said": "The app to install",
+   "hint": "Only when there are several",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "build.timeout_minutes",
+   "section": "build",
+   "doc": "A build or test run longer than this is stopped.",
+   "rule": {
+    "kind": "whole",
+    "low": 1,
+    "high": 60
+   },
+   "value": 20,
+   "default": 20,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set build.timeout_minutes <value> --scope demo",
+   "said": "Stop a build after",
+   "hint": "",
+   "unit": "min",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "build.derived_data",
+   "section": "build",
+   "doc": "Where a build keeps what it compiles -- its DerivedData. `scope`: one folder for the scope, which every checkout of its project builds into, one build at a time. `checkout`: a folder for each checkout -- each git worktree -- beside the scope's, named after it, so builds of different checkouts run side by side and none undoes what another compiled; each is gigabytes, with every Swift package resolved and built again, and one whose checkout is gone is deleted at the next build. Builds for the same device still run one at a time.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "scope",
+     "checkout"
+    ]
+   },
+   "value": "scope",
+   "default": "scope",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set build.derived_data <value> --scope demo",
+   "said": "Where it keeps what it built",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "scope",
+     "said": "The project"
+    },
+    {
+     "value": "checkout",
+     "said": "Beside the code"
+    }
+   ]
+  },
+  {
+   "path": "build.stamp_source",
+   "section": "build",
+   "doc": "Whether `sim_build_run` installs on a simulator a copy of the app with the commit it was built from in its Info.plist -- `SIM_MIRROR_SOURCE_SHA`, and `SIM_MIRROR_SOURCE_DIRTY` -- signed again as Xcode signs a simulator's app, so `sim_app info` can say whether the app on the device is the code in the folder. The project and the app in DerivedData are left as they are. Never on a real device.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set build.stamp_source <value> --scope demo",
+   "said": "Write the commit into the app",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "build.test_diagnostics",
+   "section": "build",
+   "doc": "Whether a test run with a failure also collects the simulator's diagnostics into its result bundle, as Xcode does by default. That can keep the run going for up to ten more minutes before the agent hears which tests failed, which the result bundle already says.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set build.test_diagnostics <value> --scope demo",
+   "said": "Collect more when a test fails",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "build.lock_file",
+   "section": "build",
+   "doc": "A file every `sim_build_run` build holds an exclusive lock on while its build tool runs -- not its install and launch -- so builds on this Mac run one at a time: a build that finds it held waits its turn, and its call says so and who holds it until it starts. Another tool shares the queue by locking the same file with flock(2) (`LOCK_EX`), never lockf or fcntl's record locks; its holder writes `<file>.holder`, JSON with its `pid`, `tool`, `label` and `since`, for whoever waits. The file and its folder are made when missing, and never deleted. Name the same file as `test.lock_file` to queue builds and test runs together. Empty: no queue.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/tmp/xcodebuild-build.lock",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set build.lock_file <value> --scope demo",
+   "said": "One build at a time, by this file",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "test.lock_file",
+   "section": "test",
+   "doc": "A file every `sim_test` run holds an exclusive lock on for as long as its tests run, so heavy test runs on this Mac -- SimMirror's and other tools' -- go one at a time rather than all timing out together: a run that finds it held waits its turn, and its call says so and who holds it until it starts. Another tool shares the queue by locking the same file with flock(2) (`LOCK_EX`), never lockf or fcntl's record locks, and its holder writes `<file>.holder` -- JSON with its `pid`, `tool`, `label` and `since` -- for whoever waits. The file and its folder are made when missing, and never deleted. Empty: no queue.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/tmp/xcodebuild-test.lock",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set test.lock_file <value> --scope demo",
+   "said": "One test run at a time, by this file",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.format",
+   "section": "recording",
+   "doc": "What a recording is kept as when it is not said: an MP4 video, an animated GIF -- which a README or a pull request shows inline -- or both.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "mp4",
+     "gif",
+     "both"
+    ]
+   },
+   "value": "mp4",
+   "default": "mp4",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.format <value> --scope demo",
+   "said": "Keep it as",
+   "hint": "",
+   "unit": "",
+   "common": 7,
+   "names": [
+    {
+     "value": "mp4",
+     "said": "MP4"
+    },
+    {
+     "value": "gif",
+     "said": "GIF"
+    },
+    {
+     "value": "both",
+     "said": "MP4 and GIF"
+    }
+   ]
+  },
+  {
+   "path": "recording.fps",
+   "section": "recording",
+   "doc": "Frames a second in an MP4. A real device or an Android device is streamed at least this fast while it is recorded, and at its screen's own width, as far as its connection can; what the screen sent is said when the recording stops. 60 or 120 keeps a short animation smooth.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "30",
+     "60",
+     "120"
+    ]
+   },
+   "value": "30",
+   "default": "30",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.fps <value> --scope demo",
+   "said": "Pictures a second",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.mp4_quality",
+   "section": "recording",
+   "doc": "How many bits an MP4 may spend on each pixel every second, so a smaller one is smaller in proportion: `high` 4 -- up to 12.6 Mbps for an iPhone's full 1206x2622 -- `medium` 1, `low` 0.3. A still screen costs less. A phone's text stays legible at `low` 450 wide, about 1.5 MB a minute.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "low",
+     "medium",
+     "high"
+    ]
+   },
+   "value": "high",
+   "default": "high",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.mp4_quality <value> --scope demo",
+   "said": "Quality",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "low",
+     "said": "Low"
+    },
+    {
+     "value": "medium",
+     "said": "Medium"
+    },
+    {
+     "value": "high",
+     "said": "High"
+    }
+   ]
+  },
+  {
+   "path": "recording.mp4_width",
+   "section": "recording",
+   "doc": "How wide an MP4 is, in pixels; never wider than the screen. 0 keeps the screen's own width. 450 is plenty for a pull request, and a fraction of the size.",
+   "rule": {
+    "kind": "whole",
+    "low": 0,
+    "high": 2400
+   },
+   "value": 0,
+   "default": 0,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.mp4_width <value> --scope demo",
+   "said": "This wide",
+   "hint": "0 is the size of the screen",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.codec",
+   "section": "recording",
+   "doc": "The MP4's codec: H.264 plays everywhere, HEVC is half the size.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "h264",
+     "hevc"
+    ]
+   },
+   "value": "h264",
+   "default": "h264",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.codec <value> --scope demo",
+   "said": "Format of the film",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": [
+    {
+     "value": "h264",
+     "said": "H.264"
+    },
+    {
+     "value": "hevc",
+     "said": "HEVC, half the size"
+    }
+   ]
+  },
+  {
+   "path": "recording.touches",
+   "section": "recording",
+   "doc": "Whether a recording shows where each touch landed and each swipe went, the agent's and a person's.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.touches <value> --scope demo",
+   "said": "Show where it was touched",
+   "hint": "",
+   "unit": "",
+   "common": 8,
+   "names": []
+  },
+  {
+   "path": "recording.speed",
+   "section": "recording",
+   "doc": "How much faster than it happened a recording plays: a demo sped up is shorter and smaller.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "1",
+     "1.5",
+     "2",
+     "4"
+    ]
+   },
+   "value": "1",
+   "default": "1",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.speed <value> --scope demo",
+   "said": "Plays",
+   "hint": "",
+   "unit": "times as fast",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.status_bar",
+   "section": "recording",
+   "doc": "Whether a recording shows the demo status bar -- 9:41, full signal and battery -- where the device can take one. A real device mirrored over a cable shows it by itself.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": true,
+   "default": true,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.status_bar <value> --scope demo",
+   "said": "With the demo status bar",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.max_seconds",
+   "section": "recording",
+   "doc": "A recording longer than this is stopped and kept; a call may give its own, up to an hour.",
+   "rule": {
+    "kind": "whole",
+    "low": 5,
+    "high": 3600
+   },
+   "value": 300,
+   "default": 300,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.max_seconds <value> --scope demo",
+   "said": "Stops by itself after",
+   "hint": "",
+   "unit": "s",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.do_not_disturb",
+   "section": "recording",
+   "doc": "Whether an Android device is put in Do Not Disturb while it is recorded, so other apps' notifications stay out of the recording, and given its own mode back after. An iPhone or a simulator cannot be told: turn on a Focus on the phone.",
+   "rule": {
+    "kind": "flag"
+   },
+   "value": false,
+   "default": false,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.do_not_disturb <value> --scope demo",
+   "said": "Keep notifications out",
+   "hint": "Android only",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.gif_fps",
+   "section": "recording",
+   "doc": "Frames a second in a GIF: fewer is smaller, more is smoother.",
+   "rule": {
+    "kind": "whole",
+    "low": 5,
+    "high": 30
+   },
+   "value": 12,
+   "default": 12,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.gif_fps <value> --scope demo",
+   "said": "A GIF has",
+   "hint": "",
+   "unit": "pictures a second",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.gif_width",
+   "section": "recording",
+   "doc": "How wide a GIF is, in pixels. GitHub keeps an image up to 10 MB inline; 600 wide at 12 frames a second is about 1 MB for every 10 seconds of a busy screen.",
+   "rule": {
+    "kind": "whole",
+    "low": 240,
+    "high": 1200
+   },
+   "value": 600,
+   "default": 600,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "scope",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.gif_width <value> --scope demo",
+   "said": "A GIF is",
+   "hint": "",
+   "unit": "px wide",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.folder",
+   "section": "recording",
+   "doc": "Where recordings are kept, private to you. Empty: SimMirror in your Movies folder.",
+   "rule": {
+    "kind": "text",
+    "format": "path",
+    "max_length": 500,
+    "required": false,
+    "example": "/Users/you/Movies/SimMirror",
+    "suggestions": null
+   },
+   "value": "",
+   "default": "",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "global",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set recording.folder <value>",
+   "said": "Kept in",
+   "hint": "Empty takes SimMirror’s own folder",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "recording.keep",
+   "section": "recording",
+   "doc": "How many recordings are kept; the oldest go first.",
+   "rule": {
+    "kind": "whole",
+    "low": 1,
+    "high": 1000
+   },
+   "value": 50,
+   "default": 50,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "global",
+   "sensitive": false,
+   "locked": null,
+   "command": "sim-mirror config set recording.keep <value>",
+   "said": "Keep the last",
+   "hint": "",
+   "unit": "recordings",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "server.host",
+   "section": "server",
+   "doc": "The address the daemon listens on: only 127.0.0.1 in this version, where the command line reaches it.",
+   "rule": {
+    "kind": "choice",
+    "options": [
+     "127.0.0.1"
+    ]
+   },
+   "value": "127.0.0.1",
+   "default": "127.0.0.1",
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "restart",
+   "reach": "global",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set server.host <value>",
+   "said": "Address",
+   "hint": "Only this Mac can reach it",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "server.port",
+   "section": "server",
+   "doc": "The port the daemon listens on.",
+   "rule": {
+    "kind": "whole",
+    "low": 1024,
+    "high": 65535
+   },
+   "value": 7466,
+   "default": 7466,
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "restart",
+   "reach": "global",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set server.port <value>",
+   "said": "Port",
+   "hint": "",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "security.allowed_origins",
+   "section": "security",
+   "doc": "Web origins, besides the daemon's own, that may call its API and open screen sockets.",
+   "rule": {
+    "kind": "origins",
+    "max_items": 20
+   },
+   "value": [],
+   "default": [],
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "global",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set security.allowed_origins <value>",
+   "said": "Websites that may use it",
+   "hint": "One on each line",
+   "unit": "",
+   "common": null,
+   "names": []
+  },
+  {
+   "path": "security.frame_ancestors",
+   "section": "security",
+   "doc": "Origins, besides the daemon's own, allowed to show the viewer in an iframe.",
+   "rule": {
+    "kind": "origins",
+    "max_items": 20
+   },
+   "value": [],
+   "default": [],
+   "origin": {
+    "layer": "default",
+    "detail": null
+   },
+   "effect": "live",
+   "reach": "global",
+   "sensitive": true,
+   "locked": null,
+   "command": "sim-mirror config set security.frame_ancestors <value>",
+   "said": "Websites that may show it",
+   "hint": "One on each line",
+   "unit": "",
+   "common": null,
+   "names": []
+  }
+ ]
+}

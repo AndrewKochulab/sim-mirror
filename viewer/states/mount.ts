@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Draw one state into an element, with the viewer's own code, and press what it says was pressed. */
+import { APPEARANCE_PATH } from '../src/appearance'
 import { createHand } from '../src/hand'
 import { createViewer, type ViewHandle } from '../src/viewer'
 import { createStandIn, StandInSocket, type StandIn } from './stand-in'
@@ -24,22 +25,41 @@ function named(root: ParentNode, names: readonly string[]): HTMLElement | undefi
   return [...root.querySelectorAll<HTMLElement>('button, a[href], [role^="menuitem"]')].find((one) => {
     if (one.closest('[hidden]')) return false
     const words = one.querySelector('strong')?.textContent ?? one.textContent ?? ''
-    return names.some((name) => [one.title, one.getAttribute('aria-label'), words.trim()].includes(name))
+    const label = one instanceof HTMLButtonElement ? one.labels[0]?.textContent : undefined
+    return names.some((name) => [one.title, one.getAttribute('aria-label'), label, words.trim()].includes(name))
   })
 }
 
-async function press(root: ParentNode, names: readonly string[]): Promise<void> {
+/** The field called this, where a person could write in it. */
+function field(root: ParentNode, name: string): HTMLInputElement | undefined {
+  return [...root.querySelectorAll<HTMLInputElement>('input, textarea')].find((one) => !one.closest('[hidden], [inert]')
+    && [one.getAttribute('aria-label'), one.labels?.[0]?.textContent].includes(name))
+}
+
+/** Wait for what a person would look for, and do something with it. */
+async function once<T>(look: () => T | undefined, then: (found: T) => void, names: readonly string[]): Promise<void> {
   for (let waited = 0; waited <= PATIENCE_MS; waited += LOOK_AGAIN_MS) {
-    const button = named(root, names)
-    if (button) {
-      button.focus()
-      button.click()
-      return
-    }
+    const found = look()
+    if (found) return then(found)
     await wait(LOOK_AGAIN_MS)
   }
   throw new Error(`nothing here is called “${names.join('” or “')}”`)
 }
+
+const press = (root: ParentNode, names: readonly string[]) => once(() => {
+  const button = named(root, names)
+  if (!button && !root.querySelector(':is([role="menu"], [role="dialog"]):not([hidden])')) named(root, ['More'])?.click()
+  return button
+}, (button) => {
+  button.focus()
+  button.click()
+}, names)
+
+const type = (root: ParentNode, name: string, words: string) => once(() => field(root, name), (input) => {
+  input.focus()
+  input.value = words
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}, [name])
 
 export function mount(host: HTMLElement, state: State, { look, form }: { look: Look; form: Form }): Mounted {
   globalThis.WebSocket = StandInSocket as unknown as typeof WebSocket
@@ -48,6 +68,9 @@ export function mount(host: HTMLElement, state: State, { look, form }: { look: L
     transport: {
       ...server.transport,
       start: () => server.transport.start().then((started) => ({ ...started, viewer: { appearance: look } })),
+      // The settings say the same, or reading them would change the look.
+      settings: () => server.transport.settings!().then((view) => ({ ...view, settings: view.settings.map((setting) =>
+        (setting.path === APPEARANCE_PATH ? { ...setting, value: look } : setting)) })),
     },
     placement: SIZES[form].placement,
     onPlace: () => undefined,
@@ -56,13 +79,18 @@ export function mount(host: HTMLElement, state: State, { look, form }: { look: L
     canDecodeH264: () => false,
   })
   view.setActive(true)
+  // This page is looked at with a pointer, whichever form it draws.
+  view.el.toggleAttribute('data-touch', form === 'touch')
   const hand = createHand(view.el.querySelector<HTMLElement>('[data-smv-hands]')!)
   return {
     view,
     server,
     stands: (async () => {
       await wait(0)
-      for (const name of state.press ?? []) await press(view.el, [name].flat())
+      for (const step of state.press ?? []) {
+        if (typeof step === 'object' && 'into' in step) await type(view.el, step.into, step.type)
+        else await press(view.el, [step].flat())
+      }
       // Pressed with a pointer, nothing would have the keyboard's mark round it.
       if (state.press) await wait(LOOK_AGAIN_MS)
       if (state.press) (document.activeElement as HTMLElement | null)?.blur()

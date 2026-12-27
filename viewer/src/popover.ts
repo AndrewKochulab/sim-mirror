@@ -19,6 +19,8 @@ export type DismissReason = 'escape' | 'chosen' | 'outside' | 'tab' | 'toggle' |
 /** What is open over the screen right now. */
 export interface Layers {
   readonly open: boolean
+  /** The one opened last, over the others: what Escape closes first. */
+  readonly top: object | null
   add(layer: object): void
   remove(layer: object): void
 }
@@ -28,6 +30,9 @@ export function createLayers(): Layers {
   return {
     get open() {
       return layers.size > 0
+    },
+    get top() {
+      return [...layers].pop() ?? null
     },
     add: (layer) => void layers.add(layer),
     remove: (layer) => void layers.delete(layer),
@@ -121,7 +126,7 @@ export function createPopover(
     const found = itemsIn()
     const at = found.indexOf(focused() as HTMLElement)
     const next = [...found.slice(at + 1), ...found.slice(0, at + 1)]
-      .find((item) => (item.textContent ?? '').trim().toLowerCase().startsWith(letter.toLowerCase()))
+      .find((item) => item.textContent!.trim().toLowerCase().startsWith(letter.toLowerCase()))
     next?.focus()
     return next !== undefined
   }
@@ -151,13 +156,14 @@ export function createPopover(
   }
 
   function onKey(event: KeyboardEvent): void {
-    if (!isOpen) return
+    // A menu opened from a dialog has the keys to itself, and Escape closes it alone.
+    if (!isOpen || layers.top !== popover) return
     const moves: Record<string, () => void> = {
       ArrowDown: () => step(1), ArrowUp: () => step(-1), Home: () => focusItem('first'), End: () => focusItem('last'),
     }
     if (event.key === 'Escape') {
       event.preventDefault()
-      event.stopPropagation()
+      event.stopImmediatePropagation()
       close('escape')
     } else if (!menu) {
       return

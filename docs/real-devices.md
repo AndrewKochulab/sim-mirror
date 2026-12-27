@@ -315,7 +315,7 @@ WebDriverAgent 16.12.10 signed by a development team:
 
 ## Settings
 
-The settings panel's **Real devices** tab: `real_devices.enabled`, `agents_choose`, `developer_dir`, `screen` (`auto`,
+The settings panel's **iPhone and iPad** page: `real_devices.enabled`, `agents_choose`, `developer_dir`, `screen` (`auto`,
 `usb`, `wda`, `screenshot`), `capture_timeout`, `log_buffer_mb`, `team_id`, and `wda.enabled`, `wda.path`,
 `wda.startup_timeout`, `wda.keep_running`, `wda.source_timeout_ms` and `wda.source_max_children`. The Device tab's `device.restore_changes` (`real_devices`, `all` or `off`) says whose changes
 are put back. See the [configuration reference](reference/configuration.md).

@@ -106,14 +106,31 @@
       "required": ["layer", "detail"]
     },
     "SettingsSection": {
-      "description": "A tab of the panel: a top-level table of config.toml.",
+      "description": "A part of the panel: a top-level table of config.toml.",
       "type": "object",
       "properties": {
         "id": { "type": "string", "description": "The table's name; empty for the top of the file." },
         "title": { "type": "string" },
-        "doc": { "type": "string" }
+        "doc": { "type": "string" },
+        "said": {
+          "type": "string",
+          "description": "Its title in plain words, for a panel that shows each setting's sentence. An older server does not send it."
+        },
+        "under": {
+          "type": ["string", "null"],
+          "description": "The id of the section such a panel shows its settings in, when it has too few for a page of its own. An older server does not send it."
+        }
       },
-      "required": ["id", "title", "doc"]
+      "required": ["id", "title", "doc", "said", "under"]
+    },
+    "ValueName": {
+      "description": "What a value a setting offers is called.",
+      "type": "object",
+      "properties": {
+        "value": { "type": "string" },
+        "said": { "type": "string" }
+      },
+      "required": ["value", "said"]
     },
     "SettingEntry": {
       "type": "object",
@@ -135,9 +152,24 @@
           "type": ["string", "null"],
           "description": "Why it cannot be changed here -- such as a variable setting it -- or null when it can."
         },
-        "command": { "type": "string", "description": "How to change it at the terminal instead." }
+        "command": { "type": "string", "description": "How to change it at the terminal instead." },
+        "said": {
+          "type": "string",
+          "description": "What it is, in plain words its value completes or answers. An older server does not send it, nor what follows."
+        },
+        "hint": { "type": "string", "description": "What helps to choose its value, in a few words; empty when nothing needs to be said." },
+        "unit": { "type": "string", "description": "What a number counts, written after it; empty for anything else." },
+        "common": {
+          "type": ["integer", "null"],
+          "description": "Its place among the few most people change, the first being 1; null for every other."
+        },
+        "names": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ValueName" },
+          "description": "What the values it offers are called. One that is not here is shown as it is."
+        }
       },
-      "required": ["path", "section", "doc", "rule", "value", "default", "origin", "effect", "reach", "sensitive", "locked", "command"]
+      "required": ["path", "section", "doc", "rule", "value", "default", "origin", "effect", "reach", "sensitive", "locked", "command", "said", "hint", "unit", "common", "names"]
     },
     "SettingsView": {
       "description": "Every setting as a scope sees it, grouped into sections, and what the asker may do with them.",
@@ -191,9 +223,13 @@
         "id": { "type": "string" },
         "summary": { "type": "string", "description": "What the change does, as the terminal shows it." },
         "command": { "type": "string", "description": "The command that shows the change and its code." },
-        "expires_in_s": { "type": "number" }
+        "expires_in_s": { "type": "number" },
+        "tries_left": {
+          "type": ["integer", "null"],
+          "description": "How many more codes may be tried before the change is dropped and needs a new one; null where nobody counts. An older server does not send it."
+        }
       },
-      "required": ["id", "summary", "command", "expires_in_s"]
+      "required": ["id", "summary", "command", "expires_in_s", "tries_left"]
     },
     "SettingsRefusal": {
       "description": "A change refused, with each setting's problem, or the confirmation it waits for.",

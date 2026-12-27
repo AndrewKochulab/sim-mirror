@@ -482,7 +482,13 @@ class FakeConfirmations:
         self.requests.append((scope.id, digest, summary))
         pending = self._ids.setdefault(digest, f"change-{len(self._ids) + 1}")
         self.codes.setdefault(digest, f"code-{pending}")
-        return {"id": pending, "summary": summary, "command": "sim-mirror settings confirm", "expires_in_s": 60.0}
+        return {
+            "id": pending,
+            "summary": summary,
+            "command": "sim-mirror settings confirm",
+            "expires_in_s": 60.0,
+            "tries_left": None,
+        }
 
     def confirm(self, digest: str, code: str) -> bool:
         if self.codes.get(digest) != code:

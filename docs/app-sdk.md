@@ -163,7 +163,7 @@ still refuses them by what they say, and a sideways swipe on any row.
 
 ## Settings
 
-In the settings panel's **Connectors** tab, per project or for every project:
+On the settings panel's **How it connects** page, per project or for every project:
 
 | Setting | Default | |
 |---|---|---|

@@ -2,8 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeSocket } from '../test-support/fake-socket'
-import { settingsView } from '../test-support/settings'
-import { CLOCK, DEVICE, HELLO, VIEW_ONLY, flush, live, socket } from '../test-support/viewer-harness'
+import { settingsView, section } from '../test-support/settings'
+import { CLOCK, DEVICE, HELLO, VIEW_ONLY, flush, loaded, live, socket } from '../test-support/viewer-harness'
 import { lucideSvg } from './icons'
 import { createNote } from './note'
 import type { Device, TouchSetup } from './protocol.generated'
@@ -161,7 +161,7 @@ describe('Set up touch in the viewer', () => {
     const touch = vi.fn(async (): Promise<TouchSetup> => ({ state: 'needs_team', message: 'no team', team: null,
       team_from: null, last_error: null }))
     const settings = vi.fn(async () => settingsView({
-      sections: [{ id: '', title: 'General', doc: '' }, { id: 'real_devices', title: 'Real devices', doc: '' }],
+      sections: [section('', 'General'), section('real_devices', 'Real devices')],
     }))
     const { $ } = await live(
       { transport: { touch, setUpTouch: vi.fn(), settings, changeSettings: vi.fn() } },
@@ -173,7 +173,7 @@ describe('Set up touch in the viewer', () => {
     expect(touch).toHaveBeenCalledOnce()
     expect($<HTMLElement>('[data-smv-note]').textContent).toContain('no team')
     $<HTMLButtonElement>('[data-smv-touch="settings"]').click()
-    await flush()
+    await loaded()
     expect($<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent).toBe('Real devices')
   })
 

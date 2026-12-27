@@ -204,6 +204,15 @@ class HostCopy:
             f"open them with `{self.open_settings_command}`."
         )
 
+    def settings_notice(self) -> str:
+        """What stands over settings a page may only read: how to open ones it may change. A host whose own
+        `settings_read_only` says it keeps those words until it rewrites this too."""
+        if _rewritten(self, "settings_read_only"):
+            return self.settings_read_only()
+        if self.open_settings_command == HostCopy.open_settings_command:
+            return "You can read them. To change them, open SimMirror with --settings."
+        return f"You can read them. To change them, run `{self.open_settings_command}`."
+
     def settings_need_terminal(self, paths: str) -> str:
         """Why a change a page cannot confirm is refused outright."""
         return f"{paths} can only be changed at the terminal ({self.settings})."

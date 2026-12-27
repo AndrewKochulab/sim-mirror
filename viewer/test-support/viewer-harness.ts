@@ -21,6 +21,11 @@ export const INPUT_CLOCK = {
 } as Parameters<typeof vi.useFakeTimers>[0]
 
 export const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
+/** After a press that opens the settings, which are loaded the first time. */
+export const loaded = async () => {
+  await vi.dynamicImportSettled()
+  await flush()
+}
 
 export const FULL: Capability[] = CAPABILITIES.filter((capability) => capability !== 'build_preview' && capability !== 'input_pointer')
 export const VIEW_ONLY: Capability[] = ['lifecycle', 'device_list', 'appearance', 'screenshot', 'stream_jpeg']

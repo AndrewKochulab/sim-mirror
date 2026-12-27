@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from sim_mirror.config import schema
+from sim_mirror.config import schema, words
 from sim_mirror.config.schema import (
     SETTINGS,
     AbsolutePath,
@@ -388,3 +388,33 @@ def test_the_cursor_colour_is_a_hex_colour_or_empty() -> None:
         assert color.errors(bad) != [], bad
     assert color.rule.parse(" #7C5CFF ") == "#7c5cff"
     assert "#RRGGBB" in color.rule.describe()
+
+
+def test_every_setting_and_no_other_has_plain_words_and_every_value_it_offers_a_name() -> None:
+    assert set(words.WORDS) == set(schema.BY_PATH)
+    for setting in SETTINGS:
+        assert setting.said.strip() == setting.said != "", setting.path
+        assert not (setting.said + setting.hint).endswith("."), f"{setting.path}: a few words, not a paragraph"
+        # A unit is said after a number, so only a number has one -- or a choice of numbers.
+        if setting.unit:
+            assert isinstance(setting.rule, Whole) or setting.path == "recording.speed"
+        if isinstance(setting.rule, Choice):
+            unnamed = [option for option in setting.rule.options if option not in words.VALUES]
+            assert all(option.replace(".", "").isdigit() for option in unnamed), (setting.path, unnamed)
+
+
+def test_the_few_most_people_change_have_their_places_and_the_others_none() -> None:
+    placed = {setting.path: setting.common for setting in SETTINGS if setting.common is not None}
+    assert sorted(placed, key=lambda path: placed[path] or 0) == list(words.COMMON)
+    assert placed["device.type"] == 1 and schema.BY_PATH["server.port"].common is None
+
+
+def test_a_section_says_its_title_plainly_and_a_small_one_stands_under_another() -> None:
+    by_id = {section.id: section for section in schema.SECTIONS}
+    assert (by_id["device"].said, by_id["android"].said) == ("Simulators", "Android")
+    assert {section.id: section.under for section in schema.SECTIONS if section.under is not None} == {
+        "viewer": "",
+        "test": "build",
+    }
+    # A page of its own is never under a page that is not there.
+    assert all(by_id[section.under].under is None for section in schema.SECTIONS if section.under is not None)

@@ -24,7 +24,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from typing import Any, Literal, Protocol
 
-from sim_mirror.config import observe_languages
+from sim_mirror.config import observe_languages, words
 from sim_mirror.validation import XCODE_NAME_MAX, is_xcode_name
 
 Profile = Literal["standalone", "embedded"]
@@ -441,6 +441,26 @@ class Setting:
     #: Whether it decides what SimMirror runs or who may reach it -- a program, an Xcode, commands, origins, the port --
     #: so that a page may not change it without a person confirming at the terminal.
     sensitive: bool = False
+
+    @property
+    def said(self) -> str:
+        """What it is in plain words, which its value completes or answers (`config.words`)."""
+        return words.WORDS[self.path].said
+
+    @property
+    def hint(self) -> str:
+        """What helps to choose its value, in a few words, or empty."""
+        return words.WORDS[self.path].hint
+
+    @property
+    def unit(self) -> str:
+        """What a number counts, written after it, or empty."""
+        return words.WORDS[self.path].unit
+
+    @property
+    def common(self) -> int | None:
+        """Its place among the few most people change, the first being 1; None for every other."""
+        return words.COMMON.index(self.path) + 1 if self.path in words.COMMON else None
 
     @property
     def section(self) -> str:
@@ -905,11 +925,19 @@ SETTINGS: tuple[Setting, ...] = (
 
 @dataclass(frozen=True)
 class Section:
-    """A top-level table of config.toml, as the settings panel shows it: one tab."""
+    """A top-level table of config.toml, as the settings panel shows it: one page."""
 
     id: str
     title: str
     doc: str
+    #: Its title in plain words, where that is not `title`.
+    plain: str = ""
+    #: The section whose page shows its settings, for one with too few for a page of its own.
+    under: str | None = None
+
+    @property
+    def said(self) -> str:
+        return self.plain or self.title
 
 
 SECTIONS: tuple[Section, ...] = (
@@ -919,13 +947,20 @@ SECTIONS: tuple[Section, ...] = (
         "Connectors",
         "What reaches a device: the native helper or idb for full control, simctl to show it, mcpbridge to read it "
         "with Xcode 27, and the view hierarchy an app's debug build shares.",
+        plain="How it connects",
     ),
-    Section("device", "Device", "Which Xcode, device type and runtime, and how devices are shared and put away."),
+    Section(
+        "device",
+        "Device",
+        "Which Xcode, device type and runtime, and how devices are shared and put away.",
+        plain="Simulators",
+    ),
     Section(
         "real_devices",
         "Real devices",
         "The iPhones and iPads connected to this Mac: where their screen comes from, and WebDriverAgent, which "
         "touches and reads them.",
+        plain="iPhone and iPad",
     ),
     Section(
         "android",
@@ -933,21 +968,28 @@ SECTIONS: tuple[Section, ...] = (
         "Android emulators on this Mac and the phones adb reaches: the SDK, how an emulator starts, and scrcpy, "
         "which streams and touches them.",
     ),
-    Section("mac", "macOS apps", "One app at a time, without taking the pointer or keyboard focus."),
-    Section("stream", "Stream", "How the screen is sent to a viewer."),
-    Section("viewer", "Viewer", "How the viewer itself is drawn."),
+    Section("mac", "macOS apps", "One app at a time, without taking the pointer or keyboard focus.", plain="Mac apps"),
+    Section("stream", "Stream", "How the screen is sent to a viewer.", plain="Picture"),
+    Section("viewer", "Viewer", "How the viewer itself is drawn.", under=""),
     Section("agent", "Agents", "What agents are offered, and what a person watching them sees."),
     Section(
         "perception",
         "Screen reading",
         "How agents read a screen whose accessibility says nothing, and how they tell it has stopped moving.",
+        plain="Reading the screen",
     ),
-    Section("build", "Build", "Building and testing apps from an agent."),
-    Section("test", "Test", "Test runs from an agent, and the queue they wait in with other tools on this Mac."),
+    Section("build", "Build", "Building and testing apps from an agent.", plain="Build and test"),
+    Section(
+        "test",
+        "Test",
+        "Test runs from an agent, and the queue they wait in with other tools on this Mac.",
+        under="build",
+    ),
     Section(
         "recording",
         "Recording",
         "Recording a device's screen as an MP4 or a GIF, from the viewer or an agent, with its touches drawn in.",
+        plain="Recordings",
     ),
     Section("server", "Server", "Where the daemon listens. A change takes effect when it restarts."),
     Section("security", "Security", "Which other web pages may call the daemon or show its viewer."),

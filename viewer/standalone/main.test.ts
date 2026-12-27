@@ -137,6 +137,7 @@ describe('boot', () => {
     const gear = root.querySelector<HTMLButtonElement>('[data-smv="settings"]')!
     expect(gear.hidden).toBe(false)
     gear.click()
+    await vi.dynamicImportSettled()
     await flush()
     expect(fetcher.mock.calls.some(([url]) => String(url).endsWith('/api/v1/scopes/demo/settings'))).toBe(true)
     view!.destroy()

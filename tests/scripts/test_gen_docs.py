@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import shutil
 from pathlib import Path
 
@@ -60,11 +61,18 @@ def test_argument_types_and_allowed_values_read_from_their_schema() -> None:
 def test_every_setting_is_in_the_configuration_page() -> None:
     text = gen_docs.configuration_page()
     for setting in schema.SETTINGS:
-        assert f"### `{setting.path}`" in text and f"`{setting.env}`" in text
+        assert f"### `{setting.path}`\n\n**{setting.said}**" in text and f"`{setting.env}`" in text
     assert "## `[stream]`" in text and "## Top level" in text
     assert "- Default: `true` (a host embedding SimMirror: `false`)" in text
     assert "- Default: `[]`" in text and "- Default: empty" in text
     assert '[stream]\nencoding = "auto"' in text
+
+
+def test_the_states_page_gets_every_setting_as_a_server_answers_it() -> None:
+    view = json.loads(gen_docs.settings_answer())
+    assert {setting["path"] for setting in view["settings"]} == set(schema.BY_PATH)
+    assert all(setting["said"] and setting["origin"]["layer"] == "default" for setting in view["settings"])
+    assert view["access"] == "write" and view["sections"][0]["said"] == "General"
 
 
 def test_every_command_and_flag_is_in_the_cli_page() -> None:

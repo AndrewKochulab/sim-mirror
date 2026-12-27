@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from jsonschema import Draft202012Validator
 from referencing import Registry, Resource
 
+from sim_mirror.config import words
 from sim_mirror.config.provenance import SettingOrigin
 from sim_mirror.core.runtime import Runtime
 from sim_mirror.scope import Scope
@@ -130,6 +131,26 @@ async def test_every_setting_is_shown_as_the_scope_sees_it_and_the_daemons_own_a
     conforms("SettingsView", view)
     assert view["scope"] == "tp-1" and view["access"] == "write" and view["notice"] is None
     assert [section["title"] for section in view["sections"]][:3] == ["General", "Connectors", "Device"]
+    assert [(section["said"], section["under"]) for section in view["sections"]][1:3] == [
+        ("How it connects", None),
+        ("Simulators", None),
+    ]
+    assert next(section for section in view["sections"] if section["id"] == "test")["under"] == "build"
+    # In the order a page shows them, each with its plain words.
+    assert [setting["path"] for setting in view["settings"]] == list(words.WORDS)
+    idle = entry(view, "device.idle_minutes")
+    assert (idle["said"], idle["hint"], idle["unit"], idle["common"]) == (
+        "Stop a device nobody uses after",
+        "",
+        "min",
+        3,
+    )
+    assert entry(view, "recording.format")["names"] == [
+        {"value": "mp4", "said": "MP4"},
+        {"value": "gif", "said": "GIF"},
+        {"value": "both", "said": "MP4 and GIF"},
+    ]
+    assert entry(view, "server.port")["names"] == [] and entry(view, "server.port")["common"] is None
     fps = entry(view, "stream.fps")
     assert (fps["value"], fps["default"], fps["effect"], fps["reach"], fps["locked"]) == (12, 30, "live", "scope", None)
     assert fps["command"] == "sim-mirror config set stream.fps <value> --scope tp-1"
@@ -144,10 +165,13 @@ async def test_every_setting_is_shown_as_the_scope_sees_it_and_the_daemons_own_a
     assert entry(view, "security.allowed_origins")["value"] == []
     # The connector setting offers the connectors installed, while any other name may still be typed.
     assert entry(view, "connectors.preferred")["rule"]["suggestions"] == ["auto", *here.rig.registry.names()]
+    assert {"value": "auto", "said": "By itself"} in entry(view, "connectors.preferred")["names"]
     assert entry(view, "device.type")["rule"]["suggestions"] is None
     here.keys.may_write, here.keys.may_write_sensitive = False, False
     reader = (await here.call("GET")).json()["data"]
-    assert reader["access"] == "read" and reader["notice"].endswith("open them with `sim-mirror open --settings`.")
+    assert reader["access"] == "read" and reader["notice"] == (
+        "You can read them. To change them, open SimMirror with --settings."
+    )
     here.keys.may_write, here.keys.may_write_sensitive = True, True
     assert (await here.call("GET")).json()["data"]["access"] == "write_sensitive"
 

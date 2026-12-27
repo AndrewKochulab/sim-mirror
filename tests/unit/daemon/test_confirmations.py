@@ -54,8 +54,9 @@ def test_a_change_is_dropped_after_too_many_wrong_codes_or_once_it_expires() -> 
     pending = PendingChanges(clock=clock)
     pending.request(DEMO, "digest-a", "a")
     code = code_of(pending)
-    for _ in range(ATTEMPTS - 1):
+    for wrong in range(1, ATTEMPTS):
         assert not pending.confirm("digest-a", "WRONG")
+        assert pending.request(DEMO, "digest-a", "a")["tries_left"] == ATTEMPTS - wrong
     assert pending.waiting() != []
     assert not pending.confirm("digest-a", "WRONG") and pending.waiting() == []
     assert not pending.confirm("digest-a", code), "a change dropped for guessing is not confirmed by its old code"

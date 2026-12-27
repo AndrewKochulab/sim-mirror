@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, expect, it } from 'vitest'
 import { lookOf, type Look } from '../test-support/look'
-import { VIEWER_CSS } from './styles'
+import { adoptStyles, STYLE_ID, VIEWER_CSS } from './styles'
 
 const LOOKS: Look[] = ['dark', 'light']
 /** The names a page could set before there was a light look. */
@@ -50,5 +50,16 @@ describe('the look', () => {
     expect(VIEWER_CSS).not.toMatch(/@font-face|@import|url\(/)
     expect(lookOf('dark').font).toMatch(/^"Geist", -apple-system,/)
     expect(lookOf('dark')['font-mono']).toMatch(/^"Geist Mono", ui-monospace,/)
+  })
+
+  it('stands where the viewer is drawn, once, and before what is loaded later', () => {
+    const host = document.createElement('div')
+    const shadow = host.attachShadow({ mode: 'open' })
+    const view = shadow.appendChild(document.createElement('div'))
+    for (const css of [undefined, '.later {}', undefined, '.later {}']) adoptStyles(view, css)
+    expect([...shadow.children].map((one) => one.id || one.textContent)).toEqual([STYLE_ID, '', '.later {}'])
+    const page = document.createElement('div')
+    for (const css of [undefined, '.later {}', '.later {}']) adoptStyles(page, css)
+    expect([...document.head.querySelectorAll('style')].map((one) => one.id || one.textContent)).toEqual([STYLE_ID, '.later {}'])
   })
 })

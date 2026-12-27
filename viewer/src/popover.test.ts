@@ -47,9 +47,10 @@ describe('layers', () => {
   it('are open while anything has been added and not removed', () => {
     const layers = createLayers()
     const [menu, panel] = [{}, {}]
-    expect(layers.open).toBe(false)
+    expect([layers.open, layers.top]).toEqual([false, null])
     layers.add(menu)
     layers.add(panel)
+    expect(layers.top).toBe(panel)
     layers.remove(menu)
     expect(layers.open).toBe(true)
     layers.remove(panel)

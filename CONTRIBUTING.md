@@ -122,7 +122,7 @@ tests open each of them.
   `idb_companion` only from the idb connector, `sim-mirror-helper` only from the native connector, and `xcodebuild` only from `sim_mirror/build/` (`scripts/check_containment.py`).
 - **Generated files are committed and checked.** After changing a protocol schema, a tool, a setting, a command or
   `compat/matrix.toml`, run `make generate`; after changing the viewer, run `make viewer-bundle`, which rebuilds its
-  committed page bundle and checks the 45 KB size budget. CI fails when a generated file or the bundle is stale.
+  committed page bundle and checks its size: 45 KB for what every page loads, 60 KB for what is loaded once opened. CI fails when a generated file or the bundle is stale.
 - **Docs link to what is there.** `scripts/check_links.py` checks every relative link and anchor, and
   `scripts/check_media_sizes.py` keeps pictures in `docs/media` small.
 - **Every source file starts with** `SPDX-License-Identifier: Apache-2.0`.

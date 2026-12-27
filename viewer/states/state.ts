@@ -39,11 +39,11 @@ export interface State {
   says?: readonly object[]
   /** The start is refused, with these words. */
   refused?: string
-  /** Calls that answer otherwise -- or, `undefined`, are not there. */
-  transport?: Partial<SimMirrorTransport>
+  /** Calls that answer otherwise -- or, `undefined`, are not there; made anew for each drawing where they count. */
+  transport?: Partial<SimMirrorTransport> | (() => Partial<SimMirrorTransport>)
   /** What is pressed, one after another, by what each button is called; where the forms call it differently, all its
-   * names. */
-  press?: ReadonlyArray<string | readonly string[]>
+   * names. A button that has no room is looked for behind the dots. Or what is typed into a field, by its name. */
+  press?: ReadonlyArray<string | readonly string[] | { into: string; type: string }>
   /** What a hand did on the screen just now, whose mark still stands there. */
   hand?: readonly ClientInput[]
   /** The forms it is for, when not all. */

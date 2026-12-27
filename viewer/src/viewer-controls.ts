@@ -7,7 +7,7 @@
  * Each menu stands at the button that opened it, and is walked with the arrow keys; Escape closes it and gives focus back
  * to that button (`popover.ts`). The list of devices (`device-picker.ts`) opens one beside the others, or -- through a
  * transport that shows only the scope's own -- picks the scope's own (`open-devices.ts`). Everything done now and then is
- * behind the dots (`more-menu.ts`). Settings open in a panel of their own (`settings-panel.ts`), offered only by a
+ * behind the dots (`more-menu.ts`). Settings open in a panel of their own (`settings.ts`), offered only by a
  * transport that reads settings. The badge in the foot says what would let the device be touched, or touched quickly: a
  * real device's and an Android device's is Set up touch (`touch-setup.ts`), and a simulator's opens the settings where its
  * connector is chosen.
@@ -26,7 +26,8 @@ import { createOpenDevices } from './open-devices'
 import { createPlaceMenu, type PlaceMenu } from './place-menu'
 import { createPopover, type Layers } from './popover'
 import { createRecordingControl, type RecordingControl } from './recording-control'
-import { createSettingsPanel, type SettingsPanel } from './settings-panel'
+import { createSettings } from './settings'
+import type { SettingsPanel } from './settings-panel'
 import type { Stage } from './stage'
 import { createTop } from './top'
 import { createTouchSetup, type TouchSetupControl } from './touch-setup'
@@ -125,12 +126,13 @@ export function createControls(options: ControlsOptions): Controls {
     return view
   }
   const settings: SettingsPanel | null = readSettings && changeSettings
-    ? createSettingsPanel({
+    ? createSettings({
       root: el, toggle: button('settings'), panel: options.settingsPanel, layers, icon,
       transport: {
         settings: () => readSettings.call(transport).then(told),
         changeSettings: (change) => changeSettings.call(transport, change).then(told),
       },
+      tell: (message) => note.sayText(message),
     })
     : null
 

@@ -174,8 +174,8 @@ works and falls back when one fails. More connectors plug in through an entry po
 [`<sim-mirror>` element](docs/embedding/web-component.md) themed with CSS custom properties, or SimMirror
 [inside a Python application](docs/embedding/python-fastapi.md) with its own sign-in.
 
-**Settings panel.** `sim-mirror open --settings` puts every setting a click away in the viewer, a tab per section,
-saved for one project or all of them and applied before it says so. Settings that decide what runs or who may reach
+**Settings panel.** `sim-mirror open --settings` puts every setting a click away in the viewer, in plain words
+and easy to find, saved for one project or all of them and applied before it says so. Settings that decide what runs or who may reach
 the daemon wait for a code from `sim-mirror settings confirm`. See [The settings panel](docs/settings.md).
 
 **Doctor.** Checks Xcode, its Simulator frameworks, runtimes, the native helper and idb_companion, Device Hub and the

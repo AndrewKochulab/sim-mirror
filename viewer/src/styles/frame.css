@@ -351,10 +351,8 @@
   height: 44px;
 }
 
-@media (pointer: coarse) {
-  .smv-top .smv-icon { width: 44px; height: 44px; }
-  .smv-opened .smv-icon { width: 32px; height: 32px; }
-}
+.smv[data-touch] .smv-top .smv-icon { width: 44px; height: 44px; }
+.smv[data-touch] .smv-opened .smv-icon { width: 32px; height: 32px; }
 
 @media (prefers-reduced-motion: reduce) {
   .smv-dot[data-dot],

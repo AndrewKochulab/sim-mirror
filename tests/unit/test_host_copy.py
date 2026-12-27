@@ -156,3 +156,16 @@ def test_webdriveragent_s_words_say_a_cancelled_passcode_prompt_its_end_and_how_
     assert copy.wda_starting(47, 180).startswith(
         "WebDriverAgent has been starting on the device for 47 s, and is given 180 s"
     )
+
+
+def test_settings_a_page_may_only_read_say_how_to_open_ones_it_may_change_in_a_hosts_words_where_it_has_them() -> None:
+    assert HostCopy().settings_notice() == "You can read them. To change them, open SimMirror with --settings."
+    assert HostCopy(open_settings_command="host open --settings").settings_notice() == (
+        "You can read them. To change them, run `host open --settings`."
+    )
+
+    class Rewrote(HostCopy):
+        def settings_read_only(self) -> str:
+            return "Ask your administrator."
+
+    assert Rewrote().settings_notice() == "Ask your administrator.", "a host's own words are kept"

@@ -4,6 +4,7 @@
  * nobody has said yet -- as the system is, changing with it. It is written on the viewer's element as `data-look`,
  * which `styles/values.css` reads. A colour a page sets around the viewer wins over either.
  */
+import { watchMedia } from './media'
 import { VIEWER_APPEARANCES, type ViewerAppearance } from './protocol.generated'
 
 /** The setting's path in config.toml, as the settings panel's answers name it. */
@@ -19,14 +20,12 @@ export interface AppearanceHandle {
 const isChoice = (value: unknown): value is ViewerAppearance => VIEWER_APPEARANCES.includes(value as ViewerAppearance)
 
 export function createAppearance(el: HTMLElement): AppearanceHandle {
-  // jsdom and old browsers have none: dark then.
-  const system = typeof window.matchMedia === 'function' ? window.matchMedia(LIGHT) : null
   let chosen: ViewerAppearance = 'auto'
 
   function paint(): void {
-    el.dataset.look = chosen !== 'auto' ? chosen : system?.matches ? 'light' : 'dark'
+    el.dataset.look = chosen !== 'auto' ? chosen : light.matches ? 'light' : 'dark'
   }
-  system?.addEventListener('change', paint)
+  const light = watchMedia(LIGHT, paint)
   paint()
 
   return {
@@ -35,6 +34,6 @@ export function createAppearance(el: HTMLElement): AppearanceHandle {
       chosen = choice
       paint()
     },
-    destroy: () => system?.removeEventListener('change', paint),
+    destroy: light.destroy,
   }
 }

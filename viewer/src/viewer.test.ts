@@ -18,7 +18,7 @@ vi.mock('./h264-decoder', () => ({
 
 import { FakeSocket } from '../test-support/fake-socket'
 import {
-  CLOCK, DEVICE, FULL, HELLO, INPUT_CLOCK, RECT, VIEW_ONLY, behind, flush, frame, hear, live, pointer, said, setup, socket,
+  CLOCK, DEVICE, FULL, HELLO, INPUT_CLOCK, RECT, VIEW_ONLY, behind, flush, loaded, frame, hear, live, pointer, said, setup, socket,
   started,
 } from '../test-support/viewer-harness'
 import { ACTIVE_MS, ONGOING_MS, THINK_AFTER_MS } from './agent-cursor'
@@ -578,6 +578,20 @@ describe('createViewer', () => {
     expect(socket().sent).toEqual([{ type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 }])
   })
 
+  it('is larger under a finger, as long as there is one', () => {
+    let turn = () => undefined as void
+    const query = { matches: true, addEventListener: (_: string, heard: () => void) => { turn = heard }, removeEventListener: vi.fn() }
+    vi.stubGlobal('matchMedia', vi.fn((asked: string) => (asked === '(pointer: coarse)' ? query : { ...query, matches: false, addEventListener: vi.fn() })))
+    const { view } = setup()
+    expect(view.el.hasAttribute('data-touch')).toBe(true)
+    query.matches = false
+    turn()
+    expect(view.el.hasAttribute('data-touch')).toBe(false)
+    view.destroy()
+    expect(query.removeEventListener).toHaveBeenCalledTimes(2)
+    vi.unstubAllGlobals()
+  })
+
   it('offers settings only through a transport that reads them, and one of the picker and settings at a time', async () => {
     const plain = await live()
     expect(plain.$<HTMLButtonElement>('[data-smv="settings"]').hidden).toBe(true)
@@ -591,9 +605,9 @@ describe('createViewer', () => {
     $<HTMLButtonElement>('[data-smv="devices"]').click()
     await flush()
     gear.click()
-    await flush()
+    await loaded()
     expect([panel.hidden, $<HTMLElement>('[data-smv-picker]').hidden, settings.mock.calls.length]).toEqual([false, true, 1])
-    expect(panel.querySelectorAll('[role="tab"]')).toHaveLength(3)
+    expect(panel.querySelectorAll('[role="tab"]')).toHaveLength(4)
     // While the panel is open, nothing typed reaches the device.
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true, cancelable: true }))
     expect(socket().sent).toEqual([])
@@ -601,9 +615,11 @@ describe('createViewer', () => {
     await flush()
     expect([panel.hidden, $<HTMLElement>('[data-smv-picker]').hidden]).toEqual([true, false])
     gear.click()
-    await flush()
+    await loaded()
+    // What was changed and not saved is said once the panel is gone.
+    panel.querySelector<HTMLButtonElement>('.smv-settings-body button:not(.smv-link)')!.click()
     gear.click()
-    expect(panel.hidden).toBe(true)
+    expect([panel.hidden, $<HTMLElement>('[data-smv-note]').textContent]).toEqual([true, 'Closed. Nothing was saved.'])
     view.destroy()
   })
 

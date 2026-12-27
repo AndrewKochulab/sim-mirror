@@ -32,6 +32,6 @@ function oneFile(): Plugin {
 export default defineConfig({
   root: resolve(here, 'states'),
   base: './',
-  build: { outDir: resolve(here, 'states-dist'), emptyOutDir: true, assetsInlineLimit: () => true, modulePreload: false },
+  build: { rollupOptions: { output: { inlineDynamicImports: true } }, outDir: resolve(here, 'states-dist'), emptyOutDir: true, assetsInlineLimit: () => true, modulePreload: false },
   plugins: [oneFile()],
 })
