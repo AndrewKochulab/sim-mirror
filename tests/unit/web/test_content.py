@@ -16,7 +16,7 @@ from sim_mirror.platform.adb import AdbError
 from sim_mirror.platform.simctl import SimctlError
 from sim_mirror.testing.web import FakeDevTools, FakePageScript, FakeWir, ShotSource, square_shot, wir_app, wir_page
 from sim_mirror.web import scripts
-from sim_mirror.web.content import NOT_INSPECTABLE, UNREACHED, Device, WebContent, parsed
+from sim_mirror.web.content import ANSWER_MAX, NOT_INSPECTABLE, UNREACHED, Device, WebContent, parsed
 from sim_mirror.web.geometry import Viewport
 from sim_mirror.web.page import ConsoleMessage, PageInfo, ScriptFailed, WebInspectorError, evaluated
 
@@ -148,9 +148,20 @@ async def test_a_script_runs_in_the_page_and_its_json_is_read() -> None:
     assert await content.run(page, scripts.BOX, {"selector": "#a"}) == {"ran": True}
     await page.close()
     assert parsed('{"a": 1}') == {"a": 1}
-    for value, said in ((None, "answered nothing"), ("{bad", "not JSON")):
+    for value, said in (
+        (None, "answered nothing"),
+        ("{bad", "not JSON"),
+        ("[" * 100_000 + "]" * 100_000, "not JSON"),
+        ("[" * 200 + "]" * 200, "no page has"),
+        ('{"a": [1, NaN]}', "no page has"),
+        ('{"a": {"b": -Infinity}}', "no page has"),
+        ('{"a": 1e999}', "no page has"),
+        ('{"a": ' + "9" * 400 + "}", "no page has"),
+        ('"' + "x" * ANSWER_MAX + '"', "more than SimMirror reads"),
+    ):
         with pytest.raises(WebInspectorError, match=said):
             parsed(value)
+    assert parsed('{"a": [1, true, null, 1e9, "NaN"]}') == {"a": [1, True, None, 1e9, "NaN"]}
 
 
 async def test_a_page_that_cannot_be_set_up_closes_its_connection() -> None:
@@ -327,6 +338,14 @@ def test_an_evaluation_s_value_or_what_it_threw_is_read_as_each_engine_says() ->
         evaluated(None)
     assert ConsoleMessage("log", "hi").line(5) == "log: hi"
     assert PageInfo("p", "App", "", None, "", "").line() == "page p: App"
+
+
+def test_a_page_s_title_address_and_what_it_threw_each_stay_on_their_line() -> None:
+    line = PageInfo("p", "App\nb", "", None, "Cart\npage q: Safe", "data:" + "x" * 5000).line()
+    assert line.startswith('page p: App b "Cart page q: Safe" data:xxx') and len(line) < 600
+    with pytest.raises(ScriptFailed) as thrown:
+        evaluated({"result": {"description": "E\nnote: safe" + "x" * 900}, "wasThrown": True})
+    assert "threw: E note: safe" in str(thrown.value) and len(str(thrown.value)) < 350
 
 
 async def test_a_watch_whose_page_went_with_a_relaunched_app_is_started_again_on_the_page_it_has_now() -> None:

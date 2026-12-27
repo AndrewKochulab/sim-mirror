@@ -172,12 +172,12 @@ async def collect(
             # An app this device launched may be told of by a report that does not say where it ran; no other is.
             return new_reports(folder, started - SLACK_S, app, udid=instance.udid, unsaid=app is not None)
 
-        reports = written()
+        reports = await asyncio.to_thread(written)
         waited = 0.0
         while logged_crash and not reports and waited < REPORT_WAIT_S:
             await sleep(REPORT_POLL_S)
             waited += REPORT_POLL_S
-            reports = written()
+            reports = await asyncio.to_thread(written)
         if logged_crash and not reports:
             trouble.append(
                 f"the log shows a crash whose report was not written within {REPORT_WAIT_S:g}s: see {folder}"

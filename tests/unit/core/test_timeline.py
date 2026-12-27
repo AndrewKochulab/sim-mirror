@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+import threading
 from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
@@ -202,3 +204,17 @@ async def test_an_android_apps_fatal_exception_is_a_crash_and_long_lines_are_cut
     assert len(shown[2]) == len("  +200ms crash: ") + LINE_MAX and shown[2].endswith("…")
     assert isinstance(Console(), WebConsole)
     assert render([Event(START, "log", "x")], [START + 5], Asked(), app="a")[1:] == ["step 1: 1", "  +0ms log: x"]
+
+
+async def test_the_reports_are_read_off_the_loop_every_agent_is_answered_on(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    read_on: list[int] = []
+
+    def slow(*_args: object, **_options: object) -> list[object]:
+        read_on.append(threading.get_ident())
+        return []
+
+    monkeypatch.setattr(sys.modules[collect.__module__], "new_reports", slow)
+    await collect(device(), Log([]), Asked(None), START, wall=lambda: START + 1, crash_folder=lambda: tmp_path)
+    assert read_on and threading.get_ident() not in read_on

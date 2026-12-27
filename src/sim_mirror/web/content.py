@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
@@ -31,7 +30,7 @@ from sim_mirror.platform.simctl import Simctl, SimctlError
 from sim_mirror.web import scripts
 from sim_mirror.web.cdp import CdpPage, devtools_sockets, get_json, page_infos
 from sim_mirror.web.geometry import Layout, Viewport, calibrate
-from sim_mirror.web.page import ConsoleMessage, PageInfo, WebInspectorError, WebPage
+from sim_mirror.web.page import ConsoleMessage, PageInfo, WebInspectorError, WebPage, read_json, sound
 from sim_mirror.web.wir import Opener, WirConnection, WirPage, open_unix
 
 #: How long where a page is found is kept, while its viewport and interface stay as they were: a device turned by hand
@@ -42,6 +41,8 @@ WEB_KINDS = ("simulator", "android")
 #: How long a page that was not found on the screen, of an app that shows several, is not looked for again: finding one
 #: draws on the screen, and a page behind another would have it drawn on every read.
 MISSED_KEPT_S = 3.0
+#: The longest answer a script may give, in characters: many times what the most elements asked for take.
+ANSWER_MAX = 2_000_000
 #: How an app's pages are opened to inspection: the one text for it, said wherever a page cannot be read.
 TEST_BUILD = (
     "A web view is inspectable only when its app says so, in a debug build: on iOS 16.4 and later set "
@@ -71,10 +72,15 @@ def parsed(value: Any) -> Any:
     """A script's answer: the JSON text it returned, read."""
     if not isinstance(value, str):
         raise WebInspectorError("the page's script answered nothing SimMirror could read")
+    if len(value) > ANSWER_MAX:
+        raise WebInspectorError(f"the page's script answered {len(value)} characters, more than SimMirror reads")
     try:
-        return json.loads(value)
+        answer = read_json(value)
     except ValueError as exc:
         raise WebInspectorError("the page's script answered text that is not JSON") from exc
+    if not sound(answer):
+        raise WebInspectorError("the page's script answered numbers or a nesting no page has")
+    return answer
 
 
 @dataclass(frozen=True)

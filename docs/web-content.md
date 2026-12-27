@@ -101,6 +101,10 @@ by it, and one that says it is not shown is left out.
 **A page that is not inspectable** is read from its pixels: words, but no kinds, no icons and no `id`. The snapshot, and
 a step that names something the picture does not show, say how a test build is opened to inspection.
 
+**What a page answers is not trusted.** A page can put its own code in place of the browser's. Of its answer SimMirror
+reads as many elements as it asked for, none deeper than 60 in one another, and puts each text on one line, cut to 200
+characters, so a page cannot write a line of its own into a snapshot. An element whose place is no number is left out.
+
 ### Running JavaScript
 
 `eval` is off until a person turns `agent.web_evaluate` on, and that setting is sensitive: a page cannot change it

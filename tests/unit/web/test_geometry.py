@@ -107,6 +107,11 @@ async def test_a_page_whose_square_is_not_seen_or_whose_viewport_has_no_size_is_
     empty = Viewport(0, 0, 0, 0, 1.0, 0.0, 0.0, "", "", 0)
     with pytest.raises(WebInspectorError, match="viewport has no size"):
         await calibrate(page, empty, ShotSource([blank()]), Interface(PHONE), sleep=no_wait)
+    for width, height in ((5e-324, 700), (402, 1e9)):
+        with pytest.raises(WebInspectorError, match="a size no page has"):
+            await calibrate(
+                page, Viewport(width, height, 0, 0, 1, 0, 0), ShotSource([blank()]), Interface(PHONE), sleep=no_wait
+            )
 
 
 def test_only_a_filled_square_that_appeared_is_found() -> None:
@@ -159,11 +164,16 @@ def test_the_viewport_is_read_from_what_the_page_says() -> None:
     assert (viewport.title, viewport.url) == ("T", "u")
     with pytest.raises(WebInspectorError, match="did not say what its viewport is"):
         Viewport.of(None)
+    for number in (10**400, float("inf"), float("nan"), -1e13):
+        with pytest.raises(WebInspectorError, match="a size no page has"):
+            Viewport.of({**said, "vx": number})
 
 
 def test_a_layout_places_rectangles_and_says_what_it_holds_for() -> None:
     layout = Layout(10, 20, 2.0)
     assert layout.rect({"x": 1, "y": 2, "w": 3, "h": 4}) == (12, 24, 6, 8)
+    for number in (10**400, float("inf"), float("nan"), 1.7e308):
+        assert layout.rect({"x": 1, "y": number, "w": 3, "h": 4}) is None
     assert (
         layout.rect(None) is None
         and layout.rect({"x": 1}) is None
