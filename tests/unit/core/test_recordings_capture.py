@@ -148,7 +148,7 @@ async def test_a_real_device_is_streamed_at_the_recordings_rate_and_its_own_widt
     kept = (await recordings.stop(instance))["recording"]
     assert instance.hub.settings == before
     assert renderer.jobs[0].mp4_fps == 60
-    assert kept["capture"] == {"fps": 60, "pictures": 120, "busiest_fps": 58, "longest_gap_ms": 50}
+    assert kept["capture"] == {"fps": 60, "pictures": 120, "busiest_fps": 58, "longest_gap_ms": 50, "stutters": False}
     assert not any("stutters" in note for note in kept["notes"])
     listed = recordings.listing(config)
     assert listed[0]["capture"] == kept["capture"]
@@ -198,7 +198,7 @@ async def test_a_screen_that_stood_still_or_a_helper_that_did_not_count_says_not
     await still.start(instance, config, rig.manager.control(instance), by="Ann", options=options(config))
     now[0] = 13.0
     kept = (await still.stop(instance))["recording"]
-    assert kept["capture"] == {"fps": 30, "pictures": 2, "busiest_fps": 2, "longest_gap_ms": 120}
+    assert kept["capture"] == {"fps": 30, "pictures": 2, "busiest_fps": 2, "longest_gap_ms": 120, "stutters": False}
     assert kept["notes"] == []
     older = recordings_over(FakeRenderer(), tmp_path / "o")
     await older.start(instance, config, rig.manager.control(instance), by="Ann", options=options(config))

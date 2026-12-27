@@ -668,6 +668,15 @@ class Device(TypedDict):
     appearance: Appearance | None
 
 
+class RecordingPart(TypedDict):
+    """A part of a device's screen: where it begins and how big it is, each a share of the screen's width or height.
+    """
+    x: float
+    y: float
+    width: float
+    height: float
+
+
 class RecordingState(TypedDict):
     """A recording of a device's screen under way.
     """
@@ -678,6 +687,8 @@ class RecordingState(TypedDict):
     by: str
     #: How long it may run before it stops by itself.
     max_ms: int
+    #: The part of the screen that is recorded; null for all of it. An older server does not send it.
+    part: RecordingPart | None
 
 
 class AppHierarchy(TypedDict):
@@ -799,22 +810,32 @@ class RecordingFile(TypedDict):
     name: str
     #: Where it is on this Mac.
     path: str
-    format: Literal["mp4", "gif"]
+    format: Literal["mp4", "gif", "png"]
     bytes: int
     width: int
     height: int
 
 
 class Recording(TypedDict):
-    """A recording of a device's screen that was kept.
+    """A recording of a device's screen that was kept -- or, listed only when pictures are asked for, a picture of
+    it.
     """
     id: str
+    #: What it is. An older server does not send it: all it lists are films.
+    kind: Literal["film", "picture"]
     #: The name of the device recorded.
     device: str
     #: When it began, as an ISO 8601 time in UTC.
     started_at: str
-    #: How long it plays.
+    #: How long it plays; 0 for a picture.
     duration_ms: int
+    #: What it was called when it was made; null when nothing. An older server does not send it.
+    title: str | None
+    #: Who made it: an agent's title, or person; null when that is not known. An older server does not send it.
+    by: str | None
+    #: The file to know it by in a list, a small picture of it; null when there is none. An older server does not
+    #: send it.
+    small: str | None
     files: list[RecordingFile]
     #: What a person should know about it, such as touches not drawn.
     notes: list[str]
@@ -835,6 +856,9 @@ class RecordingCapture(TypedDict):
     busiest_fps: int
     #: The longest wait between two pictures.
     longest_gap_ms: int
+    #: Whether that was too few for what moved: each picture was held until the next. An older server does not send
+    #: it.
+    stutters: bool
 
 
 class RecordingList(TypedDict):
@@ -846,6 +870,9 @@ class RecordingList(TypedDict):
     #: Recordings that have stopped and are still being rendered; each is in recordings once it is kept. An older
     #: server does not send it.
     finishing: list[RecordingFinishing]
+    #: What can be done with what is kept: deleted, with a way back for a while; a film copied small enough for a
+    #: pull request; a file shown in the Finder of the Mac. An older server does not send it.
+    offers: list[Literal["delete", "copy", "show"]]
 
 
 class RecordingFinishing(TypedDict):

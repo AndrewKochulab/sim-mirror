@@ -63,7 +63,13 @@ async def test_a_simulator_is_recorded_by_simctl_its_touches_noted_and_it_is_kep
         instance, config, rig.manager.control(instance), by="Claude", options=options(config, format="both")
     )
     assert instance.recording is run and tool.started == [(instance.udid, "h264")]
-    assert instance.describe(12.0)["recording"] == {"id": run.id, "since_ms": 2000, "by": "Claude", "max_ms": 300_000}
+    assert instance.describe(12.0)["recording"] == {
+        "id": run.id,
+        "since_ms": 2000,
+        "by": "Claude",
+        "max_ms": 300_000,
+        "part": None,
+    }
     now[0] = 11.0
     run.agent("tap", [(201, 437)], 0.08, 0.25)
     run.person("move", 1, 1)
