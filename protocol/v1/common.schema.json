@@ -4,7 +4,7 @@
   "description": "Definitions the screen socket's messages and the HTTP routes share.",
   "$defs": {
     "Capability": {
-      "description": "Something a connector can do with a device. The viewer and the agent tools offer only what the connector in use can do.",
+      "description": "Something a connector can do with a device. The viewer and the agent tools offer only what the connector in use can do. apps, state and checks are said in a server's hello only, by one that has a person's routes for them (PlaceAnswer in http.schema.json).",
       "x-constant": "CAPABILITIES",
       "enum": [
         "lifecycle",
@@ -29,7 +29,10 @@
         "location",
         "accessibility",
         "rotate",
-        "input_multitouch"
+        "input_multitouch",
+        "apps",
+        "state",
+        "checks"
       ]
     },
     "DeviceKind": {

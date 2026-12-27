@@ -108,19 +108,20 @@ Offered always. Needs a connector that can do `input_touch`.
 
 ## `sim_app`
 
-Apps on the device. launch or terminate a bundle_id -- launching an app that is already running only brings it to the front, so give relaunch: true to start it fresh; install a built .app, or an .apk on Android (a path in a folder you may install from, or DerivedData); open_url; logs: the device log for the last since_s seconds, for a bundle_id (else errors and faults), optionally filtered; info: the app installed under a bundle_id, and for one sim_build_run stamped with its commit (build.stamp_source), whether it is the code in your folder now. launch, terminate, install and open_url change the device: where one agent drives it at a time, they are refused while another agent has acted on it in the last 2 minutes.
+Apps on the device. launch or terminate a bundle_id -- launching an app that is already running only brings it to the front, so give relaunch: true to start it fresh; install a built .app, or an .apk on Android (a path in a folder you may install from, or DerivedData); open_url; logs: the device log for the last since_s seconds, for a bundle_id (else errors and faults), optionally filtered, the newest lines of it -- skip passes over those read already; crashes: how this simulator's apps crashed in the last since_s seconds (default a day), and where each report is; list: the apps installed, and which run; info: the app installed under a bundle_id, and for one sim_build_run stamped with its commit (build.stamp_source), whether it is the code in your folder now. launch, terminate, install and open_url change the device: where one agent drives it at a time, they are refused while another agent has acted on it in the last 2 minutes.
 
 Offered always. Needs a connector that can do `app_launch`.
 
 | Argument | Type | Allowed | Required |
 |---|---|---|---|
-| `action` | string | `launch`, `terminate`, `install`, `open_url`, `logs`, `info` | yes |
+| `action` | string | `launch`, `terminate`, `install`, `open_url`, `logs`, `crashes`, `list`, `info` | yes |
 | `bundle_id` | string | — | no |
 | `relaunch` | boolean | — | no |
 | `path` | string | — | no |
 | `url` | string | — | no |
 | `args` | array of string | 0 to 20 items | no |
-| `since_s` | integer | 1 to 300 | no |
+| `since_s` | integer | 1 to 604800; logs: at most 300; crashes: at most a week | no |
+| `skip` | integer | 0 to 5000 | no |
 | `filter` | string | — | no |
 | `lines` | integer | 1 to 200 | no |
 | `folder` | string | info: the checkout to compare the app with (default: the folder builds run in) | no |

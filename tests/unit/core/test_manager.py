@@ -516,6 +516,20 @@ async def test_a_watched_simulator_shut_down_outside_simmirror_is_ended_as_its_s
     assert rig.argv().count(LIST) == lists + 1, "asked once, not on every failure"
 
 
+async def test_a_device_asked_for_as_it_runs_is_attached_again_and_never_started(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    assert await rig.manager.as_it_runs(TP1) is None and rig.manager.instance(TP1) is None
+    instance = await rig.up()
+    assert await rig.manager.as_it_runs(TP1) is instance and rig.idb.attached == [instance.udid]
+    rig.idb.dead.add(instance.udid)
+    assert await rig.manager.as_it_runs(TP1) is instance
+    assert rig.idb.attached == [instance.udid] * 2, "its session had ended, and the device had not"
+    before = len(rig.argv())
+    await rig.manager.stop(TP1, shutdown_device=True)
+    assert await rig.manager.as_it_runs(TP1) is None and await rig.manager.as_it_runs(TP1, instance.udid) is None
+    assert not [args for args in rig.argv()[before:] if args[:2] == ("simctl", "boot")]
+
+
 async def test_a_screen_in_trouble_on_a_simulator_still_booted_asks_once_and_then_only_every_so_often(
     tmp_path: Path,
 ) -> None:

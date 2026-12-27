@@ -847,6 +847,9 @@ class AgentActions:
         """
         if gesture.kind not in STILL:
             instance.text.hide()
+        if caller.person:
+            # The person pressed it themselves: no agent's pointer is drawn for it.
+            return ""
         event_id = f"a{next(self._remembered(instance, caller).ids)}"
         duration_ms = round(gestures.duration(gesture.events) * 1000)
         interface = instance.interface
@@ -968,7 +971,8 @@ class AgentActions:
             self._tell_working(caller, ongoing=False, udid=udid)
 
     def _done(self, instance: DeviceInstance, event_id: str, ok: bool) -> None:
-        self._publish(instance, agent_done(event_id, ok))
+        if event_id:
+            self._publish(instance, agent_done(event_id, ok))
 
     async def announced(
         self, instance: DeviceInstance, caller: Caller, kind: str, caption: str, work: Awaitable[T]
@@ -1774,9 +1778,12 @@ class AgentActions:
             )
         return Gesture("type", summary, tuple(events), points, caption=what[:CAPTION_MAX], text=entry.pasted)
 
-    async def _wait_for_person(self, instance: DeviceInstance) -> None:
+    async def _wait_for_person(self, instance: DeviceInstance, caller: Caller) -> None:
         """Wait for a viewer's input to have been still for `QUIET_S` and for any pause to lift, `PERSON_WAIT_S` at
-        most. Only a viewer's input is seen here: a finger on a real phone is not, unless the host pauses for it."""
+        most; a person's own steps wait for nobody. Only a viewer's input is seen here: a finger on a real phone is
+        not, unless the host pauses for it."""
+        if caller.person:
+            return
         deadline = self._clock() + PERSON_WAIT_S
         while (touched := self._clock() - instance.person_touch_at < QUIET_S) or self._pause.paused(instance):
             if self._clock() >= deadline:
@@ -1914,7 +1921,7 @@ class AgentActions:
             return round((self._clock() - began) * 1000)
 
         async with instance.input_lock:
-            await self._wait_for_person(instance)
+            await self._wait_for_person(instance, caller)
             memory.began, memory.allow_stale = began, allow_stale
             try:
                 before = memory.snapshot or await self._read(instance, caller, max_elements)
@@ -2000,7 +2007,7 @@ class AgentActions:
         if instance.busy:
             raise ActionError(f"the device is busy: {instance.busy}", "busy")
         async with instance.input_lock:
-            await self._wait_for_person(instance)
+            await self._wait_for_person(instance, caller)
             before = self._remembered(instance, caller).snapshot
             try:
                 # Where the device's tool can put back how it lay, that is remembered before it is turned.

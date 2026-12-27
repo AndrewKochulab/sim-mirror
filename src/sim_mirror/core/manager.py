@@ -415,6 +415,16 @@ class DeviceManager:
         # Once the manager's lock is let go: starting a session over waits on this device alone.
         return await self._revived(instance) if running else instance
 
+    async def as_it_runs(self, scope: Scope, udid: str | None = None) -> DeviceInstance | None:
+        """The scope's device -- or the one of its devices with this UDID -- when it runs, its session started over
+        when it had ended; None when it does not. Unlike `ensure`, nothing is made, chosen or booted for the asking."""
+        instance = self.instance(scope, udid)
+        if instance is None or not instance.live:
+            return None
+        instance.last_used = self._clock()
+        await self._revived(instance)
+        return instance if instance.live and self.is_current(instance) else None
+
     async def _unchosen(self, scope: Scope) -> DeviceUnchosen:
         """The refusal of a call for want of a chosen device: how to choose one, and which there are -- those running
         first, and none that cannot be used now."""

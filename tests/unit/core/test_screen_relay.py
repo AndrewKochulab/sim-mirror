@@ -15,7 +15,15 @@ from typing import Any
 import pytest
 
 from sim_mirror.config.model import SimConfig
-from sim_mirror.connectors.base import Capability, ConnectorError, ConnectorUnavailable, Crop, HidEvent, Shot
+from sim_mirror.connectors.base import (
+    Capability,
+    ConnectorError,
+    ConnectorUnavailable,
+    Crop,
+    HidEvent,
+    Shot,
+    with_calls,
+)
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.screen_relay import ScreenRelay, offered_encodings
 from sim_mirror.perception.ocr import RecognizedLine, TextBox
@@ -119,7 +127,7 @@ async def test_a_viewer_hears_the_device_sees_its_frames_and_its_touches_reach_i
         "server": SERVER,
         "encodings": ["h264", "jpeg"],
         "connector": "idb",
-        "capabilities": sorted(capability.value for capability in FULL_CONTROL),
+        "capabilities": sorted(capability.value for capability in with_calls(FULL_CONTROL)),
         "fallback_reason": None,
     }
     assert socket.texts[1] == {"type": "stream", "encoding": "jpeg"}

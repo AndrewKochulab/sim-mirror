@@ -248,6 +248,9 @@ class Caller:
     #: The lane a call named -- one of several agents sharing this connection, keyed apart from it (`core.lanes`) --
     #: or None for the connection's own agent. The runtime sets it from the call; an `Authenticator` leaves it out.
     lane: str | None = None
+    #: Whether this is a person at a viewer rather than an agent (`Runtime.press`): nobody is shown a pointer for them,
+    #: they never wait for their own hand, and what limits agents does not limit them. The runtime sets it.
+    person: bool = False
 
 
 @dataclass(frozen=True)

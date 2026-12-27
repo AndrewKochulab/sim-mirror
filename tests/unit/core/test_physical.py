@@ -264,3 +264,10 @@ async def test_an_app_on_a_real_device_is_named_by_devicectl_with_no_info_plist_
         "com.example.Notes", "Notes Example", "2.1", notes
     )
     assert await control.app_info(PHONE_UDID, "com.example.Gone") is None
+
+
+async def test_a_real_device_lists_the_apps_a_developer_installed() -> None:
+    fake = FakeXcrun().with_devicectl()
+    listed = await PhysicalControl(Devicectl(fake)).installed(PHONE_UDID)
+    assert "com.example.Notes" in [found.bundle_id for found in listed]
+    assert "--include-default-apps" not in fake.argv()[-1], "never the device's own"

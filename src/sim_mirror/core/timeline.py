@@ -34,7 +34,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from sim_mirror.core.control import LogReader
 from sim_mirror.core.instance import DeviceInstance
-from sim_mirror.platform.crash_reports import new_reports, reports_dir
+from sim_mirror.platform.crash_reports import CrashReport, new_reports, reports_dir
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.validation import Invalid, whole
 
@@ -167,12 +167,17 @@ async def collect(
         events.append(Event(at, "crash" if crashed else "log", line))
     if instance.kind == "simulator":
         folder = crash_folder() if crash_folder is not None else reports_dir(os.environ)
-        reports = new_reports(folder, started - SLACK_S, app)
+
+        def written() -> list[CrashReport]:
+            # An app this device launched may be told of by a report that does not say where it ran; no other is.
+            return new_reports(folder, started - SLACK_S, app, udid=instance.udid, unsaid=app is not None)
+
+        reports = written()
         waited = 0.0
         while logged_crash and not reports and waited < REPORT_WAIT_S:
             await sleep(REPORT_POLL_S)
             waited += REPORT_POLL_S
-            reports = new_reports(folder, started - SLACK_S, app)
+            reports = written()
         if logged_crash and not reports:
             trouble.append(
                 f"the log shows a crash whose report was not written within {REPORT_WAIT_S:g}s: see {folder}"

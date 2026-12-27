@@ -103,6 +103,8 @@ class Drivers:
 
     def held(self, holder: Driver, instance: DeviceInstance) -> Held:
         """The refusal of a call on a device another agent holds: who, since when, and how to take it."""
+        if holder.person:
+            return Held(self._copy.person_checks(instance.name))
         since = time.strftime("%H:%M:%S", time.localtime(holder.since_wall))
         quiet = round(self._clock() - holder.last_call)
         said = self._copy.device_held(instance.name, holder.title, since, quiet)
@@ -125,7 +127,8 @@ class Drivers:
 
     def take(self, caller: Caller, instance: DeviceInstance, *, exclusive: bool, steal: bool) -> str:
         """Let this agent's call drive the device, answering what it should be told -- another agent also drove it
-        lately -- or "". Raises `Held` when another agent holds it, `exclusive` is on and the call does not steal.
+        lately -- or "". Raises `Held` when another agent holds it, `exclusive` is on and the call does not steal, and
+        whenever a person's check holds it.
         Each call taken is ended with `done`."""
         now = self._clock()
         driver = instance.driver
@@ -136,10 +139,12 @@ class Drivers:
         note = ""
         holder = self.holder(caller, instance)
         if holder is not None:
-            if exclusive and not steal:
+            if holder.person or (exclusive and not steal):
                 raise self.held(holder, instance)
             note = self._copy.also_drove(holder.title, round(now - holder.last_call))
-        instance.driver = Driver(caller.scope.id, caller.key, caller.title, now, self._wall(), now, calls=1)
+        instance.driver = Driver(
+            caller.scope.id, caller.key, caller.title, now, self._wall(), now, calls=1, person=caller.person
+        )
         return note
 
     def done(self, caller: Caller, instance: DeviceInstance) -> None:
