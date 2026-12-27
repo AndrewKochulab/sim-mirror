@@ -15,6 +15,9 @@ revoked as the agent's MCP server closes -- so an agent started again is not kep
 refused -- ``device.exclusive`` off, a simulator under ``real_devices``, or a call that steals -- the answer starts by
 saying another agent also drove the device, and how long ago (`HostCopy.also_drove`). The runtime also refuses a call
 on a device another live agent works on (`core.selections`), before the call runs.
+
+One long piece of work that has a device to itself (`Driver.sole`), a walkthrough, keeps it whatever
+``device.exclusive`` says: until it ends, an agent steals it, or a person touches it (`DeviceInstance.touched`).
 """
 
 from __future__ import annotations
@@ -106,6 +109,8 @@ class Drivers:
         if holder.person:
             return Held(self._copy.person_checks(instance.name))
         since = time.strftime("%H:%M:%S", time.localtime(holder.since_wall))
+        if holder.sole:
+            return Held(self._copy.plays_there(instance.name, holder.title, since))
         quiet = round(self._clock() - holder.last_call)
         said = self._copy.device_held(instance.name, holder.title, since, quiet)
         free = None if holder.calls > 0 else HOLD_S - (self._clock() - holder.last_call)
@@ -125,39 +130,53 @@ class Drivers:
             return False
         return driver.calls > 0 or self._clock() - driver.last_call < HOLD_S
 
-    def take(self, caller: Caller, instance: DeviceInstance, *, exclusive: bool, steal: bool) -> str:
+    def take(
+        self, caller: Caller, instance: DeviceInstance, *, exclusive: bool, steal: bool, sole: bool = False
+    ) -> str:
         """Let this agent's call drive the device, answering what it should be told -- another agent also drove it
         lately -- or "". Raises `Held` when another agent holds it, `exclusive` is on and the call does not steal, and
-        whenever a person's check holds it.
-        Each call taken is ended with `done`."""
+        whenever a person's check holds it. With `sole` it is one long piece of work that keeps the device to itself:
+        from this agent's other calls too, and from other agents' also where `exclusive` is off.
+        Each call taken is ended with `done`, and `sole` work with `release`."""
         now = self._clock()
         driver = instance.driver
-        if driver is not None and driver.key == caller.key:
+        mine = driver is not None and driver.key == caller.key
+        if driver is not None and mine and driver.sole and not steal:
+            raise Held(self._copy.plays_already(instance.name))
+        if driver is not None and mine and not driver.sole and not sole:
             driver.last_call = now
             driver.calls += 1
             return ""
         note = ""
         holder = self.holder(caller, instance)
         if holder is not None:
-            if holder.person or (exclusive and not steal):
+            if holder.person or ((exclusive or holder.sole) and not steal):
                 raise self.held(holder, instance)
             note = self._copy.also_drove(holder.title, round(now - holder.last_call))
         instance.driver = Driver(
-            caller.scope.id, caller.key, caller.title, now, self._wall(), now, calls=1, person=caller.person
+            caller.scope.id, caller.key, caller.title, now, self._wall(), now, 1, person=caller.person, sole=sole
         )
         return note
 
     def done(self, caller: Caller, instance: DeviceInstance) -> None:
         """A call that changed the device has ended: its last call is now, and the device is held `HOLD_S` from here
         -- however long the call ran, it was held all along. A device this agent's call brought up is driven by it; one
-        another agent took meanwhile stays theirs."""
+        another agent took meanwhile stays theirs, and `sole` work of this agent's own that began meanwhile goes on."""
         driver = instance.driver
         if driver is None:
             now = self._clock()
             instance.driver = Driver(caller.scope.id, caller.key, caller.title, now, self._wall(), now)
-        elif driver.key == caller.key:
+        elif driver.key == caller.key and not driver.sole:
             driver.last_call = self._clock()
             driver.calls = max(0, driver.calls - 1)
+
+    @staticmethod
+    def release(hold: Driver | None, instances: Iterable[DeviceInstance]) -> None:
+        """`sole` work has ended: whichever device it still holds passes over at once, also where the scope it was begun
+        for has let go of the device meanwhile. One that was taken from it stays the other's."""
+        for instance in instances:
+            if hold is not None and instance.driver is hold:
+                instance.driver = None
 
     @staticmethod
     def let_go(key: str, instances: Iterable[DeviceInstance]) -> list[str]:
