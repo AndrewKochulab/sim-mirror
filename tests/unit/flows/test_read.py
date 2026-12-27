@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import time
 
 import pytest
 
 from sim_mirror.flows import schema
 from sim_mirror.flows.model import Act, Check, Needs, Part, Row, Secret, Step, Target, WalkthroughFault
-from sim_mirror.flows.read import read_walkthrough
+from sim_mirror.flows.read import CHARS_MAX, FAULTS_MAX, read_walkthrough
 
 WHOLE = """\
 version: 1
@@ -331,7 +332,7 @@ def test_a_fault_above_the_steps_and_its_line(top: str, fault: str) -> None:
         ("name: A\nsteps:\n", "Line 2: There are no steps. Each begins with “- ”, such as “- press: Save”"),
         ("name: A\nsteps:\n\t- see: A\n", "Line 3: This begins with a tab. Use spaces"),
         (b"name: A\nsteps:\n  - see: \xff", "Line 3: This is not text in UTF-8"),
-        ("#" * 1_000_001, "Line 1: This is longer than 1,000,000 letters: too long for a walkthrough"),
+        ("#" * 100_001, "Line 1: This is longer than 100,000 letters: too long for a walkthrough"),
     ],
 )
 def test_a_file_that_is_no_walkthrough(text: str, fault: str) -> None:
@@ -405,3 +406,67 @@ def test_the_reader_asks_nothing_of_a_device_or_a_system() -> None:
     assert not [
         name for name in loaded if name == "fcntl" or name.startswith(("sim_mirror.core", "sim_mirror.connectors"))
     ]
+
+
+def _long(line: str, head: str, tail: str = "") -> str:
+    """A file as long as one may be, of one line with its number in it over and over."""
+    lines, size, number = [head], len(head) + len(tail), 0
+    while size + len(line) + 6 < CHARS_MAX:
+        lines.append(line.replace("%", str(number)))
+        size, number = size + len(lines[-1]), number + 1
+    return "".join([*lines, tail])
+
+
+SEE = "name: n\nsteps: [{see: x}]\n"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        _long("  a%: x\n", f"{SEE}data:\n"),
+        _long("b%: x\n", SEE),
+        _long("- { name: r%, a: x }\n", "name: n\nsteps: [{see: '{a}'}]\nrows:\n"),
+        _long("  p%: [{use: p%0}]\n", f"{SEE}parts:\n"),
+        _long("  p%: [{use: p1}, {use: p2}, {use: p%}]\n", f"{SEE}parts:\n"),
+        _long("- see: '{h%}'\n", "name: n\nsteps:\n"),
+        _long("- use: p\n", "name: n\nparts: { p: { steps: [{see: x}], data: [a, b] } }\nsteps:\n"),
+    ],
+    ids=["data", "unknown", "rows", "parts", "circles", "unfilled", "not given"],
+)
+def test_the_longest_file_is_read_soon_whatever_is_in_it(text: str) -> None:
+    began = time.monotonic()
+    try:
+        read_walkthrough(text)
+    except WalkthroughFault as fault:
+        assert len(fault.faults) <= FAULTS_MAX + 1
+    # About half a second here; before, some of these took minutes.
+    assert time.monotonic() - began < 10
+
+
+def test_a_file_with_very_many_faults_is_read_no_further_and_says_so() -> None:
+    found = faults(SEE + "".join(f"b{number}: x\n" for number in range(500)))
+    assert len(found) == FAULTS_MAX + 1 and found[0].startswith("Line 3: “b0” is not a word of a walkthrough")
+    assert found[-1] == f"Line {FAULTS_MAX + 3}: There is more wrong from here on. Mend what is said first"
+    assert len(faults("name: n\nsteps:\n" + "\t- see: A\n" * 500)) == FAULTS_MAX
+
+
+def test_parts_that_lead_back_to_one_another_are_each_said_and_those_beside_them_are_not() -> None:
+    parts = """parts:
+  a: [{ use: b }]
+  b: [{ use: c }, { use: d }]
+  c: [{ use: a }]
+  d: [{ use: e }]
+  e: [{ see: x }]
+  f: [{ use: a }, { use: e }]
+"""
+    assert faults(f"name: n\nsteps: [{{ use: f }}]\n{parts}") == [
+        f"Line {line}: The part “{name}” uses itself, and would never end"
+        for name, line in (("a", 4), ("b", 5), ("c", 6))
+    ]
+    row = "".join(f"  p{number}: [{{ use: p{number + 1} }}]\n" for number in range(2000))
+    assert (
+        len(read_walkthrough(f"name: n\nsteps: [{{ use: p0 }}]\nparts:\n{row}  p2000: [{{ see: x }}]\n").parts) == 2001
+    )
+    many = "".join(f"  q{number}: [{{ see: x }}]\n" for number in range(60))
+    [none] = faults(f"name: n\nsteps: [{{ use: {'z' * 900} }}]\nparts:\n{many}")
+    assert len(none) < 600 and "q23" in none and "q24" not in none

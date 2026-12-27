@@ -9,7 +9,10 @@ The player judges; the driver only looks and does (`sim_mirror.seams.FlowDriver`
 * **Four results.** ``passed``; ``failed``; ``flaky``, when it failed and passed as it was tried again; and
   ``not_judged``, when nobody can tell: the screen could not be read, the driver went away or cannot do what a step
   asks, somebody stopped it. What is not judged never counts as passed.
-* **A secret is typed and never said**: not in an event, not in a result.
+* **A secret is typed and never said**: not in an event, not in a result, not a piece of it -- and never put into a
+  link, which would send it wherever the file says: a file that asks for that is not begun.
+* **It ends.** A file from somebody else may ask for steps without end: how many a try may have, how deep parts go, how
+  much one text is filled with and how long all of it takes are limited, and what goes over is not judged.
 
 Nothing here knows a device, and it runs wherever Python does.
 """
@@ -27,8 +30,9 @@ from typing import TYPE_CHECKING, Literal, TypeVar
 
 from sim_mirror.core import checks, find
 from sim_mirror.flows.driver import Box, FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble
-from sim_mirror.flows.model import Act, Carried, Check, Row, Secret, Step, Target, Walkthrough, Words
+from sim_mirror.flows.model import Act, Carried, Check, Part, Row, Secret, Step, Target, Walkthrough, Words
 from sim_mirror.flows.read import PLACEHOLDER
+from sim_mirror.flows.schema import TEXT_MAX
 
 if TYPE_CHECKING:
     from sim_mirror.seams import FlowDriver
@@ -48,6 +52,15 @@ LOOK_AGAIN_S = 0.1
 DRIVER_S = 180.0
 #: How many screenfuls ``scroll_to`` goes each way at most.
 SCROLLS_MAX = 40
+#: How long one try may take when nobody says, not counting while it is held.
+LIMIT_S = 1800.0
+#: How many steps one try may begin, those of its parts too, and how deep parts may use one another.
+STEPS_MAX, PARTS_DEEP = 5000, 20
+#: How many names the texts of one step may be filled from, and how deep a name may be filled from others.
+NAMES_MAX, NAMES_DEEP = 1000, 10
+#: How many letters in a row of a secret are not said either: a field may show only a piece of what it holds.
+PIECE = 8
+NO_LINK = "a secret is not put into a link: it would be sent to wherever the link goes"
 
 Outcome = Literal["passed", "failed", "flaky", "not_judged"]
 #: Why a step, or all of it, did not pass, as a word for a program:
@@ -153,6 +166,10 @@ class _Ended(Exception):
         self.placed = placed
 
 
+class _Private(str):
+    """Words a secret was filled into: whole as they are, and only typed."""
+
+
 class _NotThere(Exception):
     """What a step is played only for is not there."""
 
@@ -165,7 +182,9 @@ class FlowPlayer:
     """Plays walkthroughs on one driver, one at a time.
 
     `places` are the names this target goes by -- ``iphone``, ``app`` -- for steps and files played only on some.
-    `values` fill ``{name}`` beside the file's own data. `secrets` answers a secret's value by its name, or None."""
+    `values` fill ``{name}`` beside the file's own data. `secrets` answers a secret's value by its name, or None: let it
+    know only those meant for walkthroughs, since a file names the ones it asks for. A try that takes longer than
+    `limit_s` is ended."""
 
     def __init__(
         self,
@@ -175,6 +194,7 @@ class FlowPlayer:
         values: Mapping[str, str] | None = None,
         secrets: Callable[[str], str | None] | None = None,
         patience_ms: int = PATIENCE_MS,
+        limit_s: float = LIMIT_S,
         number: Callable[[], str] = _number,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -183,6 +203,7 @@ class FlowPlayer:
         self.places = frozenset(places)
         self.values = dict(values or {})
         self.patience_ms = patience_ms
+        self.limit_s = limit_s
         self._secrets = secrets or (lambda name: None)
         self._number = number
         self._clock = clock
@@ -287,6 +308,9 @@ class _Play:
         #: Every secret typed so far, by its name: taken out of whatever is said.
         self.hidden: dict[str, str] = {}
         self.steps: list[FlowStep] = []
+        #: How many steps were begun, and how many more names the step being played may be filled from.
+        self.count = 0
+        self.names = NAMES_MAX
         self.began = player._clock()
         #: How long it was held still: no patience runs out meanwhile.
         self.held_s = 0.0
@@ -301,6 +325,7 @@ class _Play:
         try:
             try:
                 self._can_be_played()
+                await self._no_secret_links(self.walkthrough.steps, self.values, STEPS_MAX)
                 await self._still()
                 opened = True
                 await self._opened()
@@ -340,6 +365,32 @@ class _Play:
         if missing:
             raise _Ended(f"this cannot be done here: {', '.join(dict.fromkeys(missing))}", "cannot")
 
+    async def _no_secret_links(
+        self, steps: Sequence[Step], values: Mapping[str, Words], most: int, parts: tuple[str, ...] = ()
+    ) -> int:
+        """End it before its first step when one puts a secret into a link, those of its parts too, as far as it is
+        played: `most` steps, and what is left of them is answered. A step that may be passed over says it in its turn.
+        `parts` are those these steps stand in."""
+        for step in steps:
+            # A long file is no reason for everything else to wait.
+            await asyncio.sleep(0)
+            most -= 1
+            if most < 0:
+                break
+            act = step.act
+            if act is None or not self._here(step) or step.when is not None or step.maybe:
+                continue
+            if act.verb == "open" and _holds_secret(act.words, values):
+                where = f" of the part “{parts[-1]}”" if parts else ""
+                raise _Ended(f"line {step.line}{where}: {NO_LINK}", "cannot")
+            part = self.walkthrough.parts.get(str(act.words)) if act.verb == "use" else None
+            if part is not None and len(parts) < PARTS_DEEP:
+                # Filled before the part begins: only whether a secret is in it matters here.
+                given = {key: _Private() if _holds_secret(value, values) else "" for key, value in step.data.items()}
+                inner = {**values, **_usual(part), **given}
+                most = await self._no_secret_links(part.steps, inner, most, (*parts, part.name))
+        return most
+
     async def _opened(self) -> None:
         given = await self._asked_of(
             self.driver.open(self.walkthrough, {k: v for k, v in self.values.items() if isinstance(v, str)})
@@ -362,6 +413,9 @@ class _Play:
             self._over(replace(line, state="skipped", why=f"only on {', '.join(step.only)}"))
             return
         try:
+            self.count += 1
+            if self.count > STEPS_MAX:
+                raise _Ended(f"it has more than {STEPS_MAX:,} steps, those of its parts counted", "stopped")
             filled = self._filled(step, values)
             line = replace(line, said=self._hidden(said(filled)))
             self.told(FlowEvent("step", self.attempt, line))
@@ -409,8 +463,9 @@ class _Play:
         part = self.walkthrough.parts.get(name)
         if part is None or (part.file and not part.steps):
             raise _Ended(f"the part “{name}” was not read with this file", "cannot")
-        usual = {key: value for key, value in part.data.items() if value is not None}
-        await self._each(part.steps, f"{number}.", {**values, **usual, **step.data})
+        if number.count(".") >= PARTS_DEEP:
+            raise _Ended(f"its parts use one another more than {PARTS_DEEP} deep", "cannot")
+        await self._each(part.steps, f"{number}.", {**values, **_usual(part), **step.data})
 
     # -- doing -------------------------------------------------------------------------------------------------------
 
@@ -420,6 +475,8 @@ class _Play:
     async def _done(self, act: Act, step: Step) -> Box | None:
         """Do what a step does, once, to what it names: answered by where that stood."""
         words, secret = self._words(act.words)
+        if act.verb == "open" and isinstance(act.words, Secret | _Private):
+            raise _Ended(NO_LINK, "cannot")
         if act.verb == "relaunch":
             await self._asked_of(self.driver.relaunch())
             return None
@@ -578,7 +635,7 @@ class _Play:
         await self.player._sleep(LOOK_AGAIN_S)
 
     async def _still(self) -> None:
-        """Hold while it is paused; end when it is stopped."""
+        """Hold while it is paused; end when it is stopped, or has taken too long."""
         player = self.player
         if not player._go.is_set():
             since = player._clock()
@@ -588,6 +645,8 @@ class _Play:
             self.told(FlowEvent("went_on", self.attempt))
         if player._stopped:
             raise _Ended("it was stopped", "stopped")
+        if player._clock() - self.held_s - self.began >= player.limit_s:
+            raise _Ended(f"it was not done after {player.limit_s / 60:g} minutes", "stopped")
 
     # -- the driver --------------------------------------------------------------------------------------------------
 
@@ -627,10 +686,10 @@ class _Play:
     # -- words -------------------------------------------------------------------------------------------------------
 
     def _words(self, words: Words) -> tuple[str, bool]:
-        """What is typed, and whether it holds a secret."""
+        """What is typed, and whether it holds a secret -- or words that are one's, wherever they come from."""
         if isinstance(words, Secret):
             return self._secret(words.name), True
-        return words, any(value in words for value in self.hidden.values())
+        return words, isinstance(words, _Private) or any(value in words for value in self.hidden.values())
 
     def _secret(self, name: str) -> str:
         value = self.player._secrets(name)
@@ -641,34 +700,51 @@ class _Play:
         return value
 
     def _hidden(self, text: str) -> str:
-        """What is said, without a secret in it."""
+        """What is said, without a secret or a piece of one in it."""
         for name, value in sorted(self.hidden.items(), key=lambda item: -len(item[1])):
-            text = text.replace(value, f"{{secret: {name}}}")
+            text = _without(text, value, f"{{secret: {name}}}")
         return text
 
     def _fill(self, text: str, values: Mapping[str, Words]) -> str:
         """``{title}`` filled from the data, as often as what fills it has a name in it; ``{{title}}`` becomes
-        ``{title}``."""
+        ``{title}``. A name is not filled from itself."""
 
-        def word(match: re.Match[str]) -> str:
-            name = match[1]
-            if name not in values:
-                raise _Ended(f"nothing says what {{{name}}} is", "cannot")
-            value = values[name]
-            if isinstance(value, Secret):
-                return self._secret(value.name)
-            return self._fill(value, {key: held for key, held in values.items() if key != name})
+        def fill(text: str, within: tuple[str, ...]) -> str:
+            def word(match: re.Match[str]) -> str:
+                name = match[1]
+                if not name:
+                    return match[0][1:-1]
+                if name in within or name not in values:
+                    raise _Ended(f"nothing says what {{{name}}} is", "cannot")
+                self.names -= 1
+                if self.names < 0 or len(within) >= NAMES_DEEP:
+                    raise _Ended("its words are filled from too many names", "cannot")
+                value = values[name]
+                if isinstance(value, Secret):
+                    return self._secret(value.name)
+                # What a secret was filled into already may hold brackets of the secret's own.
+                return value if isinstance(value, _Private) else fill(value, (*within, name))
 
-        return _BRACKETS.sub(lambda match: word(match) if match[1] else match[0][1:-1], text)
+            filled = _BRACKETS.sub(word, text)
+            if len(filled) > TEXT_MAX:
+                raise _Ended(f"its words are longer than {TEXT_MAX:,} letters once they are filled", "cannot")
+            return filled
+
+        return fill(text, ())
 
     def _filled(self, step: Step, values: Mapping[str, Words]) -> Step:
+        self.names = NAMES_MAX
+
         def thing(target: Target | None) -> Target | None:
             if target is None:
                 return None
             return replace(target, name=self._fill(target.name, values), near=self._fill(target.near, values))
 
         def words(given: Words) -> Words:
-            return given if isinstance(given, Secret) else self._fill(given, values)
+            if isinstance(given, Secret):
+                return given
+            filled = self._fill(given, values)
+            return _Private(filled) if _holds_secret(given, values) else filled
 
         def check(one: Check) -> Check:
             target = thing(one.target)
@@ -688,6 +764,69 @@ class _Play:
             when=thing(step.when),
             data={key: words(value) for key, value in step.data.items()},
         )
+
+
+def _usual(part: Part) -> dict[str, Words]:
+    """What a part is filled with where the step that uses it does not say."""
+    return {key: value for key, value in part.data.items() if value is not None}
+
+
+def _holds_secret(words: Words, values: Mapping[str, Words]) -> bool:
+    """Whether a secret stands in these words, or in what fills them -- not whether they only look like one."""
+    asked, known = [words], set[str]()
+    while asked and len(known) <= NAMES_MAX:
+        one = asked.pop()
+        if isinstance(one, Secret | _Private):
+            return True
+        for match in _BRACKETS.finditer(one):
+            if match[1] and match[1] in values and match[1] not in known:
+                known.add(match[1])
+                asked.append(values[match[1]])
+    return False
+
+
+def _without(text: str, secret: str, instead: str) -> str:
+    """A text with a secret taken out, and every piece of `PIECE` letters or more of it: a field shows as much as it
+    has room for, breaks its lines where it likes, and may write it in capitals. A short one is taken out whole."""
+    text = text.replace(secret, instead)
+    known = "".join(secret.split()).lower()
+    size = min(PIECE, len(known))
+    letters = "".join(text.split()).lower()
+    if size < 4 or len(letters) < size:
+        return text
+    # Every piece of that size holds one of these shorter ones that begins at a step: only those are looked at first.
+    short = size // 2
+    parts = {known[at : at + short] for at in range(len(known) - short + 1)}
+    near = [at for at in range(0, len(letters) - short + 1, size - short + 1) if letters[at : at + short] in parts]
+    if not near:
+        return text
+    pieces = {known[at : at + size] for at in range(len(known) - size + 1)}
+    begins = {
+        at
+        for first in near
+        for at in range(max(0, first - size + short), first + 1)
+        if letters[at : at + size] in pieces
+    }
+    # Where each of those letters stands in the text: one letter may be written with two when it is made small.
+    stands = [at for at, letter in enumerate(text) if not letter.isspace() for _ in letter.lower()]
+    out, done = [], 0
+    for begin, end in _runs(begins, size):
+        out += [text[done : stands[begin]], instead]
+        done = stands[end - 1] + 1
+    return "".join([*out, text[done:]])
+
+
+def _runs(begins: Collection[int], size: int) -> Iterator[tuple[int, int]]:
+    """Stretches of `size` that touch, joined."""
+    begin = end = -1
+    for at in sorted(begins):
+        if at > end:
+            if end >= 0:
+                yield begin, end
+            begin = at
+        end = at + size
+    if end >= 0:
+        yield begin, end
 
 
 def _asked(step: Step) -> Iterator[str]:

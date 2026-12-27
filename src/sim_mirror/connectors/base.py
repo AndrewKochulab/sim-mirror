@@ -24,8 +24,10 @@ and says in its ``orientation`` which way that is turned on the screen, when it 
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from typing import TYPE_CHECKING, Any, Literal, Protocol, runtime_checkable
 
@@ -129,6 +131,10 @@ class Crop:
     height: float
 
 
+#: How long what is still down is given to go up once its call was given up: a device that is gone answers never.
+LET_UP_S = 2.0
+
+
 @dataclass(frozen=True)
 class HidEvent:
     """One input event: a finger, a button or a key going down or up.
@@ -228,6 +234,35 @@ class InputSink(Protocol):
     async def hid(self, events: AsyncIterable[HidEvent]) -> None:
         """Send events down one stream, in order, as they come: a drag is one stream."""
         ...
+
+
+async def let_up(events: AsyncIterable[HidEvent], send: Callable[[AsyncIterable[HidEvent]], Awaitable[None]]) -> None:
+    """Send events down one stream with `send`, as they come. What is still down when they stop early -- the call given
+    up or failed in the middle of a drag -- goes up where it was: a device ignores every other touch, a person's too,
+    while a finger stays down, and writes what is typed next as held with a key that is."""
+    down: dict[tuple[str, str, int], HidEvent] = {}
+
+    async def told() -> AsyncIterator[HidEvent]:
+        async for event in events:
+            key = (event.kind, event.button, event.code)
+            # Before it is sent: one given up on its way may have arrived.
+            if event.phase == "down":
+                down[key] = event
+            yield event
+            if event.phase == "up":
+                down.pop(key, None)
+
+    async def up(left: Sequence[HidEvent]) -> AsyncIterator[HidEvent]:
+        for event in reversed(left):
+            yield replace(event, phase="up")
+
+    try:
+        await send(told())
+    except BaseException:
+        if down:
+            with contextlib.suppress(Exception):
+                await asyncio.shield(asyncio.wait_for(send(up(list(down.values()))), LET_UP_S))
+        raise
 
 
 @runtime_checkable
