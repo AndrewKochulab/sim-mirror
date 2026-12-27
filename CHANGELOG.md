@@ -6,6 +6,13 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The format of a walkthrough: a YAML file with steps and what must be seen, which people and programs can both write.
+  `protocol/flows/` has its words and a JSON schema for editors, and `sim_mirror.flows` reads one, with a line for
+  every fault, and writes one back without touching what did not change. Nothing plays them yet. PyYAML is now a
+  dependency of its own; it came with uvicorn before.
+
 ## [3.14.0] - 2026-12-05
 
 ### Added
