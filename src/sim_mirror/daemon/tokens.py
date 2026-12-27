@@ -29,7 +29,7 @@ import re
 import secrets
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal, cast
 
@@ -42,6 +42,8 @@ ADMIN_TOKEN_FILE = "token"
 TOKENS_FILE = "tokens.json"
 ALL_SCOPES = "*"
 LABEL_MAX = 80
+#: Where the file says when hosts began to have a recordings folder each.
+APART_SINCE = "hosts_apart_since"
 Kind = Literal["agent", "viewer", "admin", "host"]
 KINDS: tuple[Kind, ...] = ("agent", "viewer", "admin", "host")
 #: The kinds of token a host may make.
@@ -91,8 +93,8 @@ class TokenRecord:
     digest: str = ""
     #: The host token that made it; empty for one the admin made.
     host: str = ""
-    #: Of a host token: it is from before each host had a recordings folder of its own, when all of them had one
-    #: together. A token made then says nothing of it.
+    #: Of a host token: it may see what was recorded while all hosts had one folder together (`TokenStore.apart_since`).
+    #: A token made then says nothing of it.
     shared_folder: bool = False
 
     def covers(self, scope_id: str) -> bool:
@@ -178,6 +180,20 @@ class TokenStore:
             logger.warning("%s cannot be read; no scoped token is accepted until it is replaced", self.path)
         return [record for record in map(TokenRecord.read, entries or []) if record]
 
+    @property
+    def apart_since(self) -> float | None:
+        """When each host sharing the daemon began to have a recordings folder of its own; None when that is not
+        known."""
+        since = self._document().get(APART_SINCE)
+        return float(since) if isinstance(since, (int, float)) and not isinstance(since, bool) else None
+
+    def set_apart(self) -> None:
+        """Note, once, that hosts have folders of their own from now on: what an older SimMirror's tokens do not say.
+        Without a token nobody shares the daemon, and there is nothing to note."""
+        with file_lock(self._lock_path()):
+            if self._entries() and self.apart_since is None:
+                self._write(self.records())
+
     def hosts(self) -> list[TokenRecord] | None:
         """The hosts sharing the daemon, or None when that cannot be told: the file is there and cannot be read."""
         entries = self._entries()
@@ -186,15 +202,19 @@ class TokenStore:
         return [record for record in map(TokenRecord.read, entries) if record is not None and record.kind == "host"]
 
     def _entries(self) -> list[Any] | None:
-        """What the file holds, or None when it cannot be read."""
+        """The tokens the file holds, or None when it cannot be read."""
+        entries = self._document().get("tokens")
+        return entries if isinstance(entries, list) else None
+
+    def _document(self) -> dict[str, Any]:
+        """The file: nothing for one that cannot be read, and no tokens for one that is not there yet."""
         try:
             document = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
-            return []
+            return {"tokens": []}
         except (OSError, ValueError):
-            return None
-        entries = document.get("tokens") if isinstance(document, dict) else None
-        return entries if isinstance(entries, list) else None
+            return {}
+        return document if isinstance(document, dict) else {}
 
     def create(
         self,
@@ -276,6 +296,26 @@ class TokenStore:
             self._write([record for record in records if token_id not in (record.id, record.host)])
         return True
 
+    def renew(self, token_id: str) -> tuple[TokenRecord, str] | None:
+        """A new token in the place of one there is, which is accepted no more. It is the same client: the id, the
+        scopes, the folders and what was recorded stay, and so do the tokens a host made. None when there is none."""
+        token = secrets.token_urlsafe(32)
+        renewed = self._change(token_id, digest=digest(token))
+        return None if renewed is None else (renewed, token)
+
+    def show_shared(self, token_id: str) -> TokenRecord | None:
+        """Let a host see what was recorded while all hosts had one folder. None when there is no such token."""
+        return self._change(token_id, shared_folder=True)
+
+    def _change(self, token_id: str, **changes: Any) -> TokenRecord | None:
+        with file_lock(self._lock_path()):
+            records = {record.id: record for record in self.records()}
+            if token_id not in records:
+                return None
+            records[token_id] = replace(records[token_id], **changes)
+            self._write(list(records.values()))
+            return records[token_id]
+
     def made_by(self, host: TokenRecord) -> list[TokenRecord]:
         """The tokens a host made."""
         return [record for record in self.records() if record.host == host.id]
@@ -315,5 +355,9 @@ class TokenStore:
         return self._folder / f"{TOKENS_FILE}.lock"
 
     def _write(self, records: list[TokenRecord]) -> None:
-        document = {"tokens": [record.stored() for record in records]}
+        since = self.apart_since
+        document = {
+            APART_SINCE: self._clock() if since is None else since,
+            "tokens": [record.stored() for record in records],
+        }
         write_private(self.path, (json.dumps(document, indent=2) + "\n").encode("utf-8"))

@@ -6,9 +6,10 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import stat
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -18,7 +19,7 @@ from tests.unit.daemon.test_app import Site, bearer, session, site
 from sim_mirror.config.model import SimConfig
 from sim_mirror.core.host_folders import host_folder, in_another_hosts
 from sim_mirror.core.recordings import default_folder
-from sim_mirror.daemon.folders import HostFolders
+from sim_mirror.daemon.folders import HostFolders, hand_over
 from sim_mirror.daemon.tokens import TokenRecord, TokenStore
 from sim_mirror.scope import Scope
 from sim_mirror.testing.fakes import StaticConfig
@@ -27,7 +28,7 @@ FILM = "20260929-011530-iphone-17"
 OLDER = "20260901-101500-iphone-17"
 
 
-def film(folder: Path, identifier: str = FILM, **said: Any) -> None:
+def film(folder: Path, identifier: str = FILM) -> None:
     folder.mkdir(parents=True, exist_ok=True)
     (folder / f"{identifier}.mp4").write_bytes(b"film")
     day = f"{identifier[:4]}-{identifier[4:6]}-{identifier[6:8]}T01:15:30Z"
@@ -36,14 +37,8 @@ def film(folder: Path, identifier: str = FILM, **said: Any) -> None:
         "device": "iPhone 17",
         "started_at": day,
         "files": [{"name": f"{identifier}.mp4", "path": f"/where/it/was/{identifier}.mp4", "format": "mp4"}],
-        **said,
     }
     (folder / f"{identifier}.json").write_text(json.dumps(note))
-
-
-def new_film(folder: Path, identifier: str = FILM) -> None:
-    """A film as this SimMirror keeps it: a released one's note does not say its kind."""
-    film(folder, identifier, kind="film")
 
 
 def with_movies(tmp_path: Path) -> tuple[Site, Path]:
@@ -62,12 +57,19 @@ def folder_of(here: Site, movies: Path, namespace: str) -> Path:
     return movies / host_folder(namespace, host_of(here, namespace).id)
 
 
-def written_by_an_older_one(here: Site) -> None:
-    """The tokens as a released SimMirror wrote them: it knew nothing of a host's folder."""
-    document = json.loads(here.daemon.tokens.path.read_text())
+#: When this SimMirror was put in the place of an older one: between the two films.
+UPDATED = datetime(2026, 9, 15, tzinfo=timezone.utc).timestamp()
+
+
+def updated(here: Site) -> None:
+    """The tokens as a released SimMirror wrote them, which knew nothing of a host's folder; then this one starts."""
+    tokens = here.daemon.tokens
+    document = json.loads(tokens.path.read_text())
+    del document["hosts_apart_since"]
     for entry in document["tokens"]:
         del entry["shared_folder"]
-    here.daemon.tokens.path.write_text(json.dumps(document))
+    tokens.path.write_text(json.dumps(document))
+    TokenStore(tokens.path.parent, clock=lambda: UPDATED).set_apart()
 
 
 async def listed(http: httpx.AsyncClient, scope_id: str, token: str) -> list[str]:
@@ -105,10 +107,10 @@ async def test_each_host_has_its_own_films_and_the_macs_scopes_have_theirs(tmp_p
         notes = await here.token(http, "host", "notes:*")
         mail = await here.token(http, "host", "mail:*")
         mine = await session(here, http)
-        new_film(movies)
+        film(movies)
         assert await seen(http, "notes:42", notes) == await seen(http, "mail:1", mail) == (0, 404, 404)
         assert await seen(http, "tp-1", mine) == (1, 200, 200)
-        new_film(folder_of(here, movies, "notes"))
+        film(folder_of(here, movies, "notes"))
         assert await seen(http, "tp-1", mine) == await seen(http, "mail:1", mail) == (0, 404, 404)
         assert await seen(http, "notes:42", notes) == (1, 200, 200)
 
@@ -153,7 +155,7 @@ async def test_a_page_a_host_opened_ends_with_the_host(tmp_path: Path) -> None:
         notes = await here.token(http, "host", "notes:*")
         page = await framed(http, "notes:42", notes)
         waiting = (await http.post("/api/v1/scopes/notes:42/embed-tickets", headers=bearer(notes))).json()["data"]
-        new_film(movies)
+        film(movies)
         for scope in (Scope.named("tp-1"), Scope("notes:42", "notes", "notes:42")):
             await here.daemon.runtime.manager.ensure(scope)
         await revoke(here, http, "notes")
@@ -177,7 +179,7 @@ async def test_nobody_is_given_the_macs_films_while_it_cannot_be_told_who_a_scop
     async with here.http() as http:
         page = await framed(http, "notes:42", await here.token(http, "host", "notes:*"))
         mine = await session(here, http)
-        new_film(movies)
+        film(movies)
         here.daemon.tokens.path.write_text("{broken")
         at = "/api/v1/scopes/notes:42/recordings"
         for token in (page, here.daemon.tokens.admin_token()):
@@ -193,8 +195,8 @@ async def test_what_a_revoked_host_kept_is_the_macs_to_see_and_never_the_next_ho
     async with here.http() as http:
         await here.token(http, "host", "notes:*")
         left = folder_of(here, movies, "notes")
-        new_film(left)
-        new_film(movies, OLDER)
+        film(left)
+        film(movies, OLDER)
         (movies / "hosts" / "a-link").symlink_to(tmp_path)
         mine = await session(here, http)
         assert await listed(http, "tp-1", mine) == [OLDER]
@@ -210,8 +212,8 @@ async def test_what_a_revoked_host_kept_is_the_macs_to_see_and_never_the_next_ho
 async def test_two_films_of_one_id_are_listed_once_and_the_macs_own_is_the_one_played(tmp_path: Path) -> None:
     here, movies = with_movies(tmp_path)
     async with here.http() as http:
-        new_film(movies)
-        new_film(movies / "hosts" / "gone-t0a1b2c3d")
+        film(movies)
+        film(movies / "hosts" / "gone-t0a1b2c3d")
         (movies / "hosts" / "gone-t0a1b2c3d" / f"{FILM}.mp4").write_bytes(b"another")
         mine = await session(here, http)
         at = f"/api/v1/scopes/tp-1/recordings/{FILM}"
@@ -229,11 +231,11 @@ async def test_after_an_update_a_host_still_sees_the_films_there_were_and_a_new_
     async with here.http() as http:
         notes = await here.token(http, "host", "notes:*")
         agent = bearer(await here.token(http, "agent", "notes:42"))
-        written_by_an_older_one(here)
+        updated(here)
         mail = await here.token(http, "host", "mail:*")
         film(movies, OLDER)
-        new_film(movies)
-        new_film(folder_of(here, movies, "notes"), "20261001-080000-iphone-17")
+        film(movies)
+        film(folder_of(here, movies, "notes"), "20261001-080000-iphone-17")
         mine = await session(here, http)
 
         assert await listed(http, "notes:42", notes) == ["20261001-080000-iphone-17", OLDER]
@@ -262,13 +264,59 @@ async def test_after_an_update_a_host_still_sees_the_films_there_were_and_a_new_
         assert (await http.delete(f"{at}/{OLDER}", headers=bearer(notes))).status_code == 404
 
 
-async def test_a_host_from_before_keeps_that_after_its_tokens_are_written_again(tmp_path: Path) -> None:
+def test_when_hosts_were_set_apart_is_noted_once_and_who_was_there_by_then_stays_known(tmp_path: Path) -> None:
     here, _ = with_movies(tmp_path)
-    here.daemon.tokens.create("host", ["notes:*"])
-    written_by_an_older_one(here)
-    here.daemon.tokens.create("host", ["mail:*"])
+    tokens = here.daemon.tokens
+    tokens.set_apart()
+    assert not tokens.path.exists(), "nobody shares this daemon"
+    tokens.create("host", ["notes:*"])
+    updated(here)
+    tokens.create("host", ["mail:*"])
+    tokens.set_apart()
+    assert tokens.apart_since == UPDATED
     assert (host_of(here, "notes").shared_folder, host_of(here, "mail").shared_folder) == (True, False)
     assert "shared_folder" not in host_of(here, "notes").public()
+
+
+async def test_a_token_renewed_leaves_its_host_all_it_has(tmp_path: Path) -> None:
+    here, movies = with_movies(tmp_path)
+    async with here.http() as http:
+        before = await here.token(http, "host", "notes:*")
+        updated(here)
+        film(movies, OLDER)
+        film(folder_of(here, movies, "notes"))
+        page = await framed(http, "notes:42", before)
+        host = host_of(here, "notes")
+        renewed = here.daemon.tokens.renew(host.id)
+        assert renewed is not None and renewed[0].id == host.id and renewed[0].scopes == host.scopes
+        assert (await http.get("/api/v1/host", headers=bearer(before))).status_code == 401
+        assert await listed(http, "notes:42", renewed[1]) == await listed(http, "notes:42", page) == [FILM, OLDER]
+    assert here.daemon.tokens.renew("t0") is None and here.daemon.tokens.show_shared("t0") is None
+
+
+async def test_a_new_host_is_given_what_an_earlier_one_kept_and_the_sight_of_the_films_from_before(
+    tmp_path: Path,
+) -> None:
+    here, movies = with_movies(tmp_path)
+    async with here.http() as http:
+        await here.token(http, "host", "notes:*")
+        updated(here)
+        film(movies, OLDER)
+        left, earlier = folder_of(here, movies, "notes"), host_of(here, "notes").id
+        film(left)
+        (left / "report").mkdir()
+        await revoke(here, http, "notes")
+        token = await here.token(http, "host", "notes:*")
+        own = folder_of(here, movies, "notes")
+        (own / "report").mkdir(parents=True)
+        assert hand_over(movies, earlier, host_of(here, "notes")) == 2
+        assert await listed(http, "notes:42", token) == [FILM]
+        assert left.is_dir(), "what the new one has under the same name stays its own, and the other stays here"
+        (left / "report").rmdir()
+        assert hand_over(movies, earlier, host_of(here, "notes")) == 0 and not left.exists()
+        assert hand_over(movies, earlier, host_of(here, "notes")) is None
+        here.daemon.tokens.show_shared(host_of(here, "notes").id)
+        assert await listed(http, "notes:42", token) == [FILM, OLDER]
 
 
 async def test_the_macs_own_limit_removes_no_more_of_the_older_films_than_it_did(tmp_path: Path) -> None:
@@ -279,7 +327,7 @@ async def test_the_macs_own_limit_removes_no_more_of_the_older_films_than_it_did
     for day in range(1, 3):
         film(movies, f"2026090{day}-101500-iphone-17")
     for day in range(1, 5):
-        new_film(folder_of(here, movies, "notes"), f"2026100{day}-101500-iphone-17")
+        film(folder_of(here, movies, "notes"), f"2026100{day}-101500-iphone-17")
     host = runtime.config.get(Scope.named("notes:1"))
     assert runtime.recordings.prune(host) == ["20261002-101500-iphone-17", "20261001-101500-iphone-17"]
     assert runtime.recordings.prune(runtime.config.get(Scope.named("tp-1"))) == [], "a host's do not count here"
@@ -329,6 +377,38 @@ async def test_no_agent_names_a_file_in_another_hosts_folder(tmp_path: Path) -> 
             assert await tried("tp-1", other / "bank.png", named) == [False, False]
         assert (other / "bank.png").read_bytes() == drawn.getvalue()
         assert await tried("mail:1", own / "bank.png", str(own)) == [True, True]
+
+
+async def test_an_agent_of_a_host_from_before_still_compares_with_a_picture_of_that_time(tmp_path: Path) -> None:
+    here, movies = with_movies(tmp_path)
+    drawn = io.BytesIO()
+    Image.new("RGB", (4, 8), (200, 30, 30)).save(drawn, "PNG")
+    async with here.http() as http:
+        await here.token(http, "host", "notes:*")
+        updated(here)
+        await here.token(http, "host", "mail:*")
+        other = movies / "hosts" / "gone-t0a1b2c3d"
+        other.mkdir(parents=True)
+        for folder, name, when in ((movies, "home", -1), (movies, "since", 1), (other, "theirs", -1)):
+            (folder / f"{name}.png").write_bytes(drawn.getvalue())
+            os.utime(folder / f"{name}.png", (UPDATED + when, UPDATED + when))
+        (movies / "home.txt").write_text("not a picture")
+        os.utime(movies / "home.txt", (UPDATED - 1, UPDATED - 1))
+
+        async def refused(scope_id: str, name: str, **arguments: object) -> bool:
+            headers = bearer(await here.token(http, "agent", scope_id))
+            answer = await http.post("/api/v1/agent/call", headers=headers, json={"name": name, "arguments": arguments})
+            return "must be inside" in answer.text
+
+        await http.post("/api/v1/scopes/notes:42/device", headers=here.admin, json={})
+        home = str(movies / "home")
+        assert not await refused("notes:42", "sim_compare", reference=home, image=f"{home}.png")
+        assert await refused("mail:1", "sim_compare", reference=home, image=f"{home}.png")
+        for path in (movies / "since.png", movies / "home.txt", movies / "none.png", other / "theirs.png"):
+            assert await refused("notes:42", "sim_compare", reference=str(path), image=str(path)), path
+        assert await refused("notes:42", "sim_compare", reference=home, save_baseline=True, overwrite=True)
+        assert await refused("notes:42", "sim_screenshot", save_to=f"{home}.png")
+        assert (movies / "home.png").read_bytes() == drawn.getvalue()
 
 
 def test_a_hosts_folder_is_known_by_its_name_wherever_it_is_and_however_it_is_written() -> None:

@@ -113,6 +113,9 @@ scopes is refused from then on, also once another host has the namespace, and it
 closes the screens still open. While `tokens.json` is there and cannot be read, no scope with a namespace is served to
 anyone: whose it is, and so which recordings it may see, cannot be told.
 
+**Renewing a host's token** (`sim-mirror token renew`) ends the token before it and nothing else: pages it opened and
+tokens it made go on. When a token was in the wrong hands, revoke it.
+
 **A host checks the daemon before sending its token**: `/healthz` answers a host's nonce with a proof keyed by the
 SHA-256 of its token, which only the daemon -- keeping that digest -- and the host itself can make.
 
@@ -218,8 +221,8 @@ list, download and delete recordings take a file's name alone and reach only a f
 link that leads out of it, and delete only what SimMirror made. Each host sharing the daemon has a folder of its own
 inside it, which another host's pages and agents do not reach, nor do the Mac's own while the host is there: an agent
 that names a file in it is refused, whatever folders it says it works in. Two things are shown wider, and both are the
-Mac's: [films from before](embedding/shared-daemon.md#what-a-host-may-do) hosts had folders, which the hosts of that time
-still play, and what a revoked host left, which the Mac's own pages list. A viewer credential for one of the Mac's own
+Mac's: [what was there before](embedding/shared-daemon.md#what-a-host-may-do) hosts had folders, which the hosts of that
+time still play and compare with, and what a revoked host left, which the Mac's own pages list. A viewer credential for one of the Mac's own
 scopes lists, plays and deletes what all of those scopes kept: they are one person's.
 See [Recording](recording.md#privacy).
 

@@ -148,6 +148,7 @@ def build_daemon(
         mine, theirs = tokens.host_of(scope.id), tokens.host_of(other.id)
         return (mine.id if mine else None) == (theirs.id if theirs else None)
 
+    tokens.set_apart()
     folders = HostFolders(config, tokens)
     runtime = Runtime.build(
         config=folders,

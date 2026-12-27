@@ -12,12 +12,18 @@ from pathlib import Path
 HOSTS = "hosts"
 #: The id in the folder of a host nobody can name.
 NOBODY = "t00000000"
-_NAMED = re.compile(r"\A.+-t[0-9a-f]{8}\Z")
+_NAMED = re.compile(r"\A(.+)-(t[0-9a-f]{8})\Z")
 
 
 def host_folder(namespace: str, host_id: str) -> Path:
     """A host's folder, from the recordings folder: its namespace, to be known by, and its id, which no other has."""
     return Path(HOSTS) / f"{namespace}-{host_id}"
+
+
+def host_named(folder: Path) -> tuple[str, str] | None:
+    """The namespace and the id a host's folder is named for; None for a folder that is not a host's."""
+    found = _NAMED.match(folder.name)
+    return (found[1], found[2]) if found else None
 
 
 def in_another_hosts(path: Path, own: Path) -> bool:

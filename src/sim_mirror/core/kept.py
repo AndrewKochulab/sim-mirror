@@ -23,6 +23,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+import math
 import os
 import re
 import secrets
@@ -82,10 +83,9 @@ class Kept:
         found = [film for note in self._here(f"*{NOTE}") if (film := _film(note)) is not None]
         return sorted(found, key=lambda film: film["started_at"], reverse=True)
 
-    def before_hosts(self) -> list[Recording]:
-        """The films of a SimMirror whose hosts all kept theirs in one folder, newest first: their notes do not say what
-        kind of recording they are of, as every one written since does."""
-        return [film for film in self.films() if "kind" not in _said(self.folder / f"{film['id']}{NOTE}")]
+    def films_before(self, moment: float) -> list[Recording]:
+        """The films that began before this moment, in seconds since 1970, newest first."""
+        return [film for film in self.films() if _began(film) < moment]
 
     def pictures(self, devices: Iterable[str] = ()) -> list[Recording]:
         """The pictures kept, newest first. `devices` are the names of those there are, to know a picture's by."""
@@ -108,11 +108,18 @@ class Kept:
         path = self.folder / name
         return path if FILE_NAME.match(name) and self._inside(path) else None
 
-    def file_before_hosts(self, name: str) -> Path | None:
-        """A file of one of the films from before hosts had folders of their own, or None."""
+    def file_before(self, name: str, moment: float) -> Path | None:
+        """A file of one of the films that began before this moment, or None."""
         path = self.file(name)
-        owned = (path in self._files(film["id"]) for film in self.before_hosts()) if path is not None else ()
+        owned = (path in self._files(film["id"]) for film in self.films_before(moment)) if path is not None else ()
         return path if any(owned) else None
+
+    def picture_before(self, path: Path, moment: float) -> bool:
+        """Whether a path with every link followed is a file anywhere in the folder, there before this moment and not
+        written since."""
+        with contextlib.suppress(OSError):
+            return path.is_relative_to(self.folder.resolve()) and path.is_file() and path.stat().st_mtime < moment
+        return False
 
     def _inside(self, path: Path) -> bool:
         """Whether this is a file of the folder's: a link that leads out of it is not."""
@@ -217,6 +224,13 @@ def _remove(files: list[Path]) -> bool:
         logger.warning("%s could not be removed: %s", exc.filename, exc.strerror)
         return False
     return True
+
+
+def _began(film: Recording) -> float:
+    """When a film began, in seconds since 1970; never for a note that says no time."""
+    with contextlib.suppress(ValueError):
+        return datetime.fromisoformat(film["started_at"]).timestamp()
+    return math.inf
 
 
 def _film(note: Path) -> Recording | None:

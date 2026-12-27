@@ -43,8 +43,8 @@ All notable changes to SimMirror are documented here. The format follows
   `places.js` beside it for the settings, and to look at and save what was recorded.
 - **Hosts that share the daemon no longer share recordings.** What is recorded for a host's scopes is kept in a folder of
   its own inside `recording.folder`, and only its own pages and agents reach it. Before, every page of the daemon listed
-  what all of them had recorded. A host that already shares the daemon goes on listing and playing the films there are;
-  one made after the update sees only its own.
+  what all of them had recorded. A host that already shares the daemon goes on listing and playing the films there are,
+  and comparing with the pictures there are; one made after the update sees only its own.
   [Recordings stay apart](docs/embedding/shared-daemon.md#what-a-host-may-do). Nothing changes for a daemon no
   host shares, nor for an application that runs SimMirror itself.
 - Revoking a host ends the pages it opened, at once; they lasted up to twelve hours before. Its scopes let go of their
@@ -52,6 +52,9 @@ All notable changes to SimMirror are documented here. The format follows
 
 ### Added
 
+- `sim-mirror token renew` puts a new token in the place of one: its client keeps its id, its recordings and the tokens it
+  made. `sim-mirror token recordings` gives a host what an earlier one recorded.
+  [Making a host](docs/embedding/shared-daemon.md#making-a-host).
 - A `code` beside each reason the server knows, and what it speaks of (`about`): in the screen socket's status, in input
   that was refused, in the scope's status, and in a refused start. `fallback_code` says the same of `fallback_reason`. An
   older client may leave them unread, and an older server does not send them.

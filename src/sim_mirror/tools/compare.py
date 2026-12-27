@@ -102,9 +102,15 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     home = home_checkout(ctx.folder) if ctx.folder is not None else None
     if args.get("reference") is None:
         raise ToolRefused("reference names the picture to compare with: a PNG or a JPEG file")
-    reference = destination(args.get("reference"), allowed, home=home, name="reference", suffix=".png")
+    saves = flag_arg(args.get("save_baseline"), "save_baseline")
+
+    def looks_at(path: Path) -> bool:
+        """A picture only looked at may be one from before this scope's folder was its own."""
+        return not saves and ctx.recordings is not None and ctx.recordings.may_look_at(ctx.config, path)
+
+    reference = destination(args.get("reference"), allowed, home=home, name="reference", suffix=".png", also=looks_at)
     assert reference is not None
-    image = destination(args.get("image"), allowed, home=home, name="image")
+    image = destination(args.get("image"), allowed, home=home, name="image", also=looks_at)
     tolerance = _number(args.get("tolerance"), DEFAULT_TOLERANCE, TOLERANCE_BOUNDS, "tolerance")
     threshold = _number(args.get("threshold_pct"), DEFAULT_THRESHOLD_PCT, THRESHOLD_BOUNDS, "threshold_pct")
     masks = _masks_arg(args.get("mask"))
@@ -113,7 +119,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         label = label_slug(args.get("label"))
     except RecordingRefused as exc:
         raise ToolRefused(str(exc)) from None
-    if flag_arg(args.get("save_baseline"), "save_baseline"):
+    if saves:
         if image is not None:
             raise ToolRefused("save_baseline saves the screen as the reference: leave image out")
         return await _save_baseline(args, ctx, reference)

@@ -363,8 +363,8 @@ class Beside:
     """Another folder whose films a list shows with a folder's own."""
 
     folder: Path
-    #: Only its films from before hosts had folders of their own, to list and to play: they may be anybody's.
-    before: bool = False
+    #: Only what was made in it before this moment, in seconds since 1970, and only to look at: it may be anybody's.
+    before: float | None = None
 
 
 def nothing_beside(_folder: Path) -> Sequence[Beside]:
@@ -982,17 +982,26 @@ class Recordings:
     def _own(self, config: SimConfig) -> list[Kept]:
         """The folders this scope's person may change: its own first, then any that nobody else is left to see."""
         own = self._kept(config)
-        return [own, *(Kept(one.folder) for one in self._beside(own.folder) if not one.before)]
+        return [own, *(Kept(one.folder) for one in self._beside(own.folder) if one.before is None)]
 
-    def _before(self, config: SimConfig) -> list[Kept]:
-        """The folders whose films from before hosts had their own are this scope's to see too."""
-        return [Kept(one.folder) for one in self._beside(self._folder_for(config)) if one.before]
+    def _before(self, config: SimConfig) -> list[tuple[Kept, float]]:
+        """The folders this scope may look at what was made in before a moment, and that moment."""
+        beside = self._beside(self._folder_for(config))
+        return [(Kept(one.folder), one.before) for one in beside if one.before is not None]
+
+    def _films_before(self, config: SimConfig) -> list[list[Recording]]:
+        return [kept.films_before(moment) for kept, moment in self._before(config)]
+
+    def may_look_at(self, config: SimConfig, path: Path) -> bool:
+        """Whether a picture, with every link followed, is one this scope may look at though it is in no folder of its
+        own: one from before hosts had their own."""
+        return any(kept.picture_before(path, moment) for kept, moment in self._before(config))
 
     def listing(self, config: SimConfig) -> list[Recording]:
         """The recordings the scope keeps, newest first."""
         own = self._kept(config)
         own.forget_stale()
-        return _together(own.films(), *(kept.before_hosts() for kept in self._before(config)))
+        return _together(own.films(), *self._films_before(config))
 
     def with_pictures(self, config: SimConfig, devices: Iterable[str]) -> list[Recording]:
         """Everything a person is shown: the recordings and the pictures, together, newest first. `devices` names those
@@ -1000,7 +1009,7 @@ class Recordings:
         own, named = self._own(config), tuple(devices)
         for kept in own:
             kept.forget_stale()
-        return _together(*(kept.all(named) for kept in own), *(kept.before_hosts() for kept in self._before(config)))
+        return _together(*(kept.all(named) for kept in own), *self._films_before(config))
 
     @contextlib.contextmanager
     def picture(self, config: SimConfig, device: str, label: str) -> Iterator[Path]:
@@ -1017,7 +1026,7 @@ class Recordings:
         """A kept file by its name, or None: nothing outside the folders shown, and nothing but a recording or a
         picture."""
         own = (kept.file(name) for kept in self._own(config))
-        before = (kept.file_before_hosts(name) for kept in self._before(config))
+        before = (kept.file_before(name, moment) for kept, moment in self._before(config))
         return next((path for path in (*own, *before) if path is not None), None)
 
     def _holding(self, config: SimConfig, identifier: str) -> Kept | None:
@@ -1034,8 +1043,8 @@ class Recordings:
     def _shown_from_before(self, config: SimConfig, identifier: str) -> Path | None:
         shown = (
             kept.shown(identifier)
-            for kept in self._before(config)
-            if any(film["id"] == identifier for film in kept.before_hosts())
+            for kept, moment in self._before(config)
+            if any(film["id"] == identifier for film in kept.films_before(moment))
         )
         return next(shown, None)
 

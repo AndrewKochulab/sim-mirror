@@ -37,9 +37,11 @@ Every command answers `--help`. A refusal a person can act on -- a setting, a sc
 | `sim-mirror record start` | Start recording the device |
 | `sim-mirror record stop` | Stop recording and keep it |
 | `sim-mirror record list` | Name the recordings kept (the default) |
-| `sim-mirror token` | Make, list or revoke the daemon's scoped tokens |
+| `sim-mirror token` | Make, renew, list or revoke the daemon's scoped tokens |
 | `sim-mirror token create` | Make a token; it is printed only this once |
 | `sim-mirror token list` | List the scoped tokens |
+| `sim-mirror token renew` | Replace a token with a new one; its client keeps all it has |
+| `sim-mirror token recordings` | Give a host recordings that are not its own yet |
 | `sim-mirror token revoke` | Stop accepting a token |
 | `sim-mirror tools` | List the agent tools this install offers |
 | `sim-mirror xcode` | Let SimMirror use Xcode 27's tools |
@@ -339,7 +341,7 @@ Name the recordings kept (the default).
 
 ## `sim-mirror token`
 
-Make, list or revoke the daemon's scoped tokens.
+Make, renew, list or revoke the daemon's scoped tokens.
 
 It takes no arguments.
 
@@ -359,6 +361,23 @@ Make a token; it is printed only this once.
 List the scoped tokens.
 
 It takes no arguments.
+
+## `sim-mirror token renew`
+
+Replace a token with a new one; its client keeps all it has.
+
+| Argument | Meaning |
+|---|---|
+| `ID` |  |
+
+## `sim-mirror token recordings`
+
+Give a host recordings that are not its own yet.
+
+| Argument | Meaning |
+|---|---|
+| `ID` | the host's id |
+| `--from ID` | the id of a revoked host, for what it kept; or shared, to see those of when all hosts had one folder |
 
 ## `sim-mirror token revoke`
 

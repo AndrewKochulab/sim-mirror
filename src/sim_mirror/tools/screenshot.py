@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import io
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +162,10 @@ def places(ctx: ToolContext) -> tuple[Path, ...]:
     return tuple(dict.fromkeys(found))
 
 
+def nowhere_else(_path: Path) -> bool:
+    return False
+
+
 def destination(
     value: object,
     allowed: Sequence[Path],
@@ -169,25 +173,32 @@ def destination(
     home: Checkout | None = None,
     name: str = "save_to",
     suffix: str = DEFAULT_SUFFIX,
+    also: Callable[[Path], bool] = nowhere_else,
 ) -> Path | None:
     """The file `save_to` -- or the argument `name` -- names, with every link followed, inside one of the `allowed`
-    folders or a checkout of the repository of `home` -- the checkout the scope's folder is in; None for none. A name
-    with no ending gets `suffix`."""
+    folders or a checkout of the repository of `home` -- the checkout the scope's folder is in; None for none -- or
+    where `also` says so of the file. A name with no ending gets `suffix`."""
     if value is None:
         return None
     if not isinstance(value, str) or not value.strip() or len(value) > SAVE_TO_MAX or "\x00" in value:
         raise ToolRefused(f"{name} is a file name or a path of at most {SAVE_TO_MAX} characters")
     try:
-        return _named_file(value, allowed, home, name, suffix)
+        return _named_file(value, allowed, home, name, suffix, also)
     except (OSError, ValueError, RuntimeError):
         # A home folder of nobody's, or a name longer than a file may have.
         raise ToolRefused(f"{name} is not a path a file can have on this Mac") from None
 
 
-def _named_file(value: str, allowed: Sequence[Path], home: Checkout | None, name: str, suffix: str) -> Path:
+def _named_file(
+    value: str, allowed: Sequence[Path], home: Checkout | None, name: str, suffix: str, also: Callable[[Path], bool]
+) -> Path:
     """The file `value` names, held to what `destination` allows."""
     asked = Path(value).expanduser()
-    real = _inside((asked if asked.is_absolute() else allowed[0] / asked).resolve(), allowed, value, home, name)
+    real = (asked if asked.is_absolute() else allowed[0] / asked).resolve()
+    ended = real if real.suffix else (real.parent / f"{real.name}{suffix}").resolve()
+    if ended.suffix.lower() in FORMATS and not _anothers(ended, allowed) and also(ended):
+        return ended
+    real = _inside(real, allowed, value, home, name)
     if not real.suffix:
         if real.is_dir():
             raise ToolRefused(f"{name} names a folder, {real}: name a file in it")
@@ -203,13 +214,18 @@ def _named_file(value: str, allowed: Sequence[Path], home: Checkout | None, name
 def _inside(real: Path, allowed: Sequence[Path], value: str, home: Checkout | None, name: str) -> Path:
     """`real` -- a path with every link followed -- when it is inside one of the `allowed` folders or another checkout
     of `home`'s repository."""
-    # The recording folder is the last of them (`places`): what is kept for another host is nobody's to name.
-    anothers = in_another_hosts(real, allowed[-1].resolve())
-    if not anothers and (any(real.is_relative_to(place.resolve()) for place in allowed) or _in_checkout(real, home)):
+    its = any(real.is_relative_to(place.resolve()) for place in allowed) or _in_checkout(real, home)
+    if its and not _anothers(real, allowed):
         return real
     places = ", ".join(str(place) for place in allowed)
     also = " or another checkout of its repository" if home is not None else ""
     raise ToolRefused(f"{name} must be inside {places}{also}: {value} is not", "not_allowed")
+
+
+def _anothers(real: Path, allowed: Sequence[Path]) -> bool:
+    """Whether a file is kept for another host, which nobody names. The recording folder is the last of the `allowed`
+    ones (`places`)."""
+    return in_another_hosts(real, allowed[-1].resolve())
 
 
 def _in_checkout(real: Path, home: Checkout | None) -> bool:

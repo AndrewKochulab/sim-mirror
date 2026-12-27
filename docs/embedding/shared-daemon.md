@@ -19,6 +19,10 @@ It prints the token once, on stdout, and its id on stderr. The host now has ever
 `notes:42`, `notes:checkout` -- and its agents may be given folders inside `~/Projects`. No two hosts share a
 namespace. `sim-mirror token revoke <id>` revokes the host and every token it made.
 
+To change a host's token -- it was seen, or it is time -- **renew** it: `sim-mirror token renew <id>` prints a new one, and
+the one before is accepted no more. The host stays the same one, with its id, its recordings, its open pages and the
+tokens it made. A host revoked and made again is a new one, which has nothing of the earlier one's.
+
 ## What a host may do
 
 | In its namespaces | Not at all |
@@ -38,13 +42,15 @@ apart from the Mac's.
 `hosts/<namespace>-<the host's id>` inside the person's [recordings folder](../recording.md#privacy). Only that host's
 pages and agents reach it; `sim-mirror token list` says the id.
 
-- **Films from before.** Up to 3.14.0 all hosts and the Mac kept their films in one folder, and every page listed all of
-  them. A host whose token is from that time still lists and plays the films of that time, beside its own. They do not
-  say whose they are, so only the Mac's own pages delete one or copy it. A host made since does not see them.
+- **What was there before.** Up to 3.14.0 all hosts and the Mac kept what they recorded in one folder, and every page
+  listed all of it. A host whose token is from that time still lists and plays the films of that time, beside its own, and
+  its agents still compare with a picture of that time. None of it says whose it is, so a host changes nothing there:
+  only the Mac's own pages delete a film or copy it. A host made since sees none of it.
 - **A host that is revoked** ends with its pages: they are refused at once, and its scopes let go of their devices. What
-  it kept is listed on the Mac's own pages from then on. A host made later is not given it, also when it has the same
-  namespace.
-- **To give a host a film**, move the film's files into the host's folder, its `.json` with them.
+  it recorded is listed on the Mac's own pages from then on. A host made later is not given it, also when it has the
+  same namespace.
+- **To give a host recordings**, `sim-mirror token recordings <host's id> --from <revoked host's id>` moves what an
+  earlier host kept to it, and `--from shared` lets it see what was recorded while all had one folder.
 
 **What stays shared** is the daemon itself: `device.max_booted` counts every host's devices, `server.*` and
 `security.*` are the daemon's, and settings a scope has not set come from config.toml, as for any scope.
