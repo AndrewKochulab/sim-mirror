@@ -13,7 +13,7 @@ export function footMarkup(icon: IconRenderer): string {
         <span class="smv-state" data-smv-state data-state="stopped">${STATE_LABELS.stopped}</span>
         <span class="smv-glyph" aria-hidden="true">${icon('done')}${icon('failed')}${icon('off')}<i class="smv-spin"></i></span>
         <span data-smv-look-only hidden>you can only look</span>
-        <button type="button" class="smv-mode" data-smv="mode" data-smv-mode hidden>View only</button>
+        <button type="button" class="smv-mode" data-smv="mode" data-smv-mode hidden>Set up touch</button>
         <span class="smv-dim" data-smv-what hidden></span>
         <span class="smv-dim" data-smv-own hidden>The project’s device</span>
         <span class="smv-app" data-smv-app hidden></span>

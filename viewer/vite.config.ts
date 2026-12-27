@@ -9,7 +9,7 @@ export default defineConfig({
     emptyOutDir: true,
     sourcemap: true,
     // What is loaded when it is first opened stands beside it: `places.js`.
-    rollupOptions: { output: { chunkFileNames: '[name].js' } },
+    rollupOptions: { output: { chunkFileNames: '[name].js', minify: true } },
   },
   test: {
     environment: 'jsdom',

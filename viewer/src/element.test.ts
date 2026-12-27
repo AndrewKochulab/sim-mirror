@@ -10,7 +10,7 @@ import type { SimMirrorTransport } from './transport'
 const flush = async () => { for (let i = 0; i < 10; i++) await Promise.resolve() }
 
 const STARTED: Started = {
-  enabled: true, reason: null, device: null, stream: { encoding: 'auto', fps: 30 }, cursor: { enabled: true, lead_ms: 250 },
+  enabled: true, reason: null, code: null, about: null, fallback_code: null, device: null, stream: { encoding: 'auto', fps: 30 }, cursor: { enabled: true, lead_ms: 250 },
   viewer: { appearance: 'auto' },
   connector: 'idb', capabilities: [], fallback_reason: null, default_udid: null, ticket: 'tk',
 }

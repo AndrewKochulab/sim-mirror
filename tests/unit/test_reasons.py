@@ -64,6 +64,8 @@ def test_what_a_host_copy_says_has_its_name_and_a_hosts_own_words_have_none() ->
         copy.not_usable_after("Phone B", Reason("Not paired", "untrusted"), "it ended"): "untrusted",
         copy.not_usable("Phone B", None): None,
         copy.wda_ended("the developer is not trusted", "/log", "U"): "trust_developer",
+        copy.device_unchosen([]): "unchosen",
+        copy.device_unchosen(["iPhone Air A1"], more=2): "unchosen",
         one_finger_only("idb"): "one_finger",
         STATE_DETAILS["unauthorized"]: "allow_debugging",
     }

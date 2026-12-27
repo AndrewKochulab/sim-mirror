@@ -7,8 +7,10 @@
 import type { HandCalls } from '../src/bar'
 import {
   CAPABILITIES, PROTOCOL_VERSION, TAG_JPEG, type Capability, type ClientInput, type Device, type DeviceChoice,
-  type Recording, type ScopeStatus, type ServerHello, type Started,
+  type ReasonAbout, type Recording, type ScopeStatus, type ServerHello, type Started,
 } from '../src/protocol.generated'
+import { TransportError } from '../src/http-transport'
+import type { Standing } from '../src/status-view'
 import type { SimMirrorTransport } from '../src/transport'
 import { createSettings } from './settings'
 import { paint, pressed, SCENE, type Scene } from './groceries'
@@ -22,6 +24,12 @@ export const IPHONE: Device = {
   created: true, booted_by_us: true, screen: { points: { w: 402, h: 874 }, pixels: { w: 1206, h: 2622 }, scale: 3 },
   app_hierarchy: null, kind: 'simulator', connection: null, buttons: ['home', 'lock', 'side', 'siri'], recording: null,
   appearance: 'light',
+}
+
+/** A real iPhone on a cable. */
+export const ROBINS: Partial<Device> = {
+  udid: 'B1', name: 'Robin’s iPhone', runtime: 'iOS 27.0', kind: 'physical', connection: 'usb', created: false,
+  booted_by_us: false, buttons: ['home', 'lock'],
 }
 
 /** What the picker lists. */
@@ -62,6 +70,17 @@ function turned(screen: Device['screen']): Device['screen'] {
   return { ...screen, points: quarter(screen.points), pixels: quarter(screen.pixels) }
 }
 
+/** Every reason speaks of the same things, most of them of none. */
+export const about = (more: Partial<ReasonAbout> = {}): ReasonAbout =>
+  ({ app: null, agent: null, other: null, device: null, udid: null, count: null, ...more })
+
+function refusalOf(refused: NonNullable<State['refused']>): Error {
+  if (typeof refused === 'string') return new Error(refused)
+  if (refused instanceof Error) return refused
+  const { code } = refused
+  return new TransportError(code, 409, { detail: code, code, about: about(refused.about) })
+}
+
 /** One state's server and device. */
 export interface StandIn {
   readonly transport: SimMirrorTransport & HandCalls
@@ -74,7 +93,7 @@ export interface StandIn {
 }
 
 export function createStandIn(state: State): StandIn {
-  let device: Device = { ...IPHONE, ...state.device }
+  let device: Standing = { ...IPHONE, ...state.device }
   let scene: Scene = { ...SCENE, dark: device.appearance === 'dark', ...state.scene }
   const heard: ClientInput[] = []
   /** The socket the device is shown on. */
@@ -83,7 +102,8 @@ export function createStandIn(state: State): StandIn {
   const connector = state.connector ?? 'native'
   const standing: Omit<ScopeStatus, 'device'> = {
     enabled: true, reason: null, stream: { encoding: 'auto', fps: 60 }, cursor: { enabled: true, lead_ms: 250 },
-    viewer: { appearance: 'auto' }, connector, capabilities, fallback_reason: null, default_udid: state.own ?? device.udid,
+    viewer: { appearance: 'auto' }, connector, capabilities, fallback_reason: state.fallback?.reason ?? null,
+    fallback_code: state.fallback?.code ?? null, code: device.code ?? null, about: device.about ?? null, default_udid: state.own ?? device.udid,
   }
 
   async function picture(socket: StandInSocket): Promise<void> {
@@ -104,7 +124,7 @@ export function createStandIn(state: State): StandIn {
     socket.hear(bytes.buffer)
   }
 
-  function change(socket: StandInSocket, next: { device?: Partial<Device>; scene?: Partial<Scene> }): void {
+  function change(socket: StandInSocket, next: { device?: Partial<Standing>; scene?: Partial<Scene> }): void {
     device = { ...device, ...next.device }
     scene = { ...scene, ...next.scene }
     if (next.device) socket.hear({ type: 'status', ...device })
@@ -114,8 +134,8 @@ export function createStandIn(state: State): StandIn {
   const desk: StandIn = {
     heard,
     hello: () => ({
-      type: 'hello', v: PROTOCOL_VERSION, server: 'sim-mirror/stand-in', encodings: ['jpeg'], connector, capabilities,
-      fallback_reason: null,
+      type: 'hello', v: PROTOCOL_VERSION, server: 'sim-mirror/stand-in', encodings: [...(state.encodings ?? ['jpeg'])],
+      connector, capabilities, fallback_reason: standing.fallback_reason, fallback_code: standing.fallback_code,
     }),
     opened(socket) {
       live = socket
@@ -134,7 +154,7 @@ export function createStandIn(state: State): StandIn {
     transport: {
       status: async () => ({ ...standing, device }),
       start: async () => {
-        if (state.refused) throw new Error(state.refused)
+        if (state.refused) throw refusalOf(state.refused)
         const ticket = `${SCHEME}//${++tickets}`
         desks.set(ticket, desk)
         return { ...standing, device, ticket } satisfies Started

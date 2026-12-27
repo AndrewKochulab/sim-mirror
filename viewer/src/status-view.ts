@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * What the viewer says about the device: its name, whether it is a real device or an Android one and how it is
- * connected, the state pill, what an agent is doing or the device is busy with, whether the mirror can only show the
- * screen -- or, on an Android device without scrcpy, show it only a few times a second -- which app in front shares its
- * view hierarchy through SimMirror's debug SDK, and -- when there is no screen to show -- why, with a way on.
+ * What the viewer says about the device: how it stands in the foot, what an agent is doing or the device is busy with,
+ * which app in front shares its view hierarchy through SimMirror's debug SDK, and -- while there is no picture -- why,
+ * with a way on. That stands on the device's own dark screen, or, where there is no device to draw, on the empty stage.
  */
 import { textOn } from './agent-cursor'
-import { deviceNoun, isReal } from './device-kind'
+import { deviceNoun } from './device-kind'
 import { escapeHTML } from './escape'
-import { DEVICE_STATES, type Device, type DeviceState, type ServerHello } from './protocol.generated'
+import type { IconRenderer } from './icons'
+import { DEVICE_STATES, type Device, type DeviceState, type ReasonAbout, type ReasonCode } from './protocol.generated'
+import { said, TAKES_LONGER, wordsOf, type Offers, type Words } from './reasons'
+import { titleMarkup, waysMarkup } from './words-markup'
 
 export const STATE_LABELS: Readonly<Record<DeviceState, string>> = {
   booting: 'Starting', ready: 'Ready', stalled: 'Connecting again', failed: 'Could not start', stopped: 'Stopped',
 }
 const BOOT_TICK_MS = 1000
+/** How long most starts take: the line is most of the way there by then, and never says it is done. */
+const BOOT_MS = 12_000
 
-export type Offer = 'start' | 'retry'
+/** A device and, where the server said so, which reason keeps it from being ready. An older server says neither. */
+export type Standing = Device & { code?: ReasonCode | null; about?: ReasonAbout | null }
 
 /** Text as a sentence, so another can follow it: ending as it does, or with a full stop. A server's reasons -- a close
  * code's, a device's -- may end either way. */
@@ -26,36 +31,45 @@ export function sentence(text: string): string {
 
 export interface StatusParts {
   canvas: HTMLCanvasElement
-  empty: HTMLElement
+  /** The stage, which has no device while `blank` is there. */
+  stage: HTMLElement
+  /** On the device's screen, in place of its picture. */
+  screen: HTMLElement
+  /** On the stage, in place of the device. */
+  blank: HTMLElement
   badge: HTMLElement
   state: HTMLElement
-  mode: HTMLElement
   app: HTMLElement
 }
 
+export interface StatusOptions {
+  icon: IconRenderer
+  can(): Offers
+}
+
 export interface StatusView {
-  /** Show why there is no screen -- with a way on, when there is one -- or, given null, the screen. */
-  say(message: string | null, offer?: Offer): void
-  showState(state: DeviceState): void
-  applyDevice(device: Device | null): void
+  /** Say why there is no picture, with a way on, or, given null, show it. */
+  say(words: Words | null): void
+  /** A start was asked for, or is under way since `began`. */
+  starting(device: Device | null, began?: number): void
+  /** How it stands, in the foot; `label` in place of the state's own. */
+  showState(state: DeviceState, label?: string): void
+  applyDevice(device: Standing | null): void
   /** An agent is using the device, by this title, doing this -- '' when it says nothing more -- and drawn in this colour
    * ('' for the viewer's own, `--sim-mirror-cursor`); null when none is. The pill is that colour too. */
   setAgent(title: string | null, activity?: string, color?: string): void
-  /** What the server said it offers: a mirror whose connector cannot touch the screen says so. */
-  setMode(hello: ServerHello | null): void
   stopBootTimer(): void
 }
 
 /** A device's state from the screen socket, checked -- or null for anything that is not one. */
-export function readDevice(message: Record<string, unknown>): Device | null {
+export function readDevice(message: Record<string, unknown>): Standing | null {
   const valid = typeof message.udid === 'string' && typeof message.name === 'string'
     && (DEVICE_STATES as readonly unknown[]).includes(message.state)
-  return valid ? (message as unknown as Device) : null
+  return valid ? (message as unknown as Standing) : null
 }
 
-export function createStatusView(parts: StatusParts): StatusView {
-  let device: Device | null = null
-  let hello: ServerHello | null = null
+export function createStatusView(parts: StatusParts, { icon, can }: StatusOptions): StatusView {
+  let device: Standing | null = null
   let agent: string | null = null
   let doing = ''
   let hue = ''
@@ -90,26 +104,31 @@ export function createStatusView(parts: StatusParts): StatusView {
   /** The app sharing its view hierarchy, by the name the app gives: always set as text, never as markup. */
   function paintApp(): void {
     const shared = device?.app_hierarchy ?? null
-    const said = shared
+    const told = shared
       ? `${shared.name} (${shared.bundle_id}) shares its view hierarchy through SimMirror's SDK ${shared.sdk_version}`
       : ''
     parts.app.hidden = shared === null
     parts.app.textContent = shared ? `${shared.name} · SDK` : ''
-    parts.app.title = said
-    if (shared) parts.app.setAttribute('aria-label', said)
+    parts.app.title = told
+    if (shared) parts.app.setAttribute('aria-label', told)
     else parts.app.removeAttribute('aria-label')
   }
 
-  /** What starting says: a real device is not started, only shown again. */
-  const startLabel = () => (isReal(device) ? 'Show the device' : `Start the ${deviceNoun(device)}`)
-
-  function say(message: string | null, offer?: Offer): void {
-    parts.empty.hidden = message === null
-    parts.canvas.hidden = message !== null
-    parts.empty.innerHTML = message === null ? ''
-      : `<p>${escapeHTML(message)}</p>` + (offer
-        ? `<button type="button" class="smv-btn" data-smv="start">${offer === 'start' ? startLabel() : 'Try again'}</button>`
-        : '')
+  function say(words: Words | null): void {
+    const blank = words?.blank ? words : null
+    const screen = words?.blank ? null : words
+    parts.canvas.hidden = words !== null
+    parts.stage.toggleAttribute('data-blank', blank !== null)
+    parts.blank.hidden = blank === null
+    parts.blank.innerHTML = blank === null ? '' : `${icon(blank.icon)}${titleMarkup(blank)}<p>${escapeHTML(blank.more ?? '')}</p>`
+      + `${blank.command ? `<code>${escapeHTML(blank.command)}</code>` : ''}${waysMarkup(blank)}`
+    parts.screen.hidden = screen === null
+    // What counts up is not read out each time it does.
+    parts.screen.innerHTML = screen === null ? ''
+      : `${screen.going === 'line' ? '<i class="smv-line"><u></u></i>' : screen.going ? '<i class="smv-spin"></i>' : ''}`
+        + `${titleMarkup(screen)}<span${screen.going === 'line' ? ' aria-live="off"' : ''}>${escapeHTML(screen.more ?? '')}</span>`
+        + waysMarkup(screen)
+    if (words?.foot) parts.state.textContent = words.foot
   }
 
   function stopBootTimer(): void {
@@ -117,56 +136,46 @@ export function createStatusView(parts: StatusParts): StatusView {
     bootTimer = null
   }
 
-  function showState(state: DeviceState): void {
-    parts.state.dataset.state = state
-    parts.state.textContent = STATE_LABELS[state]
+  function starting(next: Device | null, began?: number): void {
+    stopBootTimer()
+    showState('booting')
+    say(said.starting(next?.name ?? `the ${deviceNoun(next)}`))
+    if (began === undefined) return
+    const more = parts.screen.querySelector('span')!
+    const line = parts.screen.querySelector<HTMLElement>('.smv-line u')!
+    const tick = () => {
+      const passed = Math.max(0, Date.now() - began)
+      more.textContent = `${Math.round(passed / 1000)} s. ${TAKES_LONGER}`
+      line.style.transform = `scaleX(${(1 - Math.exp((-2 * (passed + BOOT_TICK_MS)) / BOOT_MS)).toFixed(3)})`
+    }
+    tick()
+    bootTimer = window.setInterval(tick, BOOT_TICK_MS)
   }
 
-  function applyDevice(next: Device | null): void {
+  function showState(state: DeviceState, label: string = STATE_LABELS[state]): void {
+    parts.state.dataset.state = state
+    parts.state.textContent = label
+  }
+
+  function applyDevice(next: Standing | null): void {
     device = next
     stopBootTimer()
-    paintMode()
-    const noun = deviceNoun(next)
     showState(next?.state ?? 'stopped')
     paintBadge()
     paintApp()
     if (!next) return
-    if (next.state === 'ready') {
-      say(null)
-    } else if (next.state === 'booting') {
-      const began = Date.now() - next.since_ms
-      const tick = () => say(`Starting ${next.name}… ${Math.round((Date.now() - began) / 1000)}s`)
-      tick()
-      bootTimer = window.setInterval(tick, BOOT_TICK_MS)
-    } else if (next.state === 'stalled') {
-      say(`${sentence(next.reason || `The ${noun} stopped answering`)} Reconnecting…`)
-    } else if (next.state === 'failed') {
-      say(next.reason || `The ${noun} could not start.`, 'retry')
-    } else {
-      say(`The ${noun} is stopped.`, 'start')
-    }
-  }
-
-  /** A mirror that cannot touch says so; a real device's offers what would let it be touched -- and an Android
-   * device shown through adb alone, what would show it live. */
-  function paintMode(): void {
-    const viewOnly = hello !== null && !hello.capabilities.includes('input_touch')
-    const slow = hello !== null && device?.kind === 'android' && !hello.capabilities.includes('stream_h264')
-    parts.mode.hidden = !viewOnly && !slow
-    parts.mode.textContent = slow || (viewOnly && device?.kind === 'physical') ? 'Set up touch' : 'View only'
-    parts.mode.title = hello && viewOnly
-      ? hello.fallback_reason ?? `The ${hello.connector} connector shows the screen but cannot touch it.`
-      : slow ? 'Without scrcpy, the screen is shown a few times a second and touches are slow: set it up to see it live.'
-        : ''
-  }
-
-  function setMode(next: ServerHello | null): void {
-    hello = next
-    paintMode()
+    const why = next.reason ? wordsOf({ text: next.reason, code: next.code, about: next.about }, next, can()) : null
+    if (next.state === 'ready') say(null)
+    else if (next.state === 'booting') starting(next, Date.now() - next.since_ms)
+    else if (next.state === 'stalled') {
+      say(said.lost(next.code === 'unplugged' ? 'The cable came out.' : why?.title ?? sentence(next.reason || 'It stopped answering')))
+    } else if (next.state === 'failed') say(why ?? said.failed(next.reason || `The ${deviceNoun(next)} ended while it started.`))
+    else say(why ?? said.stopped(next))
   }
 
   return {
     say,
+    starting,
     showState,
     applyDevice,
     setAgent(title, activity = '', color = '') {
@@ -175,7 +184,6 @@ export function createStatusView(parts: StatusParts): StatusView {
       hue = title === null ? '' : color
       paintBadge()
     },
-    setMode,
     stopBootTimer,
   }
 }

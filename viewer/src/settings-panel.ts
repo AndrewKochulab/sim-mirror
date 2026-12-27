@@ -17,6 +17,7 @@
 import { counted, element, pressable } from './dom'
 import type { IconName, IconRenderer } from './icons'
 import { groupsMarkup, headMarkup } from './menu'
+import { keepFocus } from './keep-focus'
 import { createPopover, type Layers } from './popover'
 import type {
   PendingConfirmation, SettingEntry, SettingsChange, SettingsRefusal, SettingsSection, SettingsTarget, SettingsView,
@@ -635,14 +636,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
   cross.addEventListener('click', () => popover.close('chosen'))
   panel.addEventListener('click', (event) => { if (event.target === panel) popover.close('chosen') })
   panel.addEventListener('keydown', (event) => {
-    if (event.key !== 'Tab' || choices?.isOpen) return
-    const stops = [...box.querySelectorAll<HTMLElement>('button, input, textarea')]
-      .filter((one) => one.tabIndex >= 0 && !(one as HTMLButtonElement).disabled && !one.closest('[hidden], [inert]'))
-    const end = event.shiftKey ? stops[0] : stops[stops.length - 1]
-    if (event.target !== end) return
-    // Focus stays in the dialog.
-    event.preventDefault()
-    ;(event.shiftKey ? stops[stops.length - 1] : stops[0]).focus()
+    if (!choices?.isOpen) keepFocus(box, event)
   })
 
   return {

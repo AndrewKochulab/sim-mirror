@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeSocket } from '../test-support/fake-socket'
 import { settingsView, section } from '../test-support/settings'
-import { DEVICE, FULL, HELLO, behind, flush, loaded, heads, live, said, socket } from '../test-support/viewer-harness'
+import { DEVICE, FULL, HELLO, behind, flush, loaded, heads, live, noted, said, socket } from '../test-support/viewer-harness'
 import { DEFAULT_BUTTONS, buttonsOf, connectionLabel, deviceNoun, isReal } from './device-kind'
 import { whatItIs } from './foot'
 import { lucideSvg } from './icons'
@@ -86,18 +86,17 @@ describe('an Android device in the bar', () => {
     const { $, view, transport } = await live()
     socket().message({ type: 'status', ...EMULATOR, state: 'stopped' })
     expect($<HTMLElement>('[data-smv-what]').textContent).toBe(`${EMULATOR.runtime}, emulator`)
-    expect(said(view)).toContain('The emulator is stopped.')
-    expect($<HTMLButtonElement>('[data-smv-empty] [data-smv="start"]').textContent).toBe('Start the emulator')
+    expect(said(view)).toBe('It is not running | Starting takes about 10 seconds. | Start it')
     expect(behind(view, 'stop')!.textContent).toBe('Let it goIt keeps running for next time')
     socket().message({ type: 'status', ...EMULATOR })
     behind(view, 'stop')!.click()
-    expect(said(view)).toContain('The emulator is let go; it keeps running for next time.')
+    expect(said(view)).toBe('Let go | It keeps running for next time. | Show it')
     expect(transport.stop).toHaveBeenLastCalledWith(false)
     document.body.innerHTML = ''
     const phone = await live()
     socket().message({ type: 'status', ...PHONE, state: 'stopped' })
     expect(phone.$<HTMLElement>('[data-smv-what]').textContent).toBe(`${PHONE.runtime}, phone on USB`)
-    expect(phone.$<HTMLButtonElement>('[data-smv-empty] [data-smv="start"]').textContent).toBe('Show the device')
+    expect(said(phone.view)).toBe('It is not running | Unlock it, and leave the cable in. | Show it')
     expect(behind(phone.view, 'stop')!.textContent).toBe('Let it goIt is put back as it was')
   })
 
@@ -105,25 +104,27 @@ describe('an Android device in the bar', () => {
     const { view } = await live()
     socket().message({ type: 'status', ...EMULATOR })
     socket().end(1014, 'it went away')
-    expect(said(view)).toContain("The emulator's screen closed: it went away. Reconnecting…")
+    expect(said(view)).toContain("The emulator's screen closed: it went away. | Connecting again")
   })
 })
 
 describe('an Android device without scrcpy', () => {
   const OFFER: TouchSetup = { state: 'offer', message: 'scrcpy shows it live', team: null, team_from: null, last_error: null }
 
-  it('offers Set up touch, which opens the setup; with scrcpy the badge is gone', async () => {
+  it('says that it is slow, and offers to set it up from the note, or from the foot once that is put away', async () => {
     const touch = vi.fn(async () => OFFER)
-    const { $ } = await live({ transport: { touch, setUpTouch: vi.fn() } }, { ...HELLO, capabilities: ADB_ONLY })
+    const { $, view } = await live({ transport: { touch, setUpTouch: vi.fn() } }, { ...HELLO, capabilities: ADB_ONLY })
     const mode = $<HTMLButtonElement>('[data-smv="mode"]')
     socket().message({ type: 'status', ...EMULATOR })
-    expect([mode.hidden, mode.textContent]).toEqual([false, 'Set up touch'])
-    expect(mode.title).toContain('Without scrcpy')
-    mode.click()
     await flush()
-    expect(touch).toHaveBeenCalledOnce()
-    expect($<HTMLElement>('[data-smv-note]').textContent).toContain('scrcpy shows it live')
-    document.body.innerHTML = ''
+    expect(noted(view)).toBe('It shows a few pictures a second | With scrcpy it is live, and quick to touch. | Set it up')
+    expect(mode.hidden).toBe(true)
+    $<HTMLButtonElement>('[data-smv-note-close]').click()
+    expect([noted(view), mode.hidden, mode.textContent]).toEqual(['', false, 'Set up touch'])
+    mode.click()
+    await loaded()
+    expect($<HTMLElement>('.smv-dialog h2').textContent).toBe('See it live')
+    view.destroy()
     const live264 = await live({ transport: { touch, setUpTouch: vi.fn() } })
     socket().message({ type: 'status', ...EMULATOR })
     expect(live264.$<HTMLButtonElement>('[data-smv="mode"]').hidden).toBe(true)
@@ -134,13 +135,13 @@ describe('an Android device without scrcpy', () => {
     const settings = vi.fn(async () => settingsView({
       sections: [section('', 'General'), section('android', 'Android')],
     }))
-    const { $ } = await live(
+    const { $, view } = await live(
       { transport: { touch, setUpTouch: vi.fn(), settings, changeSettings: vi.fn() } }, { ...HELLO, capabilities: ADB_ONLY },
     )
     socket().message({ type: 'status', ...EMULATOR })
-    $<HTMLButtonElement>('[data-smv="mode"]').click()
     await flush()
-    $<HTMLButtonElement>('[data-smv-touch="settings"]').click()
+    expect(noted(view)).toContain('Its live picture is off')
+    $<HTMLButtonElement>('[data-smv="settings-at"]').click()
     await loaded()
     expect($<HTMLElement>('[data-smv-settings] [aria-selected="true"]').textContent).toBe('Android')
     document.body.innerHTML = ''

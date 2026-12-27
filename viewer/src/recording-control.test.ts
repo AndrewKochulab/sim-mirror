@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeSocket } from '../test-support/fake-socket'
-import { CLOCK, flush, live } from '../test-support/viewer-harness'
+import { CLOCK, flush, live, NOTE } from '../test-support/viewer-harness'
 import { lucideSvg } from './icons'
 import { createNote } from './note'
 import { createLayers } from './popover'
@@ -45,7 +45,7 @@ function control(transport: Partial<RecordingTransport> = {}) {
   const button = document.createElement('button')
   const noteEl = document.createElement('div')
   const made = createRecordingControl({
-    button, clock: document.createElement('span'), noteEl, note: createNote(noteEl, lucideSvg), icon: lucideSvg,
+    button, clock: document.createElement('span'), noteEl, note: createNote(noteEl, NOTE), icon: lucideSvg,
     root: document.createElement('div'), sizeToggle: document.createElement('button'),
     sizePanel: document.createElement('div'), layers: createLayers(), transport: calls,
   })

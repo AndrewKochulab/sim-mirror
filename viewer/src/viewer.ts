@@ -22,7 +22,8 @@ import { lucideSvg, type IconRenderer } from './icons'
 import { createLayers } from './popover'
 import type { Capability, Device, Encoding, ServerHello } from './protocol.generated'
 import { createScreenCanvas, fitRect, type FrameObserver } from './screen-canvas'
-import { createStage, type Room } from './stage'
+import { said } from './reasons'
+import { createStage, pointsOf, type Room } from './stage'
 import { createStatusView } from './status-view'
 import { watchMedia } from './media'
 import { adoptStyles } from './styles'
@@ -73,6 +74,8 @@ export interface ViewerOptions {
   /** Told when a person picks what this view shows: a device's UDID, or null to follow the scope's own again -- for a
    * page to keep it in its address. */
   onDevice?(udid: string | null): void
+  /** The page is SimMirror's own, opened from a terminal: what helps there is said as its command. */
+  terminal?: boolean
 }
 
 export interface ViewHandle {
@@ -97,14 +100,15 @@ const viewMarkup = (icon: IconRenderer) => `${topMarkup(icon)}
     <div class="smv-body">
       <div class="smv-stage" data-smv-stage part="stage">
         <div class="smv-note" data-smv-note hidden></div>
-        <div class="smv-room">
+        <div class="smv-room" data-smv-room>
           <div class="smv-device" data-smv-device>
             <canvas class="smv-canvas" data-smv-canvas tabindex="0" aria-label="iOS Simulator screen" part="screen"></canvas>
+            <div class="smv-say" data-smv-say role="status" hidden></div>
             <div class="smv-overlay" data-smv-overlay></div>
             <div class="smv-hands" data-smv-hands aria-hidden="true"></div>
           </div>
         </div>
-        <div class="smv-empty" data-smv-empty hidden></div>
+        <div class="smv-blank" data-smv-blank role="status" hidden></div>
         ${barMarkup(icon)}
         ${footMarkup(icon)}
       </div>
@@ -154,11 +158,14 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
   })
   const screen = createScreenCanvas(canvas, { fit: 'contain', frames: options.frames })
   const status = createStatusView({
-    canvas, empty: q('[data-smv-empty]'), badge: q('[data-smv-badge]'), state: q('[data-smv-state]'),
-    mode: q('[data-smv-mode]'), app: q('[data-smv-app]'),
-  })
-  /** The screen's shape: the device's points once it says, the canvas's until then. */
-  const unitsOf = () => stream.device?.screen?.points ?? { w: canvas.width, h: canvas.height }
+    canvas, stage: q('[data-smv-stage]'), screen: q('[data-smv-say]'), blank: q('[data-smv-blank]'), badge: q('[data-smv-badge]'),
+    state: q('[data-smv-state]'), app: q('[data-smv-app]'),
+  }, { icon, can: () => controls.can() })
+  /** The device shown, or the one this view is on its way to. */
+  const shown = () => stream.device ?? controls.shown
+  /** The screen's shape: the device's points once it says, the canvas's until then, and one like it while there is none. */
+  const unitsOf = () => stream.device?.screen?.points
+    ?? (canvas.hidden ? pointsOf(shown()) : { w: canvas.width, h: canvas.height })
   /** Where the device's screen is drawn inside the overlay. */
   const frameBox = () => {
     const box = overlay.getBoundingClientRect()
@@ -169,23 +176,26 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
   const cursor = createAgentCursor(overlay, {
     frameBox,
     reducedMotion: options.reducedMotion,
-    onActive: (on, title, activity, color) => status.setAgent(on ? title : null, activity, color),
+    onActive: (on, title, activity, color) => {
+      status.setAgent(on ? title : null, activity, color)
+      controls.agentActs(on)
+    },
   })
+  const decodes = options.canDecodeH264 ?? (() => canDecodeH264())
   const stream = createViewerStream({
     transport: options.transport, screen, cursor, text, status, unitsOf, frames: options.frames,
-    canDecodeH264: options.canDecodeH264 ?? (() => canDecodeH264()),
+    canDecodeH264: decodes,
     wanted: () => active && !destroyed,
     onStarted: (started) => {
       look.choose(started.viewer?.appearance)
       controls.applyStart(started)
     },
     onHello: (hello) => {
-      status.setMode(hello)
       controls.applyHello(hello)
     },
     onChange: () => {
       controls.applyDevice(stream.device)
-      stage.show(stream.device, unitsOf())
+      stage.show(shown(), unitsOf())
       const hello = stream.hello
       options.onState?.({
         device: stream.device, connector: hello?.connector ?? null, capabilities: hello?.capabilities ?? [],
@@ -193,7 +203,9 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
       })
     },
     onEnd: () => input.releaseFinger(),
-    onInputRefused: (reason) => controls.tell(reason),
+    onInputRefused: (reason) => controls.hear(reason),
+    onNotice: (reason) => controls.hear(reason),
+    can: () => controls.can(), known: () => controls.shown, devices: () => controls.devices(),
   })
   /** Menus open over the screen; while one is, the screen's input holds back. */
   const layers = createLayers()
@@ -214,7 +226,8 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
       picker: q('[data-smv-picker]'), display: q('[data-smv-display]'), where: q('[data-smv-where]'),
       recordSize: q('[data-smv-record-size]'), more: q('[data-smv-more]'),
     },
-    stream, status, input, stage, foot, icon, layers, narrow: () => roomOf() !== 'wide',
+    stream, status, input, stage, foot, icon, layers, decodes, terminal: options.terminal ?? false, onShow: () => setActive(true),
+    narrow: () => roomOf() !== 'wide',
     placement: () => placement, onPlace: options.onPlace, pageHref: options.pageHref, onClose: options.onClose,
     device: options.device, onDevice: options.onDevice,
     onSettings: (view) => look.choose(view.settings.find((setting) => setting.path === APPEARANCE_PATH)?.value),
@@ -232,6 +245,22 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
     }) : null
   watch?.observe(el)
 
+  /** Connect, or let the device's screen go: the device goes on, and the view says that it waits. */
+  function setActive(on: boolean): void {
+    if (on === active || destroyed) return
+    active = on
+    if (on) {
+      void stream.connect()
+      return
+    }
+    input.flushTyped()
+    stream.close()
+    status.stopBootTimer()
+    stream.cancelReconnect()
+    status.say(said.hidden())
+    controls.paint()
+  }
+
   return {
     el,
     get device() {
@@ -244,18 +273,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
       return stream.encoding
     },
     connected: () => stream.open,
-    setActive(on) {
-      if (on === active) return
-      active = on
-      if (on) {
-        void stream.connect()
-      } else {
-        input.flushTyped()
-        stream.close()
-        status.stopBootTimer()
-        stream.cancelReconnect()
-      }
-    },
+    setActive,
     setPlacement(next) {
       placement = next
       layOut()

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { behind } from '../test-support/viewer-harness'
+import { behind, said } from '../test-support/viewer-harness'
 import { FakeSocket } from '../test-support/fake-socket'
 import { APP_ID, EXCHANGE_PATH, addressOf, boot, exchange, readPlace, start, type PageEnv } from './main'
 
@@ -94,18 +94,42 @@ describe('boot', () => {
     const root = document.createElement('div')
     expect(await boot(root, env('/elsewhere', '', vi.fn()).page)).toBeNull()
     expect(root.textContent).toBe('This is not a SimMirror viewer address.')
-    expect(await boot(root, env('/viewer/demo', '', vi.fn()).page)).toBeNull()
-    expect(root.textContent).toContain('sim-mirror open')
-    expect(await boot(root, env('/embed/demo', '', vi.fn()).page)).toBeNull()
-    expect(root.textContent).toContain('Reload the page that shows this frame.')
+    root.replaceChildren()
+    const page = await boot(root, env('/viewer/demo', '', vi.fn()).page)
+    await flush()
+    expect(said(page!)).toBe('This link was used already | Each one opens once. Ask for a new one in the terminal. | sim-mirror open | Copy the command')
+    page!.destroy()
+    // In a page somebody else made there is no terminal to ask in.
+    const frame = await boot(root, env('/embed/demo', '', vi.fn()).page)
+    await flush()
+    expect(said(frame!)).toBe('This link was used already | Each one opens once. Load the page that shows this again.')
+    frame!.destroy()
   })
 
   it('takes the code out of the address before spending it, and says why when it cannot be spent', async () => {
     const root = document.createElement('div')
     const { page, replaceState } = env('/viewer/demo', '#code=spent', server('c0de'))
-    expect(await boot(root, page)).toBeNull()
+    const view = await boot(root, page)
+    await flush()
     expect(replaceState).toHaveBeenCalledWith(null, '', '/viewer/demo')
-    expect(root.textContent).toBe('invalid or expired code. Open the viewer again with `sim-mirror open`.')
+    expect(said(view!)).toContain('This link was used already')
+    view!.destroy()
+  })
+
+  it('asks again with the same code when nobody answered, since it was not spent', async () => {
+    const root = document.createElement('div')
+    document.body.appendChild(root)
+    const there = server('c0de')
+    const fetcher = vi.fn().mockRejectedValueOnce(new TypeError('Failed to fetch')).mockImplementation(there)
+    const view = await boot(root, env('/viewer/demo', '#code=c0de', fetcher).page)
+    await flush()
+    expect(said(view!)).toBe('SimMirror does not answer | It stopped, or this Mac was restarted. Your devices are as they were. '
+      + '| sim-mirror open | Copy the command | Try again')
+    expect(view!.el.querySelector('[data-blank]')).not.toBeNull()
+    root.querySelector<HTMLButtonElement>('.smv-blank [data-smv="start"]')!.click()
+    await flush()
+    expect(root.querySelectorAll('.smv')).toHaveLength(1)
+    expect(FakeSocket.last().url).toContain('/api/v1/scopes/demo/screen?ticket=tk')
   })
 
   it('opens the scope’s viewer with the token its ticket was spent for', async () => {
@@ -207,8 +231,10 @@ describe('start', () => {
     document.body.appendChild(root)
     vi.stubGlobal('fetch', server('c0de'))
     window.history.replaceState(null, '', '/viewer/demo#code=wrong')
-    expect(await start(document, window)).toBeNull()
-    expect(root.textContent).toContain('invalid or expired code')
+    const spent = await start(document, window)
+    await flush()
+    expect(said(spent!)).toContain('This link was used already')
+    spent!.destroy()
     expect(window.location.hash).toBe('')
     window.history.replaceState(null, '', '/viewer/demo#code=c0de')
     const view = await start()

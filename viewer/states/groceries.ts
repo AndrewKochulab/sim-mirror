@@ -17,7 +17,7 @@ export interface Scene {
   /** A status bar for a demo: 9:41, everything full. */
   demo: boolean
   /** Something over the page. */
-  over: 'ask' | 'menu' | 'keyboard' | null
+  over: 'ask' | 'menu' | 'keyboard' | 'paste' | null
   /** What has been typed into the field. */
   typed: string
   /** How far the list is scrolled, and how near the map is. */
@@ -197,18 +197,23 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h:
   }
 
   function ask(): void {
+    if (scene.over === 'paste') return question(['“Groceries” would like to', 'paste from Mac'], 'Do you want to allow this?', ['Don’t allow', 'Allow paste'])
+    question(['Allow “Groceries” to use', 'your location?'], 'It shows the shops near you.', ['Don’t allow', 'Allow once'])
+  }
+
+  function question(title: readonly [string, string], why: string, answers: readonly [string, string]): void {
     box(0, 0, w, h, 0, 'rgba(0, 0, 0, .32)')
     const bw = Math.min(330, w - 36)
     const x = (w - bw) / 2
     const y = (h - 214) / 2
     box(x, y, bw, 214, 26, ink.card)
-    middle('Allow “Groceries” to use', w / 2, y + 40, 17, ink.words, 650)
-    middle('your location?', w / 2, y + 62, 17, ink.words, 650)
-    middle('It shows the shops near you.', w / 2, y + 90, 14, ink.quiet)
+    middle(title[0], w / 2, y + 40, 17, ink.words, 650)
+    middle(title[1], w / 2, y + 62, 17, ink.words, 650)
+    middle(why, w / 2, y + 90, 14, ink.quiet)
     box(x + 16, y + 150, bw / 2 - 21, 46, 13, scene.dark ? '#2a3230' : '#e9ecea')
-    middle('Don’t allow', x + 16 + (bw / 2 - 21) / 2, y + 179, 15, ink.words)
+    middle(answers[0], x + 16 + (bw / 2 - 21) / 2, y + 179, 15, ink.words)
     box(x + bw / 2 + 5, y + 150, bw / 2 - 21, 46, 13, ink.main)
-    middle('Allow once', x + bw / 2 + 5 + (bw / 2 - 21) / 2, y + 179, 15, ink.onMain, 600)
+    middle(answers[1], x + bw / 2 + 5 + (bw / 2 - 21) / 2, y + 179, 15, ink.onMain, 600)
   }
 
   function menu(): void {
@@ -268,7 +273,7 @@ export function paint(ctx: CanvasRenderingContext2D, scene: Scene, w: number, h:
   box(0, 0, w, h, 0, ink.ground)
   const pages: Record<Page, () => void> = { lists, list, home, lock, recents, shops }
   pages[scene.page]()
-  if (scene.over === 'ask') ask()
+  if (scene.over === 'ask' || scene.over === 'paste') ask()
   if (scene.over === 'menu') menu()
   if (scene.over === 'keyboard') keyboard()
   shell()

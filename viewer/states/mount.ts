@@ -77,16 +77,21 @@ export function mount(host: HTMLElement, state: State, { look, form }: { look: L
     pageHref: '#',
     onClose: SIZES[form].placement === 'dock' ? () => undefined : undefined,
     canDecodeH264: () => false,
+    terminal: state.terminal,
+    device: state.pinned,
   })
   view.setActive(true)
   // This page is looked at with a pointer, whichever form it draws.
   view.el.toggleAttribute('data-touch', form === 'touch')
+  // A server that starts nothing does not say how to look either.
+  if (state.refused) view.el.dataset.look = look
   const hand = createHand(view.el.querySelector<HTMLElement>('[data-smv-hands]')!)
   return {
     view,
     server,
     stands: (async () => {
       await wait(0)
+      if (state.left) view.setActive(false)
       for (const step of state.press ?? []) {
         if (typeof step === 'object' && 'into' in step) await type(view.el, step.into, step.type)
         else await press(view.el, [step].flat())

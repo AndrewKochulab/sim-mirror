@@ -470,9 +470,12 @@ class HostCopy:
         those there are to choose from, each a name with its UDID; `more` is how many are not named."""
         said = f"No device is chosen for this {self.scope_noun}, and none is started unasked (device.unchosen)."
         if not devices:
-            return f"{said} There is none here to choose: connect one, or make a simulator in Xcode."
+            return Reason(
+                f"{said} There is none here to choose: connect one, or make a simulator in Xcode.", "unchosen"
+            )
         rest = f"\n… and {more} more" if more else ""
-        return "\n".join([f"{said} Choose one by its udid -- an agent with sim_device choose:", *devices]) + rest
+        listed = "\n".join([f"{said} Choose one by its udid -- an agent with sim_device choose:", *devices])
+        return Reason(listed + rest, "unchosen")
 
     def works_on(self, title: str, seconds: int) -> str:
         """Said first in an answer from a device another live agent works on, whose last call was `seconds` ago."""

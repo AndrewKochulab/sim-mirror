@@ -10,6 +10,8 @@ import {
   CAPABILITIES, type Capability, type Device, type ServerHello, type Started,
 } from '../src/protocol.generated'
 import type { SimMirrorTransport } from '../src/transport'
+import { lucideSvg } from '../src/icons'
+import { createPutAway } from '../src/put-away'
 import { createViewer, type ViewerOptions } from '../src/viewer'
 
 /** Timers and the date are faked. */
@@ -30,8 +32,8 @@ export const loaded = async () => {
 export const FULL: Capability[] = CAPABILITIES.filter((capability) => capability !== 'build_preview' && capability !== 'input_pointer')
 export const VIEW_ONLY: Capability[] = ['lifecycle', 'device_list', 'appearance', 'screenshot', 'stream_jpeg']
 export const HELLO: ServerHello = {
-  type: 'hello', v: 1, server: 'sim-mirror/0.1.0', encodings: ['h264', 'jpeg'], connector: 'idb', capabilities: FULL,
-  fallback_reason: null,
+  type: 'hello', v: 1, server: 'sim-mirror/0.1.0', encodings: ['jpeg'], connector: 'idb', capabilities: FULL,
+  fallback_reason: null, fallback_code: null,
 }
 
 export const DEVICE: Device = {
@@ -43,10 +45,18 @@ export const DEVICE: Device = {
 
 export function started(device: Device | null = { ...DEVICE, state: 'booting', since_ms: 2000 }): Started {
   return {
-    enabled: true, reason: null, device, stream: { encoding: 'auto', fps: 30 }, cursor: { enabled: true, lead_ms: 250 },
+    enabled: true, reason: null, code: null, about: null, device, stream: { encoding: 'auto', fps: 30 }, cursor: { enabled: true, lead_ms: 250 },
     viewer: { appearance: 'auto' },
-    connector: 'idb', capabilities: FULL, fallback_reason: null, default_udid: null, ticket: 'tk',
+    connector: 'idb', capabilities: FULL, fallback_reason: null, fallback_code: null, default_udid: null, ticket: 'tk',
   }
+}
+
+/** What a note by itself is made with: nothing was put away before. */
+export const NOTE = {
+  icon: lucideSvg,
+  putAway: createPutAway(() => {
+    throw new Error('nothing is kept')
+  }),
 }
 
 export type Calls = Partial<Record<keyof SimMirrorTransport, unknown>>
@@ -99,7 +109,14 @@ export function setup(overrides: SetupOptions = {}) {
 }
 
 export const socket = () => FakeSocket.last()
-export const said = (view: { el: HTMLElement }) => view.el.querySelector<HTMLElement>('[data-smv-empty]')!.textContent
+/** What stands in place of the picture: its sentence, what it means and its buttons, one after another. */
+export const said = (view: { el: HTMLElement }) =>
+  [...view.el.querySelectorAll('[data-smv-say]:not([hidden]) :is(strong, span, .smv-btn), '
+    + '[data-smv-blank]:not([hidden]) :is(strong, p, code, .smv-btn)')].map((part) => part.textContent).join(' | ')
+/** What the note over the device says, the same way; empty when there is none. */
+export const noted = (view: { el: HTMLElement }) =>
+  [...view.el.querySelectorAll('[data-smv-note]:not([hidden]) :is(strong, p > span, .smv-btn, .smv-note-body p)')]
+    .map((part) => part.textContent).join(' | ')
 
 /** Open what is behind the dots, and answer the row that does this -- null when it is not offered. */
 export function behind(view: { el: HTMLElement }, action: string): HTMLButtonElement | null {

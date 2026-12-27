@@ -4,9 +4,12 @@
  * an Android phone. A real device is never started or shut down by SimMirror, only shown and let go; a simulator and an
  * emulator run on this Mac, and are.
  */
-import type { Connection, Device, DeviceChoice, PanelButton } from './protocol.generated'
+import type { Connection, Device, DeviceKind, PanelButton } from './protocol.generated'
 
-type Described = Pick<Device | DeviceChoice, 'kind' | 'connection'>
+interface Described {
+  kind: DeviceKind | null
+  connection: Connection | null
+}
 
 /** The buttons a device can press when its server does not say: Home and Lock, as the toolbar always had. */
 export const DEFAULT_BUTTONS: readonly PanelButton[] = ['home', 'lock']

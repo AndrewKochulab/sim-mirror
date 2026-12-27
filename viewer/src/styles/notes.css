@@ -1,53 +1,106 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The note over the screen (note.ts, touch-setup.ts). */
+/* What the viewer says (reasons.ts): over the device while its picture is there, on its dark screen while it is not, and
+   on the empty stage where there is no device to draw. */
 
-/* -- The note (note.ts): a recording kept, a display change made or refused. It stands over the device and takes its
-   room there, so it covers nothing. Its words and buttons sit in a body beside the close button, never under it: the
-   button is in the note's own row, so it stays whole and inside on a one-line note, and a long word -- a path, an
-   identifier -- wraps rather than running out of the note. A note taller than half the stage scrolls its body, with the
-   close button still in reach. */
+/* -- The buttons that lead on, the one that helps last. */
+.smv-ways {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+
+.smv a.smv-btn {
+  display: inline-grid;
+  place-items: center;
+  text-decoration: none;
+}
+
+.smv-btn[data-look="main"] {
+  color: var(--smv-on-accent);
+  background: var(--smv-accent);
+}
+
+.smv-btn[data-look="main"]:hover {
+  background: color-mix(in oklab, var(--smv-accent) 90%, white);
+}
+
+/* -- The note (note.ts). It stands over the device and takes its room there, so it covers nothing. A long word -- a path,
+   an identifier -- wraps rather than running out of it. In a note taller than half the stage the words scroll, with the
+   buttons and the cross still in reach. */
 .smv-note {
   position: relative;
   z-index: 6;
   display: flex;
   flex: none;
-  align-items: stretch;
+  align-items: center;
   gap: 12px;
   width: max-content;
   max-width: min(600px, calc(100% - 24px));
   max-height: 50%;
   margin: 12px auto 0;
-  padding: 5px 8px 5px 15px;
+  padding: 9px 10px 9px 15px;
   border-radius: 15px;
   background: color-mix(in oklab, var(--smv-surface) 94%, transparent);
   backdrop-filter: blur(20px);
   box-shadow: inset 0 0 0 1px var(--smv-border), var(--smv-shadow);
-  animation: smv-fade 200ms linear;
+  animation: smv-note 260ms var(--smv-ease);
 }
 
-.smv:not([data-room="wide"]) .smv-note {
-  width: auto;
-  max-width: none;
-  margin: 10px 10px 0;
+.smv-note > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: var(--smv-text-muted);
 }
 
+.smv-note[data-tone="need"] > svg { color: var(--smv-warning); }
+.smv-note[data-tone="bad"] > svg { color: var(--smv-danger); }
+
+.smv-note > p {
+  display: grid;
+  flex: 1;
+  align-content: safe center;
+  align-self: stretch;
+  min-width: 0;
+  margin: 0;
+  overflow-y: auto;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+
+.smv-note strong { font-weight: var(--smv-weight-medium); }
+
+/* One sentence is read, not looked for. */
+.smv-note strong:only-child { font-weight: inherit; }
+
+.smv-note > p > span {
+  color: var(--smv-text-muted);
+  font-size: var(--smv-font-size-small);
+}
+
+.smv-note .smv-btn {
+  flex: none;
+  min-height: 32px;
+  padding-block: 0;
+  white-space: nowrap;
+}
+
+/* What another part of the viewer writes into it: a recording kept, with its files (recording-control.ts). */
 .smv-note-body {
   display: flex;
   flex: 1 1 auto;
   flex-wrap: wrap;
-  align-content: flex-start;
   align-items: center;
+  align-self: stretch;
   gap: var(--smv-space-2) var(--smv-space-4);
   min-width: 0;
-  min-height: 0;
-  /* As tall as the close button, so one line sits level with it. */
-  padding: var(--smv-space-3) 0;
   overflow-y: auto;
   overflow-wrap: anywhere;
   overscroll-behavior: contain;
 }
 
-.smv-note p {
+.smv-note-body p {
   flex: 1 1 100%;
   min-width: 0;
   margin: 0;
@@ -55,14 +108,154 @@
 
 .smv-note-body .smv-btn {
   max-width: 100%;
+  white-space: normal;
+}
+
+.smv-note .smv-note-close { align-self: flex-start; }
+
+/* Without room beside them, the buttons stand under the words. */
+.smv:not([data-room="wide"]) .smv-note {
+  flex-wrap: wrap;
+  width: auto;
+  max-width: none;
+  margin: 10px 10px 0;
+}
+
+.smv:not([data-room="wide"]) .smv-note > p { flex-basis: calc(100% - 70px); }
+.smv:not([data-room="wide"]) .smv-note:has(> .smv-ways):has(> .smv-note-close) > .smv-ways { order: 1; }
+.smv:not([data-room="wide"]) .smv-note > .smv-ways { flex: 1 1 100%; }
+.smv:not([data-room="wide"]) .smv-note .smv-btn { flex: 1; }
+
+/* -- On the device's screen, while it shows nothing: the screen is dark, whatever the view's own look, and what stands on
+   it is as large as the rest of the device is drawn. */
+.smv-say {
+  --s: var(--smv-scale, 1);
+  position: absolute;
+  inset: var(--edge);
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: calc(4px * var(--s));
+  padding: calc(24px * var(--s));
+  overflow: hidden auto;
+  border-radius: var(--in);
+  color: #eef0f1;
+  background: #0b0d0e;
+  box-shadow: 0 0 0 calc(4px * var(--s)) #050606;
+  font-size: max(11px, calc(14px * var(--s)));
+  line-height: 1.45;
+  text-align: center;
   overflow-wrap: anywhere;
+  animation: smv-fade 240ms linear;
 }
 
-/* Set up touch (touch-setup.ts): its lines and button sit in the note as the note's own do. */
-.smv-touch {
-  display: contents;
+.smv-say strong {
+  font-size: max(12px, calc(16px * var(--s)));
+  font-weight: 600;
 }
 
-.smv-note .smv-note-close {
-  align-self: flex-start;
+.smv-say > span {
+  max-width: 26ch;
+  color: #9ba3a8;
+}
+
+.smv-say .smv-spin {
+  width: calc(24px * var(--s));
+  height: calc(24px * var(--s));
+  margin-bottom: calc(12px * var(--s));
+  border-color: #333a3e;
+  border-top-color: #fff;
+}
+
+.smv-line {
+  display: block;
+  width: calc(116px * var(--s));
+  height: 4px;
+  margin-bottom: calc(16px * var(--s));
+  overflow: hidden;
+  border-radius: 2px;
+  background: #2c3236;
+}
+
+.smv-line u {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: #fff;
+  transform: scaleX(0.05);
+  transform-origin: 0 50%;
+  transition: transform 900ms linear;
+}
+
+.smv-say .smv-ways {
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: calc(16px * var(--s));
+}
+
+.smv-say .smv-btn:not([data-look="main"]) {
+  color: #eef0f1;
+  background: #262c30;
+}
+
+/* -- On the empty stage. The one tab there would name no device either. */
+.smv:has(.smv-stage[data-blank]) :is(.smv-one, .smv-opened:only-child) { display: none; }
+
+.smv-blank {
+  display: grid;
+  flex: 1;
+  place-content: center;
+  justify-items: center;
+  gap: 6px;
+  min-height: 0;
+  padding: 24px;
+  overflow: auto;
+  text-align: center;
+}
+
+.smv-blank > svg {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 8px;
+  color: var(--smv-text-quiet);
+  stroke-width: 1.5;
+}
+
+.smv-blank strong {
+  font-size: 18px;
+  font-weight: var(--smv-weight-strong);
+  letter-spacing: -0.01em;
+}
+
+.smv-blank p {
+  max-width: 42ch;
+  margin: 0;
+  color: var(--smv-text-muted);
+}
+
+.smv-blank code {
+  margin-top: 8px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--smv-text) 6%, transparent);
+  font: 400 13px var(--smv-font-mono);
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.smv-blank .smv-ways {
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 14px;
+}
+
+:is(.smv-note, .smv-say, .smv-blank)[hidden] { display: none; }
+
+@keyframes smv-note {
+  from { opacity: 0; transform: translateY(-10px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv-note { animation-name: smv-fade; }
+  .smv-line u { transition: none; }
 }

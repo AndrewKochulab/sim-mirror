@@ -42,6 +42,7 @@ describe.each(LOOKS)('in %s', (look) => {
       const state = stateOf(id)!
       drawn = mount(host, state, { look, form })
       await drawn.stands
+      expect(drawn.view.el.querySelectorAll('[data-smv-note] .smv-btn').length).toBeLessThanOrEqual(2)
       if (!state.refused) expect(drawn.view.device?.name).toBe(state.device?.name ?? 'iPhone 17 Pro')
       expect(drawn.view.el.dataset.look).toBe(look)
       expect(drawn.view.el.querySelector('[part="stage"]')).not.toBeNull()
@@ -126,7 +127,7 @@ describe('the drawn app', () => {
 
   it.each(['lists', 'list', 'home', 'lock', 'recents', 'shops'] as const)('paints %s on every device', (page) => {
     for (const shell of ['iphone', 'ipad', 'android', 'mac'] as const) {
-      for (const over of ['ask', 'menu', 'keyboard', null] as const) {
+      for (const over of ['ask', 'menu', 'keyboard', 'paste', null] as const) {
         for (const [w, h] of [[402, 874], [874, 402]]) {
           paint(ctx, { ...SCENE, shell, page, over, dark: shell === 'mac', demo: true, volume: 0.4 }, w, h)
         }

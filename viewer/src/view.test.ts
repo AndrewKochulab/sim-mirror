@@ -179,7 +179,7 @@ describe('where it is', () => {
 describe('everything else', () => {
   it('puts what was copied here into the device, in pieces it takes, or says why not', async () => {
     const readText = vi.fn(async () => 'x'.repeat(TEXT_MAX_CHARS + 1))
-    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { clipboard: { readText } }))
+    vi.stubGlobal('navigator', { clipboard: { readText }, platform: '' })
     const { $, view } = await page()
     const paste = async () => {
       behind(view, 'paste')!.click()

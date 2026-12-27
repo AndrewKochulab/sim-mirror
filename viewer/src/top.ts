@@ -9,7 +9,7 @@
  */
 import { escapeHTML } from './escape'
 import type { IconName, IconRenderer } from './icons'
-import type { Device, DeviceKind, DeviceState } from './protocol.generated'
+import type { Connection, Device, DeviceKind, DeviceState } from './protocol.generated'
 import { shapeOf } from './stage'
 
 /** A device open in this view. */
@@ -20,6 +20,7 @@ export interface OpenDevice {
   udid: string | null
   name: string
   kind: DeviceKind | null
+  connection: Connection | null
   tablet: boolean
   state: DeviceState
   recording: boolean
@@ -31,6 +32,7 @@ export const NO_NAME = 'iOS Simulator'
 export function opened(pin: string | null, device: Device | null): OpenDevice {
   return {
     pin, udid: device?.udid ?? pin, name: device?.name ?? NO_NAME, kind: device?.kind ?? null,
+    connection: device?.connection ?? null,
     tablet: device?.screen ? shapeOf(device, device.screen.points) === 'tablet' : false,
     state: device?.state ?? 'stopped', recording: Boolean(device?.recording),
   }

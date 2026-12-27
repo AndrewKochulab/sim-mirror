@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, expect, it, vi } from 'vitest'
 import { DEVICE } from '../test-support/viewer-harness'
-import { createStage, scaleOf, shapeOf, type Room } from './stage'
+import { createStage, pointsOf, scaleOf, shapeOf, type Room } from './stage'
 
 const PHONE = { w: 402, h: 874 }
 
@@ -13,6 +13,12 @@ it('knows a device’s shape from its screen, whichever way it lies', () => {
     .toEqual(['phone', 'phone', 'square-phone', 'tablet', 'tablet'])
   expect([of(412, 915, 'android'), of(800, 1280, 'android'), of(300, 200, 'mac')]).toEqual(['android', 'tablet', 'mac'])
   expect(shapeOf(null, PHONE)).toBe('phone')
+})
+
+it('stands one that has not said how large its screen is as the newest of its kind', () => {
+  const of = (kind: 'simulator' | 'android' | 'mac' | null, name = '') => shapeOf({ kind }, pointsOf({ kind, name }))
+  expect([of('simulator'), of('android'), of('mac'), of('simulator', 'iPad Air'), shapeOf(null, pointsOf(null))])
+    .toEqual(['phone', 'android', 'mac', 'tablet', 'phone'])
 })
 
 it('draws a device as large as the room lets it be, never larger than it is unless asked, and never as a dot', () => {

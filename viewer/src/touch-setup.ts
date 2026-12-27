@@ -1,107 +1,127 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Set up touch: a real device that cannot be touched yet is set up once by a person, from the note over the screen.
+ * Set up touch: a real device that cannot be touched yet, or an Android one that is slow, is set up once by a person.
  *
- * The server says how it stands (`TouchSetup`): what is in the way, and what a person can do about it -- set it up,
- * try again, or open the settings where WebDriverAgent and the signing team are. Setting up builds WebDriverAgent on
- * the Mac, which takes a minute or two the first time; the note follows it until it is done, and the screen socket
- * restarts with a device that can be touched.
+ * While such a device is shown, the server is asked how it stands (`TouchSetup`), which stands in the note over it
+ * (`standing.ts`). A person sets it up in a dialog, loaded the first time. Building takes a minute or two, so it is asked
+ * about again until it is done, and the screen socket then restarts with a device that can be touched.
  */
-import { escapeHTML } from './escape'
-import type { Note } from './note'
-import type { TeamSource, TouchSetup } from './protocol.generated'
+import type { Dialog } from './dialog'
+import type { IconRenderer } from './icons'
+import { loadPlaces } from './load-places'
+import type { Layers } from './popover'
+import type { Device, TouchSetup } from './protocol.generated'
 import type { SimMirrorTransport } from './transport'
 
 const POLL_MS = 3000
-const FROM: Readonly<Record<TeamSource, string>> = {
-  project: "the project's own team", setting: 'real_devices.team_id', mac: 'the only team on this Mac',
-}
 
 export type TouchTransport = Required<Pick<SimMirrorTransport, 'touch' | 'setUpTouch'>>
 
 export interface TouchSetupOptions {
-  /** The note's element, where the setup's buttons are. */
-  noteEl: HTMLElement
-  note: Note
+  root: HTMLElement
+  icon: IconRenderer
+  layers: Layers
   transport: TouchTransport
-  /** Open the settings where WebDriverAgent and its team are set; absent where no settings are offered. */
-  openSettings?(): void
+  /** Told each time the server says how it stands. */
+  onChange(): void
+  /** Say what could not be asked or done. */
+  tell(message: string): void
 }
 
 export interface TouchSetupControl {
-  /** Say how touching the device stands, with what a person can do about it. */
-  open(): Promise<void>
+  /** How touching the device shown stands: `asked` until the server said, null for one it is not asked about. */
+  readonly setup: TouchSetup | 'asked' | null
+  /** Ask about this device while it is shown; null for one that needs nothing. */
+  follow(device: Device | null): void
+  /** Set it up in a dialog, or see how far it is. */
+  open(from: HTMLElement, device: Device): Promise<void>
+  /** Try once more what a person has put right on the device. */
+  again(): Promise<void>
   destroy(): void
 }
 
-/** How touching the device stands, as the note shows it, with a button for what a person can do next. */
-export function touchMarkup(setup: TouchSetup, settings: boolean): string {
-  const button = (action: string, label: string) =>
-    `<button type="button" class="smv-btn" data-smv-touch="${action}">${label}</button>`
-  const message = setup.state === 'ready' ? 'This device can be touched.'
-    : setup.state === 'not_needed' ? 'There is nothing to set up: a simulator is touched as it is.'
-      : setup.message || 'Touch is being set up.'
-  const team = setup.team && setup.team_from
-    ? `<p>Signed by team ${escapeHTML(setup.team)}: ${FROM[setup.team_from]}.</p>` : ''
-  const next = setup.state === 'offer' ? button('set-up', 'Set up touch')
-    : setup.state === 'failed' ? button('set-up', 'Try again')
-      : (setup.state === 'needs_team' || setup.state === 'off') && settings ? button('settings', 'Open settings')
-        : ''
-  return `<div class="smv-touch" data-smv-touch-note data-state="${setup.state}"><p>${escapeHTML(message)}</p>`
-    + `${team}${next}</div>`
-}
-
 export function createTouchSetup(options: TouchSetupOptions): TouchSetupControl {
-  const { noteEl, note, transport } = options
+  const { transport, icon } = options
+  let device: Device | null = null
+  let setup: TouchSetup | 'asked' | null = null
   let timer: number | null = null
+  let asked = false
+  let dialog: Dialog | null = null
+  let content: ((state: TouchSetup) => Parameters<Dialog['draw']>[0]) | null = null
 
-  function stopFollowing(): void {
+  function rest(): void {
     if (timer !== null) window.clearTimeout(timer)
     timer = null
   }
 
-  /** Whether the note still shows the setup, rather than something since. */
-  const showing = () => !noteEl.hidden && noteEl.querySelector('[data-smv-touch-note]') !== null
-
-  function show(setup: TouchSetup): void {
-    note.show(touchMarkup(setup, options.openSettings !== undefined))
-    stopFollowing()
-    if (setup.state === 'building' || setup.state === 'starting') {
-      timer = window.setTimeout(() => void follow(), POLL_MS)
-    }
+  function redraw(): void {
+    if (content && setup && setup !== 'asked') dialog!.draw(content(setup))
   }
 
-  async function ask(call: () => Promise<TouchSetup>): Promise<void> {
+  function heard(next: TouchSetup): void {
+    setup = next
+    rest()
+    if (next.state === 'building' || next.state === 'starting') timer = window.setTimeout(() => void ask(transport.touch), POLL_MS)
+    redraw()
+    options.onChange()
+  }
+
+  /** Ask or tell the server; what it answers about a device no longer shown says nothing. */
+  async function ask(call: () => Promise<TouchSetup>, quiet = true): Promise<void> {
+    const about = device?.udid
     try {
-      show(await call())
+      const next = await call()
+      if (about === device?.udid) heard(next)
     } catch (error) {
-      stopFollowing()
-      note.sayText((error as Error).message || 'Touch could not be set up.')
+      rest()
+      if (about === device?.udid && setup === 'asked') {
+        setup = null
+        options.onChange()
+      }
+      if (!quiet) options.tell((error as Error).message || 'Touch could not be set up.')
     }
   }
 
-  async function follow(): Promise<void> {
-    timer = null
-    if (showing()) await ask(() => transport.touch())
+  async function setUp(): Promise<void> {
+    if (asked) return
+    asked = true
+    redraw()
+    await ask(transport.setUpTouch, false)
+    asked = false
+    redraw()
   }
-
-  const onNote = (event: Event) => {
-    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-smv-touch]')
-    if (!target) return
-    if (target.dataset.smvTouch === 'settings') {
-      note.hide()
-      options.openSettings?.()
-    } else {
-      void ask(() => transport.setUpTouch())
-    }
-  }
-  noteEl.addEventListener('click', onNote)
 
   return {
-    open: () => ask(() => transport.touch()),
+    get setup() {
+      return setup
+    },
+    follow(next) {
+      if (next?.udid === device?.udid) return
+      device = next
+      setup = next && 'asked'
+      rest()
+      if (next) void ask(transport.touch)
+    },
+    async open(from, shown) {
+      device = shown
+      try {
+        const [places, now] = await Promise.all([loadPlaces(options.root), transport.touch()])
+        heard(now)
+        content = (state) => places.touchDialog({ setup: state, device: shown, asked, icon, setUp: () => void setUp() })
+        dialog ??= places.createDialog({
+          root: options.root, icon, layers: options.layers, onClose: () => {
+            content = null
+          },
+        })
+        dialog.open(from, content(now))
+      } catch (error) {
+        options.tell((error as Error).message || 'Touch could not be set up.')
+      }
+    },
+    again: setUp,
     destroy() {
-      stopFollowing()
-      noteEl.removeEventListener('click', onNote)
+      rest()
+      dialog?.destroy()
     },
   }
 }
