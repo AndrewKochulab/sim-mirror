@@ -83,7 +83,7 @@ from sim_mirror.seams import (
 )
 from sim_mirror.storage.app_support import helpers_dir
 from sim_mirror.storage.claims import Claims
-from sim_mirror.tools.context import ToolContext
+from sim_mirror.tools.context import NOT_RUNNING, ToolContext
 from sim_mirror.tools.registry import ToolRegistry
 from sim_mirror.tools.results import Result, refused
 from sim_mirror.web.content import WebContent
@@ -538,7 +538,7 @@ class Runtime:
             return refused(why, "not_allowed", fields=True)
         instance = self.manager.instance(scope, udid)
         if instance is None or instance.session is None:
-            return refused("the device is not running; start it first", "unavailable", fields=True)
+            return refused(NOT_RUNNING, "unavailable", fields=True)
         caller = Caller(scope, key=f"person:{scope.id}", title=PERSON, person=True)
         context = dataclasses.replace(
             self.tool_context(caller), fields=True, named=instance.udid, per_agent=False, selections=None

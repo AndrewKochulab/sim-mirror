@@ -5,8 +5,10 @@ An app that crashes on a simulator is reported by the Mac's own crash reporter, 
 folder (``~/Library/Logs/DiagnosticReports``) as an ``.ips`` file: a first line of JSON naming the app -- its
 ``bundleID``, ``app_name`` and ``timestamp``, and its ``platform`` a simulator's (`SIMULATED_PLATFORMS`), or
 ``is_simulated`` set for a system process -- then the report itself, also JSON, whose
-``exception`` says how it ended. `new_reports` reads only those first lines, and the exception, of the files written
-since a moment, never the stack: a timeline says that a crash happened and where its report is, not what is in it.
+``exception`` says how it ended, and whose ``coalitionName`` and ``procPath`` say which simulator it ran on.
+`new_reports` reads only those of the files written since a moment, never the stack: a timeline says that a crash
+happened and where its report is, not what is in it. The folder is the whole Mac's, so who asks about one simulator
+names it, and is told of no other's apps.
 
 ``SIM_MIRROR_CRASH_REPORTS_DIR`` moves the folder, which is how tests keep away from the Mac's real one.
 """
@@ -14,6 +16,7 @@ since a moment, never the stack: a timeline says that a crash happened and where
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,16 +28,25 @@ REPORTS_MAX = 20
 SIMULATED_PLATFORMS = frozenset({7, 8, 9, 12})
 #: The most bytes read of a report to find how it ended.
 HEAD_MAX = 64_000
+_UDID = rb"([0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})"
+#: Where a report names its simulator: the group its processes run in, or else the folder its app ran from. Apple writes
+#: a path's slashes escaped.
+_RAN_ON = (
+    re.compile(rb'"coalitionName"\s*:\s*"com\.apple\.CoreSimulator\.SimDevice\.' + _UDID + rb'"'),
+    re.compile(rb'"procPath"\s*:\s*"[^"]*/Devices\\?/' + _UDID + rb"\\?/"),
+)
 
 
 @dataclass(frozen=True)
 class CrashReport:
-    """One crash report: when it was written, on this Mac's clock, the app it is for, how it ended, and where it is."""
+    """One crash report: when it was written, on this Mac's clock, the app it is for, how it ended, where it is, and
+    the simulator it says the app ran on, "" when it does not say."""
 
     at: float
     app: str
     ended: str
     path: Path
+    udid: str = ""
 
 
 def reports_dir(env: Mapping[str, str], home: Path | None = None) -> Path:
@@ -44,15 +56,26 @@ def reports_dir(env: Mapping[str, str], home: Path | None = None) -> Path:
     return (home if home is not None else Path.home()) / "Library" / "Logs" / "DiagnosticReports"
 
 
-def new_reports(folder: Path, since: float, bundle_id: str | None, *, most: int = REPORTS_MAX) -> list[CrashReport]:
-    """The simulated apps' crash reports written in `folder` since `since` -- `bundle_id`'s only, when it names one --
-    oldest first; at most the `most` newest files are looked at."""
+def new_reports(
+    folder: Path,
+    since: float,
+    bundle_id: str | None,
+    *,
+    most: int = REPORTS_MAX,
+    udid: str | None = None,
+    unsaid: bool = False,
+) -> list[CrashReport]:
+    """The simulated apps' crash reports written in `folder` since `since` -- `bundle_id`'s only, when it names one,
+    and the simulator `udid`'s only, with those that do not say theirs when `unsaid` -- oldest first; at most the
+    `most` newest files are looked at."""
     try:
         found = [(path.stat().st_mtime, path) for path in folder.glob("*.ips")]
     except OSError:
         return []
     recent = sorted((entry for entry in found if entry[0] >= since), reverse=True)[:most]
     reports = [report for at, path in recent if (report := _read(path, at, bundle_id)) is not None]
+    if udid is not None:
+        reports = [report for report in reports if report.udid == udid.upper() or (unsaid and not report.udid)]
     return sorted(reports, key=lambda report: report.at)
 
 
@@ -74,7 +97,13 @@ def _read(path: Path, at: float, bundle_id: str | None) -> CrashReport | None:
     app = str(header.get("bundleID") or header.get("app_name") or "")
     if bundle_id is not None and app != bundle_id:
         return None
-    return CrashReport(at, app, _ended(rest), path)
+    return CrashReport(at, app, _ended(rest), path, _ran_on(rest))
+
+
+def _ran_on(body: bytes) -> str:
+    """The UDID of the simulator a report says its app ran on, or "" when it does not say."""
+    named = next((there for pattern in _RAN_ON if (there := pattern.search(body)) is not None), None)
+    return named[1].decode("ascii").upper() if named is not None else ""
 
 
 def _ended(body: bytes) -> str:

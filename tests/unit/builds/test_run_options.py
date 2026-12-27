@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -11,6 +13,7 @@ import pytest
 from tests.unit.builds.test_xcodebuild import SCOPE, Rig
 
 from sim_mirror.build import coverage as measured
+from sim_mirror.build import xcodebuild
 from sim_mirror.build.run_options import RunOptions, reports, run_options
 from sim_mirror.build.runner import BuildRefused
 from sim_mirror.build.xcresult import SuiteSummary, render_tests, suite_summary
@@ -201,6 +204,27 @@ async def test_a_checker_with_nothing_to_say_says_where_it_looked(rig: Rig, tmp_
     _, said = await answer(rig, RunOptions(checker="memory"), log="Testing\n")
     assert "memory checker: no report in the log" in said
     assert reports(tmp_path / "no.log") == ()
+
+
+def test_a_line_an_app_logs_without_end_is_read_only_at_its_start(tmp_path: Path) -> None:
+    log, ends = tmp_path / "test.log", "SUMMARY: ThreadSanitizer: "
+    long = f"{ends}a{' ' * 3_000_000}b\n{'x' * 5000}{ends}deep in a line\n"
+    log.write_text(f"{long}[1:2] {ends} data race A.swift:3 in f  \n{ends}\n")
+    began = time.perf_counter()
+    assert reports(log) == ("a", "data race A.swift:3 in f")
+    assert time.perf_counter() - began < 2, "a line with a long gap once took minutes"
+
+
+async def test_a_log_is_read_beside_the_event_loop(rig: Rig, monkeypatch: pytest.MonkeyPatch) -> None:
+    read_in: list[threading.Thread] = []
+
+    def read(log: Path) -> tuple[str, ...]:
+        read_in.append(threading.current_thread())
+        return reports(log)
+
+    monkeypatch.setattr(xcodebuild, "reports", read)
+    await answer(rig, RunOptions(checker="memory"), log="Testing\n")
+    assert read_in and read_in[0] is not threading.main_thread()
 
 
 # -- until it fails --------------------------------------------------------------------------------------------------
