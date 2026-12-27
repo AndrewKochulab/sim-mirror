@@ -102,6 +102,14 @@ home of its own, without a device. Run the same check here against any SimMirror
 python3 scripts/release_smoke.py -- uvx --refresh sim-mirror@latest
 ```
 
+### Looking at the viewer without a device
+
+`npm run states`, in `viewer/`, opens a page with every state of the viewer, drawn by the viewer's own code on a stand-in
+server: a list, dark and light, wide, narrow and touched by a finger. Each state has an address of its own, such as
+`?state=ready&look=light&form=touch`. `npm run states:build` writes the page into one file, `viewer/states-dist/index.html`,
+that any browser opens. A new part of the viewer brings its states in a file of its own in `viewer/states/groups/`, and the
+tests open each of them.
+
 ## Rules the checks enforce
 
 - **Tests never touch a real Simulator.** No test may start `xcrun`, `xcodebuild`, `idb_companion`, `sim-mirror-helper` or a

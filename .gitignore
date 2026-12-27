@@ -26,6 +26,7 @@ xcuserdata/
 # Node
 node_modules/
 viewer/dist/
+viewer/states-dist/
 viewer/coverage/
 *.tgz
 

@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * A server and a device that are not there: a transport the viewer talks to, and the screen socket it opens, both
+ * answering from a state's own words. Nothing leaves the page. The device's screen is a drawing (`groceries.ts`), sent
+ * as the pictures a server sends.
+ */
+import {
+  CAPABILITIES, PROTOCOL_VERSION, TAG_JPEG, type Capability, type ClientInput, type Device, type DeviceChoice,
+  type Recording, type ScopeStatus, type ServerHello, type SettingsView, type Started,
+} from '../src/protocol.generated'
+import type { SimMirrorTransport } from '../src/transport'
+import { paint, pressed, SCENE, type Scene } from './groceries'
+import type { State } from './state'
+
+/** What an iPhone's simulator can do through the native helper: all but what only a Mac app or an iOS build has. */
+export const EVERYTHING: readonly Capability[] = CAPABILITIES.filter((one) => one !== 'build_preview' && one !== 'input_pointer')
+
+export const IPHONE: Device = {
+  udid: 'A1', name: 'iPhone 17 Pro', runtime: 'iOS 26.5', state: 'ready', reason: null, since_ms: 0, viewers: 1, busy: null,
+  created: true, booted_by_us: true, screen: { points: { w: 402, h: 874 }, pixels: { w: 1206, h: 2622 }, scale: 3 },
+  app_hierarchy: null, kind: 'simulator', connection: null, buttons: ['home', 'lock', 'side', 'siri'], recording: null,
+  appearance: 'light',
+}
+
+/** What the picker lists. */
+export const DEVICES: readonly DeviceChoice[] = [
+  choice('A1', 'iPhone 17 Pro', 'iOS 26.5', { state: 'Booted' }),
+  choice('A2', 'iPhone Air', 'iOS 27.0'),
+  choice('A3', 'iPad mini', 'iOS 26.5'),
+  choice('B1', 'Robin’s iPhone', 'iOS 27.0', { kind: 'physical', connection: 'usb', state: 'Booted' }),
+  choice('B2', 'Kim’s iPhone', 'iOS 26.4', { kind: 'physical', usable: false, detail: 'Not connected' }),
+  choice('C1', 'Pixel 10', 'Android 16', { kind: 'android', state: 'Booted', agents: [{ key: 'codex', title: 'Codex' }] }),
+  choice('C2', 'Galaxy S25', 'Android 15', { kind: 'android', connection: 'usb', state: 'Booted' }),
+  choice('D1', 'Groceries for Mac', 'macOS 26', { kind: 'mac', state: 'Booted' }),
+]
+
+function choice(udid: string, name: string, runtime: string, more: Partial<DeviceChoice> = {}): DeviceChoice {
+  return {
+    udid, name, runtime, state: 'Shutdown', created: false, kind: 'simulator', connection: null, usable: true,
+    detail: null, agents: [], ...more,
+  }
+}
+
+const FILM: Recording = {
+  id: 'r1', device: IPHONE.name, started_at: '2026-03-14T14:12:00Z', duration_ms: 42_000, files: [], notes: [], capture: null,
+}
+const SETTINGS: SettingsView = { scope: 'demo', access: 'write', notice: null, sections: [], settings: [] }
+
+/** How large the pictures are, against the device's points: sharp on a screen with two pixels to each. */
+const SHARP = 2
+const SCHEME = 'stand-in:'
+
+/** The state each socket on this page belongs to, by the ticket its address carries. */
+const desks = new Map<string, StandIn>()
+let tickets = 0
+
+/** One state's server and device. */
+export interface StandIn {
+  readonly transport: SimMirrorTransport
+  /** Everything the viewer sent, for a test. */
+  readonly heard: ClientInput[]
+  hello(): ServerHello
+  /** What a socket says once the two have agreed. */
+  opened(socket: StandInSocket): void
+  input(socket: StandInSocket, message: ClientInput): void
+}
+
+export function createStandIn(state: State): StandIn {
+  let device: Device = { ...IPHONE, ...state.device }
+  let scene: Scene = { ...SCENE, dark: device.appearance === 'dark', ...state.scene }
+  const heard: ClientInput[] = []
+  const capabilities = [...(state.capabilities ?? EVERYTHING)]
+  const connector = state.connector ?? 'native'
+  const standing: Omit<ScopeStatus, 'device'> = {
+    enabled: true, reason: null, stream: { encoding: 'auto', fps: 60 }, cursor: { enabled: true, lead_ms: 250 },
+    viewer: { appearance: 'auto' }, connector, capabilities, fallback_reason: null, default_udid: state.own ?? device.udid,
+  }
+
+  async function picture(socket: StandInSocket): Promise<void> {
+    const points = device.screen?.points
+    const canvas = document.createElement('canvas')
+    const ctx = points ? canvas.getContext('2d') : null
+    // A page that cannot draw -- a test's -- has a device without a picture.
+    if (!points || !ctx) return
+    canvas.width = points.w * SHARP
+    canvas.height = points.h * SHARP
+    ctx.scale(SHARP, SHARP)
+    paint(ctx, scene, points.w, points.h)
+    const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/jpeg', 0.95))
+    if (!blob) return
+    const bytes = new Uint8Array(blob.size + 1)
+    bytes[0] = TAG_JPEG
+    bytes.set(new Uint8Array(await blob.arrayBuffer()), 1)
+    socket.hear(bytes.buffer)
+  }
+
+  function change(socket: StandInSocket, next: { device?: Partial<Device>; scene?: Partial<Scene> }): void {
+    device = { ...device, ...next.device }
+    scene = { ...scene, ...next.scene }
+    if (next.device) socket.hear({ type: 'status', ...device })
+    void picture(socket)
+  }
+
+  const desk: StandIn = {
+    heard,
+    hello: () => ({
+      type: 'hello', v: PROTOCOL_VERSION, server: 'sim-mirror/stand-in', encodings: ['jpeg'], connector, capabilities,
+      fallback_reason: null,
+    }),
+    opened(socket) {
+      socket.hear({ type: 'status', ...device })
+      void picture(socket)
+      for (const message of state.says ?? []) socket.hear(message)
+    },
+    input(socket, message) {
+      heard.push(message)
+      if (message.type === 'button') change(socket, { scene: pressed(scene, message.name) })
+      if (message.type === 'appearance') {
+        const dark = message.mode === 'dark'
+        change(socket, { device: { appearance: message.mode }, scene: { dark } })
+      }
+    },
+    transport: {
+      status: async () => ({ ...standing, device }),
+      start: async () => {
+        if (state.refused) throw new Error(state.refused)
+        const ticket = `${SCHEME}//${++tickets}`
+        desks.set(ticket, desk)
+        return { ...standing, device, ticket } satisfies Started
+      },
+      stop: async () => true,
+      devices: async () => [...(state.devices ?? DEVICES)],
+      choose: async () => undefined,
+      use: () => undefined,
+      socketUrl: (ticket) => ticket,
+      changeDevice: async (change) => `Changed: ${change.action.replaceAll('_', ' ')}.`,
+      startRecording: async () => ({ id: 'r1', since_ms: 0, by: 'You', max_ms: 600_000 }),
+      stopRecording: async () => ({ ...FILM, rendering: true }),
+      recordings: async () => ({ recordings: [], recording: device.recording, finishing: [] }),
+      recordingFile: async () => new Blob([]),
+      settings: async () => SETTINGS,
+      changeSettings: async () => SETTINGS,
+      ...state.transport,
+    },
+  }
+  return desk
+}
+
+/** The screen socket of a stand-in: it opens by itself, says hello, and speaks for its state. */
+export class StandInSocket {
+  static readonly CONNECTING = 0
+  static readonly OPEN = 1
+  static readonly CLOSING = 2
+  static readonly CLOSED = 3
+
+  readyState: number = StandInSocket.CONNECTING
+  binaryType: BinaryType = 'blob'
+  onopen: (() => void) | null = null
+  onmessage: ((event: { data: unknown }) => void) | null = null
+  onclose: ((event: { code: number; reason: string }) => void) | null = null
+  readonly #desk: StandIn | undefined
+
+  constructor(readonly url: string) {
+    this.#desk = desks.get(url)
+    desks.delete(url)
+    queueMicrotask(() => {
+      if (this.readyState !== StandInSocket.CONNECTING || !this.#desk) return
+      this.readyState = StandInSocket.OPEN
+      this.onopen?.()
+      this.hear(this.#desk.hello())
+    })
+  }
+
+  /** A message to the viewer: bytes as they are, anything else as JSON. Nothing after it closed. */
+  hear(payload: object | ArrayBuffer): void {
+    if (this.readyState !== StandInSocket.OPEN) return
+    this.onmessage?.({ data: payload instanceof ArrayBuffer ? payload : JSON.stringify(payload) })
+  }
+
+  send(data: string): void {
+    const message = JSON.parse(data) as ClientInput | { type: 'hello' }
+    if (message.type === 'hello') {
+      this.hear({ type: 'stream', encoding: 'jpeg' })
+      this.#desk?.opened(this)
+    } else {
+      this.#desk?.input(this, message)
+    }
+  }
+
+  close(): void {
+    this.readyState = StandInSocket.CLOSED
+  }
+}
