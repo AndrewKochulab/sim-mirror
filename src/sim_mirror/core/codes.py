@@ -32,6 +32,8 @@ Code = Literal[
     "not_ready",
     # What the call names is not there: a ref not on screen, a page, a file, a build, a baseline.
     "not_found",
+    # What is named is on the screen more than once: say which.
+    "several",
     # The screen changed since the snapshot the ref is from: look again.
     "changed",
     # Something is in front of it, so a touch would land on that.

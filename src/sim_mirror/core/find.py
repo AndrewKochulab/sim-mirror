@@ -178,6 +178,9 @@ def _place(things: Sequence[FlowThing], inside: Target) -> int:
     holding = [
         index for index in of_kind if any(_is(things[other], Target(inside.name)) for other in _in(things, index))
     ]
+    if not inside.kind:
+        # Words say where, not what: the row or the group they stand in.
+        own = list(dict.fromkeys(index if _in(things, index) else _around(things, index) for index in own))
     found = own or holding
     if inside.near and len(found) > 1:
         near = _near(things, [things[index] for index in found], inside.near)
@@ -214,6 +217,22 @@ def _in(things: Sequence[FlowThing], place: int) -> list[int]:
         if at == place:
             found.append(index)
     return found
+
+
+def _around(things: Sequence[FlowThing], index: int) -> int:
+    """What this thing stands in together with something else; itself when it stands alone."""
+    at: int | None = things[index].inside
+    if at is not None:
+        return next((out for out in _out(things, index) if len(_in(things, out)) > 1), index)
+    boxes = [
+        (thing.box[2] * thing.box[3], place)
+        for place, thing in enumerate(things)
+        if place != index
+        and thing.box is not None
+        and _within(things[index].box, thing.box)
+        and len(_in(things, place)) > 1
+    ]
+    return min(boxes)[1] if boxes else index
 
 
 def _within(box: Box | None, around: Box | None) -> bool:
