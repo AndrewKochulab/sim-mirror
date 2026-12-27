@@ -25,7 +25,7 @@ import { createPopover, type Layers } from './popover'
 import { createRecordingControl, type RecordingControl } from './recording-control'
 import { createSettingsPanel, type SettingsPanel } from './settings-panel'
 import { createTouchSetup, type TouchSetupControl } from './touch-setup'
-import type { Capability, Device, DeviceChoice, PanelButton, ServerHello } from './protocol.generated'
+import type { Capability, Device, DeviceChoice, PanelButton, ServerHello, SettingsView } from './protocol.generated'
 import { STATE_LABELS, type StatusView } from './status-view'
 import type { SimMirrorTransport } from './transport'
 import type { ViewerInput } from './viewer-input'
@@ -101,6 +101,8 @@ export interface ControlsOptions {
   device?: string | null
   /** Told when a person picks what this view shows: a device's UDID, or null to follow the scope's own again. */
   onDevice?(udid: string | null): void
+  /** Told the settings each time they are read or changed here. */
+  onSettings(view: SettingsView): void
 }
 
 /** What a view that can show any of the scope's devices tells its picker. */
@@ -223,11 +225,18 @@ export function createControls(options: ControlsOptions): Controls {
   const closePicker = () => menu.close('toggle')
 
   const { settings: readSettings, changeSettings } = transport
+  const told = (view: SettingsView) => {
+    options.onSettings(view)
+    return view
+  }
   const settings: SettingsPanel | null = readSettings && changeSettings
     ? createSettingsPanel({
       root: el, toggle: settingsButton, panel: options.settingsPanel, layers, icon,
       // Bound, since a host's transport may be an object whose methods use `this`.
-      transport: { settings: readSettings.bind(transport), changeSettings: changeSettings.bind(transport) },
+      transport: {
+        settings: () => readSettings.call(transport).then(told),
+        changeSettings: (change) => changeSettings.call(transport, change).then(told),
+      },
     })
     : null
   settingsButton.hidden = settings === null

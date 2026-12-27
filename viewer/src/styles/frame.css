@@ -37,10 +37,14 @@
   cursor: pointer;
 }
 
-.smv-icon:hover,
+.smv-icon:hover {
+  color: var(--smv-text);
+  background: var(--smv-hover);
+}
+
 .smv-icon[aria-pressed="true"] {
   color: var(--smv-text);
-  background: var(--smv-surface-sunken);
+  background: var(--smv-lift);
 }
 
 .smv-icon svg {
@@ -53,7 +57,7 @@
   border: 1px solid var(--smv-border);
   border-radius: var(--smv-radius);
   color: var(--smv-text);
-  background: var(--smv-surface);
+  background: var(--smv-lift);
   font: inherit;
   cursor: pointer;
 }

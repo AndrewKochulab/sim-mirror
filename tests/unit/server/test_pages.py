@@ -36,6 +36,18 @@ async def test_the_viewer_and_embed_pages_and_their_assets_come_from_the_bundle(
     assert hidden.status_code == 404 and missing.status_code == 404
 
 
+async def test_the_pages_letters_are_served_as_fonts() -> None:
+    async with served(STATIC_VIEWER) as http:
+        page = await http.get("/viewer/tp-1")
+        sheet = await http.get("/viewer-assets/start.css")
+        fonts = [await http.get(f"/viewer-assets/{name}-Variable.woff2") for name in ("Geist", "GeistMono")]
+    assert "/viewer-assets/start.css" in page.text
+    for name in ("Geist", "GeistMono"):
+        assert f"/viewer-assets/{name}-Variable.woff2" in sheet.text
+    assert [font.headers["content-type"] for font in fonts] == ["font/woff2", "font/woff2"]
+    assert all(font.content.startswith(b"wOF2") for font in fonts)
+
+
 async def test_an_install_without_a_bundle_says_so(tmp_path: Path) -> None:
     for static_dir in (None, tmp_path / "not-built"):
         async with served(static_dir) as http:

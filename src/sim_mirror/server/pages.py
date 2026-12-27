@@ -4,7 +4,8 @@
 Both are the committed standalone viewer bundle (`server/static/viewer/`), so an install from a git tag needs no Node.
 A page gets in with the code or ticket in its URL's fragment (`daemon.passes`), which never reaches the server. Pages
 are never cached -- a new install's viewer is the one shown -- and an install without a bundle says so rather than
-serving a blank page. Assets are the bundle's own files, by name, at ``/viewer-assets/<name>``.
+serving a blank page. Assets are the bundle's own files -- its script, its sheet and the two fonts these pages load --
+by name, at ``/viewer-assets/<name>``.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ from sim_mirror.scope import ID_PATTERN
 STATIC_VIEWER = Path(__file__).parent / "static" / "viewer"
 VIEWER_PAGE = "index.html"
 EMBED_PAGE = "embed.html"
+#: What an asset is served as, where the Mac's own table may not know its suffix; any other is guessed.
+MEDIA_TYPES = {".woff2": "font/woff2"}
 NO_STORE = {"Cache-Control": "no-store"}
 NOT_BUILT = (
     "<!doctype html><meta charset=utf-8><title>SimMirror</title>"
@@ -54,6 +57,6 @@ def create_page_router(static_dir: Path | None = STATIC_VIEWER) -> APIRouter:
         path = static_dir / name if static_dir is not None and _ASSET_NAME.match(name) else None
         if path is None or not path.is_file():
             return Response(status_code=404)
-        return FileResponse(path)
+        return FileResponse(path, media_type=MEDIA_TYPES.get(path.suffix))
 
     return router

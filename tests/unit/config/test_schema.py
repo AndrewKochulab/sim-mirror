@@ -49,6 +49,7 @@ def test_every_default_is_valid_for_both_profiles_and_keys_and_paths_are_unique(
         ("stream_max_width", 5000, "between 320 and 1600"),
         ("device_mode", "everyone", "simulator.device_mode must be one of: per_scope, shared"),
         ("stream_encoding", "vp9", "one of: auto, jpeg, h264"),
+        ("viewer_appearance", "sepia", "one of: auto, dark, light"),
         (
             "connector",
             "Not A Name",
@@ -123,6 +124,7 @@ def test_a_bad_value_is_refused_with_what_would_do(key: str, value: Any, message
         ("runtime", "iOS 26.5"),
         ("device_mode", "shared"),
         ("stream_encoding", "h264"),
+        ("viewer_appearance", "light"),
         ("stream_fps", 60),
         ("cursor_lead_ms", 0),
         ("app_name_unlabeled", False),

@@ -95,3 +95,10 @@ def test_a_status_before_any_device_says_what_the_connector_chosen_can_do() -> N
     bare = scope_status(Verdict(config, "not a Mac"), None, 0.0)
     assert bare["connector"] is None and bare["fallback_reason"] is None
     assert Verdict(config, None).connector is None
+
+
+def test_a_status_says_how_the_viewer_is_drawn() -> None:
+    config = SimConfig.defaults()
+    assert scope_status(Verdict(config, None), None, 0.0)["viewer"] == {"appearance": "auto"}
+    light = config.with_values(viewer_appearance="light")
+    assert scope_status(Verdict(light, None), None, 0.0)["viewer"] == {"appearance": "light"}

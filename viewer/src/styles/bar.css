@@ -23,7 +23,7 @@
   /* Shortened before the bar scrolls, but never to nothing: a few letters still say which device this is. */
   min-width: 4em;
   overflow: hidden;
-  font-weight: 500;
+  font-weight: var(--smv-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -37,8 +37,8 @@
   padding: 0 var(--smv-space-3);
   border-radius: var(--smv-radius-full);
   color: var(--smv-text-muted);
-  background: var(--smv-surface-sunken);
-  font-size: 0.85em;
+  background: var(--smv-lift);
+  font-size: var(--smv-font-size-small);
 }
 
 .smv-state[data-state="ready"] {
@@ -69,7 +69,7 @@
 button.smv-mode {
   border: 0;
   font: inherit;
-  font-size: 0.85em;
+  font-size: var(--smv-font-size-small);
   cursor: pointer;
 }
 
@@ -90,7 +90,7 @@ button.smv-mode {
   padding: 0 var(--smv-space-1);
   font: inherit;
   font-size: 0.75em;
-  font-weight: 600;
+  font-weight: var(--smv-weight-strong);
 }
 
 .smv-size::after {

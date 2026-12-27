@@ -56,6 +56,10 @@ export type Connection = (typeof CONNECTIONS)[number]
 export const ENCODINGS = ['jpeg', 'h264'] as const
 export type Encoding = (typeof ENCODINGS)[number]
 
+// Whether the viewer is drawn dark or light: as chosen, or as the system is.
+export const VIEWER_APPEARANCES = ['auto', 'dark', 'light'] as const
+export type ViewerAppearance = (typeof VIEWER_APPEARANCES)[number]
+
 // The encoding a scope asks for. auto is H.264 where the viewer can decode it, JPEG where it cannot.
 export const ENCODING_SETTINGS = ['auto', 'jpeg', 'h264'] as const
 export type EncodingSetting = (typeof ENCODING_SETTINGS)[number]
@@ -787,6 +791,11 @@ export interface ScopeStatusCursor {
   lead_ms: number
 }
 
+// How the viewer itself is drawn. An older server does not send it.
+export interface ScopeStatusViewer {
+  appearance: ViewerAppearance
+}
+
 // Whether a scope can have a simulator, why not, how its device stands, and what the viewer is offered. The HTTP
 // status route answers with it.
 export interface ScopeStatus {
@@ -796,6 +805,8 @@ export interface ScopeStatus {
   device: Device | null
   stream: ScopeStatusStream
   cursor: ScopeStatusCursor
+  // How the viewer itself is drawn. An older server does not send it.
+  viewer: ScopeStatusViewer
   // The connector that drives devices for this scope; null when none is available.
   connector: string | null
   capabilities: Capability[]

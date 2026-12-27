@@ -27,7 +27,7 @@ view.setActive(true)
   iOS's swipe back.
 - The agent's gestures drawn by the viewer's own cursor just before they land.
 - The text read from the screen's pixels outlined over it, and what a box reads when pointed at.
-- Themed with `--sim-mirror-*` custom properties and `::part()`; an ES module with types and no runtime dependencies.
+- Dark and light, as the system is or as you choose; themed with `--sim-mirror-*` custom properties and `::part()`; an ES module with types and no runtime dependencies.
 
 It needs a SimMirror server: the `sim-mirror` daemon (`sim-mirror serve`), or a host application that mounts
 SimMirror's routers.
@@ -37,4 +37,5 @@ Documentation:
 [getting started](https://github.com/AndrewKochulab/sim-mirror/blob/main/docs/getting-started.md),
 [security](https://github.com/AndrewKochulab/sim-mirror/blob/main/docs/security.md).
 
-Apache-2.0. Icons are from [Lucide](https://lucide.dev) (ISC).
+Apache-2.0. Icons are from [Lucide](https://lucide.dev) (ISC). The letters in `fonts/`, Geist and Geist Mono, are under
+the SIL Open Font License 1.1.

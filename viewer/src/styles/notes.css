@@ -20,6 +20,7 @@
   border: 1px solid var(--smv-border);
   border-radius: var(--smv-radius);
   background: var(--smv-surface);
+  box-shadow: var(--smv-shadow);
 }
 
 .smv-note-body {

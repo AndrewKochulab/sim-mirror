@@ -21,7 +21,8 @@
   ],
   "type": "module",
   "files": [
-    "dist"
+    "dist",
+    "fonts"
   ],
   "main": "./dist/index.js",
   "module": "./dist/index.js",
@@ -30,7 +31,8 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
-    }
+    },
+    "./fonts.css": "./fonts/fonts.css"
   },
   "engines": {
     "node": ">=20"

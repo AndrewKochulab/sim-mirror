@@ -38,6 +38,12 @@
           },
           "required": ["enabled", "lead_ms"]
         },
+        "viewer": {
+          "type": "object",
+          "description": "How the viewer itself is drawn. An older server does not send it.",
+          "properties": { "appearance": { "$ref": "common.schema.json#/$defs/ViewerAppearance" } },
+          "required": ["appearance"]
+        },
         "connector": {
           "type": ["string", "null"],
           "description": "The connector that drives devices for this scope; null when none is available."
@@ -57,7 +63,7 @@
         }
       },
       "required": [
-        "enabled", "reason", "device", "stream", "cursor", "connector", "capabilities", "fallback_reason", "default_udid"
+        "enabled", "reason", "device", "stream", "cursor", "viewer", "connector", "capabilities", "fallback_reason", "default_udid"
       ]
     },
     "Started": {

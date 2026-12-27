@@ -1,23 +1,55 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The look: each value is what stands there when the page that shows the viewer sets nothing. A page sets
-   --sim-mirror-* on the viewer or on anything around it, and they pass into a shadow root by inheritance. */
-
+/* The look: colours, letters, corners and movement. Each value is what stands there when the page that shows the viewer
+   sets nothing: it sets --sim-mirror-* on the viewer or on anything around it, and they pass into a shadow root by
+   inheritance. A newer name that a page does not set follows the nearest older one it did set, so a page that knows
+   only those keeps one look. Dark is written first; light is what differs from it, chosen in appearance.ts. */
 :host,
 .smv {
-  --smv-accent: var(--sim-mirror-accent, #0a84ff);
+  color-scheme: dark;
+
+  /* Grounds: behind everything; the stage, and what stands beside it; the bar, a menu, a dialog; a box inside any of
+     them; a row under the pointer; where one writes. */
+  --smv-ground: var(--sim-mirror-ground, var(--sim-mirror-surface-sunken, var(--sim-mirror-surface, #0d0e12)));
+  --smv-surface-sunken: var(--sim-mirror-surface-sunken, var(--sim-mirror-surface, color-mix(in srgb, #14151a 43%, #0d0e12)));
+  --smv-surface: var(--sim-mirror-surface, #1f2027);
+  --smv-lift: var(--sim-mirror-lift, color-mix(in oklab, var(--smv-text) 5%, transparent));
+  --smv-hover: var(--sim-mirror-hover, color-mix(in srgb, var(--smv-text) 4.5%, transparent));
+  --smv-field: var(--sim-mirror-field, color-mix(in oklab, var(--smv-text) 5%, transparent));
+
+  /* Lines: between rows, around what floats, around a field one writes in. */
+  --smv-border-subtle: var(--sim-mirror-border-subtle, var(--sim-mirror-border, rgb(255 255 255 / 0.06)));
+  --smv-border: var(--sim-mirror-border, rgb(255 255 255 / 0.1));
+  --smv-border-strong: var(--sim-mirror-border-strong, var(--sim-mirror-border, rgb(255 255 255 / 0.14)));
+
+  /* Words: what one reads, what explains it, the smallest notes, what cannot be pressed. */
+  --smv-text: var(--sim-mirror-text, #e3e4e8);
+  --smv-text-muted: var(--sim-mirror-text-muted, #a2a5af);
+  --smv-text-quiet: var(--sim-mirror-text-quiet, var(--sim-mirror-text-muted, #9395a0));
+  --smv-text-off: var(--sim-mirror-text-off, var(--sim-mirror-text-muted, #5e616b));
+
+  /* Colours that say something: the one button that matters, a link, where the keyboard is, it is ready, it needs you, it
+     failed or it records, text read from the screen. */
+  --smv-accent: var(--sim-mirror-accent, #5e59c7);
   --smv-on-accent: var(--sim-mirror-on-accent, #ffffff);
-  --smv-cursor: var(--sim-mirror-cursor, var(--smv-accent));
-  --smv-cursor-text: var(--sim-mirror-cursor-text, var(--smv-on-accent));
-  --smv-surface: var(--sim-mirror-surface, #1c1c1e);
-  --smv-surface-sunken: var(--sim-mirror-surface-sunken, #111113);
-  --smv-border: var(--sim-mirror-border, rgb(255 255 255 / 0.12));
-  --smv-text: var(--sim-mirror-text, #f5f5f7);
-  --smv-text-muted: var(--sim-mirror-text-muted, #a1a1a6);
-  --smv-success: var(--sim-mirror-success, #30d158);
-  --smv-warning: var(--sim-mirror-warning, #ffd60a);
-  --smv-danger: var(--sim-mirror-danger, #ff453a);
+  --smv-accent-text: var(--sim-mirror-accent-text, var(--sim-mirror-accent, #9791f4));
+  --smv-focus: var(--sim-mirror-focus, var(--sim-mirror-accent, #9791f4));
+  --smv-success: var(--sim-mirror-success, #5fbf93);
+  --smv-warning: var(--sim-mirror-warning, #e3b066);
+  --smv-danger: var(--sim-mirror-danger, #e57b78);
   --smv-screen-text: var(--sim-mirror-screen-text, #bf5af2);
-  --smv-radius: var(--sim-mirror-radius, 8px);
+
+  /* An agent's pointer. A page that sets only its accent keeps the pointer in it. */
+  --smv-cursor: var(--sim-mirror-cursor, var(--sim-mirror-accent, #e0a03c));
+  --smv-cursor-text: var(--sim-mirror-cursor-text, var(--sim-mirror-on-accent, #1b1305));
+
+  /* Letters, corners, spaces. */
+  --smv-font: var(--sim-mirror-font, "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, "Segoe UI", Roboto, "Helvetica Neue", sans-serif);
+  --smv-font-mono: var(--sim-mirror-font-mono, "Geist Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace);
+  --smv-font-size: var(--sim-mirror-font-size, 13.5px);
+  --smv-font-size-small: var(--sim-mirror-font-size-small, 12.5px);
+  --smv-weight-medium: var(--sim-mirror-weight-medium, 500);
+  --smv-weight-strong: var(--sim-mirror-weight-strong, 600);
+  --smv-radius: var(--sim-mirror-radius, 10px);
   --smv-radius-full: var(--sim-mirror-radius-full, 999px);
   --smv-space-1: var(--sim-mirror-space-1, 2px);
   --smv-space-2: var(--sim-mirror-space-2, 4px);
@@ -26,6 +58,31 @@
   --smv-space-5: var(--sim-mirror-space-5, 12px);
   --smv-space-6: var(--sim-mirror-space-6, 16px);
   --smv-space-7: var(--sim-mirror-space-7, 24px);
-  --smv-font: var(--sim-mirror-font, -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif);
-  --smv-font-size: var(--sim-mirror-font-size, 13px);
+  --smv-shadow: var(--sim-mirror-shadow, 0 24px 48px -12px rgb(0 0 0 / 0.7), 0 0 0 1px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.06));
+
+  /* Movement: what appears, what goes to its place, a sheet on a phone. */
+  --smv-ease: var(--sim-mirror-ease, cubic-bezier(0.16, 1, 0.3, 1));
+  --smv-ease-settle: var(--sim-mirror-ease-settle, cubic-bezier(0.2, 0.8, 0.2, 1));
+  --smv-ease-sheet: var(--sim-mirror-ease-sheet, cubic-bezier(0.32, 0.72, 0, 1));
+}
+
+.smv[data-look="light"] {
+  color-scheme: light;
+  --smv-ground: var(--sim-mirror-ground, var(--sim-mirror-surface-sunken, var(--sim-mirror-surface, #eff2f8)));
+  --smv-surface-sunken: var(--sim-mirror-surface-sunken, var(--sim-mirror-surface, color-mix(in srgb, #f6f8fc 43%, #eff2f8)));
+  --smv-surface: var(--sim-mirror-surface, #ffffff);
+  --smv-border-subtle: var(--sim-mirror-border-subtle, var(--sim-mirror-border, rgb(20 25 44 / 0.06)));
+  --smv-border: var(--sim-mirror-border, rgb(20 25 44 / 0.1));
+  --smv-border-strong: var(--sim-mirror-border-strong, var(--sim-mirror-border, rgb(20 25 44 / 0.14)));
+  --smv-text: var(--sim-mirror-text, #172134);
+  --smv-text-muted: var(--sim-mirror-text-muted, #39455b);
+  --smv-text-quiet: var(--sim-mirror-text-quiet, var(--sim-mirror-text-muted, #556177));
+  --smv-text-off: var(--sim-mirror-text-off, var(--sim-mirror-text-muted, #a5a8b0));
+  --smv-accent: var(--sim-mirror-accent, #305cc3);
+  --smv-accent-text: var(--sim-mirror-accent-text, var(--sim-mirror-accent, #224794));
+  --smv-focus: var(--sim-mirror-focus, var(--sim-mirror-accent, #224794));
+  --smv-success: var(--sim-mirror-success, #005739);
+  --smv-warning: var(--sim-mirror-warning, #714100);
+  --smv-danger: var(--sim-mirror-danger, #972037);
+  --smv-shadow: var(--sim-mirror-shadow, 0 24px 48px -12px rgb(20 25 44 / 0.16), 0 0 0 1px rgb(20 25 44 / 0.08));
 }

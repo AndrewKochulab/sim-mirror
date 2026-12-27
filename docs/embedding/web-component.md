@@ -91,19 +91,76 @@ allowed_origins = ["https://my-app.example"]
 
 ## Theming
 
-Custom properties pass into the shadow root. Each has a default.
+The viewer has a look of its own, dark and light. It is as the system is, and changes with it, unless the scope's
+`viewer.appearance` says `dark` or `light`. Your page can set any of it: custom properties pass into the shadow root,
+so set them on the element or on anything around it. **What your page sets always wins, in dark and in light.**
 
-| Property | Styles |
-|---|---|
-| `--sim-mirror-accent`, `--sim-mirror-on-accent` | Active controls, and text on them |
-| `--sim-mirror-cursor`, `--sim-mirror-cursor-text` | The agent's pointer, its label, its rings and the pill that names it, and text on them; the accent when unset. A scope's `agent.cursor_color` wins over both, with white or near-black text chosen to read on it |
-| `--sim-mirror-surface`, `--sim-mirror-surface-sunken`, `--sim-mirror-border` | The bar, the stage behind the screen, and edges |
-| `--sim-mirror-text`, `--sim-mirror-text-muted` | Text |
-| `--sim-mirror-success`, `--sim-mirror-warning`, `--sim-mirror-danger` | The device's state |
-| `--sim-mirror-screen-text` | The boxes around text read from the screen's pixels, while `perception.ocr_overlay` is on |
-| `--sim-mirror-radius`, `--sim-mirror-radius-full` | Corners |
-| `--sim-mirror-space-1` to `--sim-mirror-space-7` | Spacing, 2px to 24px |
-| `--sim-mirror-font`, `--sim-mirror-font-size` | Type |
+```css
+sim-mirror {
+  --sim-mirror-surface: #ffffff;
+  --sim-mirror-surface-sunken: #f3f4f6;
+  --sim-mirror-border: rgb(0 0 0 / 0.1);
+  --sim-mirror-text: #1f2937;
+  --sim-mirror-text-muted: #4b5563;
+  --sim-mirror-accent: #2563eb;
+}
+```
+
+Those six and `--sim-mirror-on-accent` are enough for a page with colours of its own. Each finer name follows one of
+them while you do not set it, as the last column says, so nothing dark is left in a light page.
+
+| Property | Styles | Not set, it follows |
+|---|---|---|
+| `--sim-mirror-surface` | The bar, a menu, a dialog | |
+| `--sim-mirror-surface-sunken` | The stage behind the screen, and what stands beside it | `surface` |
+| `--sim-mirror-ground` | Behind everything | `surface-sunken`, then `surface` |
+| `--sim-mirror-lift`, `--sim-mirror-field`, `--sim-mirror-hover` | A box inside any of them, where one writes, a row under the pointer | a little of `text` |
+| `--sim-mirror-border` | Edges of what floats | |
+| `--sim-mirror-border-subtle`, `--sim-mirror-border-strong` | Between rows; around a field | `border` |
+| `--sim-mirror-text`, `--sim-mirror-text-muted` | What one reads, and what explains it | |
+| `--sim-mirror-text-quiet`, `--sim-mirror-text-off` | The smallest notes; what cannot be pressed | `text-muted` |
+| `--sim-mirror-accent`, `--sim-mirror-on-accent` | The button that matters and a switch that is on, and text on them | |
+| `--sim-mirror-accent-text`, `--sim-mirror-focus` | A link; the outline of where the keyboard is | `accent` |
+| `--sim-mirror-cursor`, `--sim-mirror-cursor-text` | The agent's pointer, its label, its rings and the pill that names it, and text on them. A scope's `agent.cursor_color` wins over both, with white or near-black text chosen to read on it | `accent`, `on-accent` |
+| `--sim-mirror-success`, `--sim-mirror-warning`, `--sim-mirror-danger` | The device's state | |
+| `--sim-mirror-screen-text` | The boxes around text read from the screen's pixels, while `perception.ocr_overlay` is on | |
+| `--sim-mirror-shadow` | Under what floats | |
+| `--sim-mirror-radius`, `--sim-mirror-radius-full` | Corners | |
+| `--sim-mirror-space-1` to `--sim-mirror-space-7` | Spacing, 2px to 24px | |
+| `--sim-mirror-font`, `--sim-mirror-font-mono` | Letters, and letters of one width | |
+| `--sim-mirror-font-size`, `--sim-mirror-font-size-small` | What one reads, 13.5px; what explains it, 12.5px | |
+| `--sim-mirror-weight-medium`, `--sim-mirror-weight-strong` | 500 and 600 | |
+| `--sim-mirror-ease`, `--sim-mirror-ease-settle`, `--sim-mirror-ease-sheet` | How things move: what appears, what goes to its place, a sheet on a phone | |
+
+### Its letters
+
+The viewer is drawn in Geist and Geist Mono where the page has them, and in the system's letters where it does not: it
+never loads a font into your page. To have them, import the sheet the package brings, once, anywhere in your page:
+
+```js
+import '@andrewkochulab/sim-mirror/fonts.css'
+```
+
+### The look of 3.14
+
+Up to 3.14 the viewer was always dark, with a blue accent and the system's letters. To keep that, set what it was:
+
+```css
+sim-mirror {
+  --sim-mirror-surface: #1c1c1e;
+  --sim-mirror-surface-sunken: #111113;
+  --sim-mirror-border: rgb(255 255 255 / 0.12);
+  --sim-mirror-text: #f5f5f7;
+  --sim-mirror-text-muted: #a1a1a6;
+  --sim-mirror-accent: #0a84ff;
+  --sim-mirror-success: #30d158;
+  --sim-mirror-warning: #ffd60a;
+  --sim-mirror-danger: #ff453a;
+  --sim-mirror-radius: 8px;
+  --sim-mirror-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  --sim-mirror-font-size: 13px;
+}
+```
 
 For anything more, style its parts: `sim-mirror::part(bar)`, `::part(stage)` and `::part(screen)`.
 

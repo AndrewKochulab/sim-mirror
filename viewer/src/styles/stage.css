@@ -39,7 +39,7 @@
   border-radius: var(--smv-radius-full);
   color: var(--smv-on-accent);
   background: var(--smv-accent);
-  font-size: 0.85em;
+  font-size: var(--smv-font-size-small);
   text-overflow: ellipsis;
   white-space: nowrap;
   transform: translateX(-50%);
@@ -53,7 +53,7 @@
   color: var(--ac-text);
   background: linear-gradient(180deg, color-mix(in srgb, var(--ac-color) 86%, #fff), var(--ac-color));
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.18), 0 1px 2px rgb(0 0 0 / 0.22), 0 6px 16px rgb(0 0 0 / 0.18);
-  font-weight: 600;
+  font-weight: var(--smv-weight-strong);
 }
 
 /* The pointer's chip is decorative. Keep the activity readable to assistive technology in the badge. */
@@ -93,6 +93,7 @@
   border: 1px solid var(--smv-border);
   border-radius: var(--smv-radius);
   background: var(--smv-surface);
+  box-shadow: var(--smv-shadow);
 }
 
 .smv-picker button {
@@ -109,13 +110,16 @@
   cursor: pointer;
 }
 
-.smv-picker button:hover,
+.smv-picker button:hover {
+  background: var(--smv-hover);
+}
+
 .smv-picker button[aria-checked="true"] {
-  background: var(--smv-surface-sunken);
+  background: var(--smv-lift);
 }
 
 .smv-picker button:focus-visible {
-  outline: 2px solid var(--smv-accent);
+  outline: 2px solid var(--smv-focus);
   outline-offset: -2px;
 }
 
@@ -133,8 +137,8 @@
   margin: var(--smv-space-2) 0 0;
   padding: var(--smv-space-2) var(--smv-space-4) 0;
   color: var(--smv-text-muted);
-  font-size: 0.8em;
-  font-weight: 600;
+  font-size: var(--smv-font-size-small);
+  font-weight: var(--smv-weight-strong);
 }
 
 .smv-picker button[aria-disabled="true"] {
@@ -197,8 +201,8 @@
   border-radius: var(--smv-radius);
   color: var(--smv-text);
   background: var(--smv-surface);
-  box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
-  font-size: 0.92em;
+  box-shadow: var(--smv-shadow);
+  font-size: var(--smv-font-size-small);
   line-height: 1.3;
   white-space: nowrap;
   transform: translate(var(--tx-dx), var(--tx-dy));
