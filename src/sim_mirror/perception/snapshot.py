@@ -297,6 +297,8 @@ def line_parts(node: ElementNode, screen: Screen, found: Sequence[Cover] = ()) -
     if not label and value is None and kind not in ENTRY:
         return None
     says = tuple(text for text in (_whole(node.label or node.title), _whole(node.value)) if text)
+    if node.covered:
+        return LineParts(kind, label, value, middle, node.covered, says)
     placed = place(node, screen, found) if found else None
     if placed is not None:
         return LineParts(kind, label, value, placed.middle, placed.covered_by, says)

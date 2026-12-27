@@ -186,6 +186,32 @@ async def test_where_a_page_is_is_found_once_and_again_when_turned_or_old() -> N
     await page.close()
 
 
+async def test_one_of_several_pages_that_was_not_found_is_not_looked_for_on_every_read() -> None:
+    now = [100.0]
+    content, _ = simulator(shop(), clock=lambda: now[0], sleep=_no_wait)
+    page = await content.open(SIM)
+    viewport = Viewport(402, 778, 402, 874, 1.0, 0.0, 0.0)
+    source = ShotSource([square_shot(402, 874)])
+    face = Interface(Screen(402, 874, 402, 874, 1.0))
+
+    async def looks(*beside: str) -> int:
+        before = len(source.asked)
+        with pytest.raises(WebInspectorError, match="could not be found on the screen"):
+            await content.layout(SIM, page, viewport, source, face, beside=beside)
+        return len(source.asked) - before
+
+    # A page alone is what one waits for: it is looked for each time.
+    assert await looks() == 2 and await looks() == 2
+    assert await looks("PID:34/2") == 2 and await looks("PID:34/2") == 0
+    # Another set of pages shown, a turn, or a moment later: it may stand in front now.
+    assert await looks("PID:34/3") == 2 and await looks("PID:34/3") == 0
+    content.moved("SIM-1")
+    assert await looks("PID:34/3") == 2
+    now[0] += 4
+    assert await looks("PID:34/3") == 2
+    await page.close()
+
+
 async def _no_wait(seconds: float) -> None:
     return None
 

@@ -32,6 +32,11 @@ All notable changes to SimMirror are documented here. The format follows
   "3s"}}`. The call goes on as soon as it is so, and fails, saying what was there instead, when it is not.
   `{"scroll_to": {"row": "Berlin"}}` scrolls until something is on the screen.
   [Checks in a step](docs/screen-understanding.md#checks-in-a-step).
+- An app made of web pages can be driven by name on a simulator: a page's elements say what they stand in, whether they
+  are on, what is chosen and what the page draws in front of them, an icon goes by its description and a field by its
+  label rather than by what is written in it. The page is read on while the keyboard is up, and every web view shown is
+  read. A page nobody may inspect says how a test build is opened to it.
+  [In a snapshot](docs/web-content.md#in-a-snapshot).
 - `sim_app` lists the apps installed (`list`) and how a simulator's apps crashed (`crashes`), and reads its log further
   back (`skip`).
 - `sim_test` takes more of what Xcode can do: `coverage` (how much of the app's code ran, and how that changed since the

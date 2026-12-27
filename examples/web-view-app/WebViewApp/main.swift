@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // A hybrid app's smallest form: one WKWebView, inspectable in a Debug build, showing a page with a paragraph clamped
 // to two lines whose last word wraps out of sight, a control too small to tap, a row wider than the screen and a
-// control another one covers -- what `sim_web` reads and `sim_audit` finds. More opens the tip, and says so in the
-// console.
+// control another one covers -- what `sim_web` reads and `sim_audit` finds -- then a list whose rows each have a Remove,
+// and a field that brings the keyboard up. More opens the tip, and says so in the console.
 import UIKit
 import WebKit
 
@@ -30,6 +30,8 @@ let page = """
   <div class="row"><button id="save">Save</button><button id="share">Share</button></div>
   <div class="wide" id="wide"></div>
   <div class="stack"><button id="hidden">Covered</button><div class="cover"></div></div>
+  <ul><li>Milk <button>Remove</button></li><li>Bread <button>Remove</button></li></ul>
+  <label>Note <input id="note"></label>
   <script>
     document.getElementById("more").addEventListener("click", () => {
       const tip = document.getElementById("tip");

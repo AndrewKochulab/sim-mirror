@@ -61,6 +61,7 @@ const viewport = () => ({
   iw: innerWidth, ih: innerHeight, ow: outerWidth, oh: outerHeight, dpr: devicePixelRatio,
   vx: R(visualViewport ? visualViewport.offsetLeft : 0), vy: R(visualViewport ? visualViewport.offsetTop : 0),
   vs: R(visualViewport ? visualViewport.scale : 1), title: document.title, url: location.href,
+  shown: document.visibilityState !== 'hidden',
   sw: document.scrollingElement ? document.scrollingElement.scrollWidth : 0,
 });
 const pick = (sel) => {
@@ -165,33 +166,144 @@ BOX = r"""(a) => {
   })};
 }"""
 
-#: What a snapshot reads of a page whose accessibility says nothing: controls, and the text on screen, as elements.
+#: What a snapshot reads of a page whose accessibility says nothing: its controls and the text on screen, as a person
+#: would name them, each with how it stands, what it is ``in`` -- a dialog, a list, a row, by its place in the answer --
+#: and what the page draws in front of it. Open shadow roots are read as the rest is.
 ELEMENTS = r"""(a) => {
   const out = [];
-  const seen = new Set();
-  const add = (e, kind, label) => {
-    if (out.length >= a.max_nodes || seen.has(e)) return;
-    const r = e.getBoundingClientRect();
-    if (!shown(e, r) || r.bottom <= 0 || r.right <= 0 || r.top >= innerHeight || r.left >= innerWidth) return;
-    seen.add(e);
-    out.push({kind, label: label.slice(0, 200), rect: rect(r), id: e.id || '', disabled: !!e.disabled,
-      value: (e.matches('input,textarea,select') && e.type !== 'password') ? String(e.value || '').slice(0, 200) : ''});
+  let holders = 0;
+  const words = (s) => (s || '').replace(/\s+/g, ' ').trim();
+  const byId = (e, attribute) => words((e.getAttribute(attribute) || '').split(/\s+/).filter(Boolean)
+    .map((id) => { const n = e.getRootNode().getElementById(id); return n ? n.textContent : ''; }).join(' '));
+  const picture = (e) => {
+    const n = e.querySelector('img[alt]:not([alt=""]),svg[aria-label],svg title,[role=img][aria-label]');
+    return n ? n.getAttribute('aria-label') || n.getAttribute('alt') || n.textContent : '';
   };
-  for (const e of document.querySelectorAll(CONTROL)) {
-    const tag = e.tagName.toLowerCase(), role = e.getAttribute('role') || '';
-    const kind = tag === 'a' || role === 'link' ? 'Link' : (tag === 'input' || tag === 'textarea') &&
-      !['button', 'submit', 'checkbox', 'radio'].includes(e.type) ? 'TextField' : e.type === 'checkbox' ||
-      role === 'checkbox' || role === 'switch' ? 'Switch' : 'Button';
-    add(e, kind, said(e));
-  }
-  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-  for (let n = walker.nextNode(); n && out.length < a.max_nodes; n = walker.nextNode()) {
-    const e = n.parentElement;
-    if (!e || seen.has(e) || e.closest(CONTROL) || ['SCRIPT', 'STYLE', 'NOSCRIPT'].includes(e.tagName)) continue;
-    const t = own(e);
-    if (!t) continue;
-    add(e, /^H[1-6]$/.test(e.tagName) ? 'Heading' : 'StaticText', t);
-  }
+  const FIELD = 'input:not([type=button]):not([type=submit]):not([type=reset]):not([type=image]):not([type=checkbox])' +
+    ':not([type=radio]):not([type=range]),textarea,[role=textbox],[role=searchbox],[contenteditable=""],' +
+    '[contenteditable=true]';
+  // What a person would call it. A field goes by its label or its hint, never by what is written in it.
+  const called = (e) => {
+    const labels = e.labels ? words(Array.from(e.labels).map((l) => l.innerText).join(' ')) : '';
+    const given = byId(e, 'aria-labelledby') || words(e.getAttribute('aria-label')) || labels;
+    if (e.matches(FIELD) || e.matches('select')) {
+      return given || words(e.placeholder || e.getAttribute('aria-placeholder') || e.title || e.name);
+    }
+    const written = e.matches('input') ? e.value || e.alt : e.innerText;
+    return given || words(e.getAttribute('alt')) || words(written) || words(e.title) || words(picture(e));
+  };
+  const KINDS = {link: 'Link', switch: 'Switch', checkbox: 'Switch', radio: 'RadioButton', tab: 'Tab',
+    menuitem: 'MenuItem', option: 'Option', slider: 'Slider', combobox: 'Picker', searchbox: 'SearchField'};
+  const kindOf = (e) => {
+    const tag = e.tagName.toLowerCase(), role = e.getAttribute('role') || '', type = tag === 'input' ? e.type : '';
+    if (KINDS[role] && !e.matches(FIELD)) return KINDS[role];
+    if (type === 'password') return 'SecureTextField';
+    if (type === 'search' || role === 'searchbox') return 'SearchField';
+    if (e.matches(FIELD)) return 'TextField';
+    if (tag === 'a') return 'Link';
+    if (tag === 'select') return 'Picker';
+    return {checkbox: 'Switch', radio: 'RadioButton', range: 'Slider'}[type] || 'Button';
+  };
+  // What only holds the rest, by which a name says where: a dialog, a list, a row.
+  const HOLDS = [['dialog[open],[role=dialog]', 'Dialog'], ['[role=alertdialog]', 'Alert'],
+    ['li,[role=listitem]', 'ListItem'], ['tr,[role=row]', 'Row'],
+    ['ul,ol,[role=list],[role=listbox]', 'CollectionView'], ['table,[role=table],[role=grid]', 'Grid'],
+    ['nav,[role=navigation],[role=tablist]', 'Navigation'],
+    ['form,fieldset,[role=group],[role=region],[role=toolbar]', 'Group']];
+  const holds = (e) => { const found = HOLDS.find(([css]) => e.matches(css)); return found ? found[1] : ''; };
+  const inside = (outer, n) => {
+    for (let at = n; at; at = at.parentNode || at.host) if (at === outer) return true;
+    return false;
+  };
+  const title = (e, held) => words(byId(e, 'aria-labelledby') || e.getAttribute('aria-label') ||
+    (['Dialog', 'Alert'].includes(held) && e.querySelector('h1,h2,h3,h4,h5,h6,[role=heading]') || {}).textContent);
+  // What a touch on the middle of what is seen of it would land on instead: a dialog, a bar of the page.
+  const under = (e, r) => {
+    const x = (Math.max(r.left, 0) + Math.min(r.right, innerWidth)) / 2;
+    const y = (Math.max(r.top, 0) + Math.min(r.bottom, innerHeight)) / 2;
+    let hit = document.elementFromPoint(x, y);
+    while (hit && hit.shadowRoot) {
+      const deeper = hit.shadowRoot.elementFromPoint(x, y);
+      if (!deeper || deeper === hit) break;
+      hit = deeper;
+    }
+    if (!hit || inside(e, hit) || inside(hit, e)) return '';
+    const label = hit.closest('label');
+    if (label && label.control === e) return '';
+    const window = hit.closest('dialog,[role=dialog],[role=alertdialog]');
+    const named = window ? title(window, 'Dialog').slice(0, 80) : '';
+    return window ? 'dialog' + (named ? ' “' + named + '”' : '') : 'the page';
+  };
+  const seen = (r) => r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
+  const add = (e, kind, label, at, more) => {
+    const r = e.getBoundingClientRect();
+    if (!shown(e, r) || !seen(r)) return -1;
+    out.push(Object.assign({kind, label: words(label).slice(0, 200), rect: rect(r), in: at, value: '',
+      covered: under(e, r), id: e.id || e.getAttribute('data-testid') || '',
+      disabled: !!e.disabled || e.getAttribute('aria-disabled') === 'true'}, more));
+    return out.length - 1;
+  };
+  const stands = (e, kind) => {
+    const said = e.getAttribute('aria-checked') || (kind === 'Switch' ? e.getAttribute('aria-pressed') : null);
+    const more = {};
+    if (kind === 'Switch' || kind === 'RadioButton') {
+      more.value = (said === null ? !!e.checked : said === 'true') ? '1' : '0';
+      more.selected = kind === 'RadioButton' && more.value === '1';
+    } else if (kind === 'Picker' && e.options) {
+      more.value = words(Array.from(e.selectedOptions).map((o) => o.label).join(', ')).slice(0, 200);
+    } else if (kind !== 'SecureTextField' && (e.matches(FIELD) || kind === 'Slider')) {
+      more.value = String(e.value === undefined ? e.innerText || '' : e.value || '').slice(0, 200);
+    } else if (['aria-selected', 'aria-pressed'].some((name) => e.getAttribute(name) === 'true') ||
+      !['', null, 'false'].includes(e.getAttribute('aria-current'))) {
+      more.selected = true;
+    }
+    more.editing = e.matches(FIELD) && e.getRootNode().activeElement === e;
+    return more;
+  };
+  const kids = (e) => Array.from(e.shadowRoot ? e.shadowRoot.childNodes : e.tagName === 'SLOT' &&
+    e.assignedNodes().length ? e.assignedNodes() : e.childNodes);
+  const plain = (e) => Array.from(e.querySelectorAll('*')).every((n) => !n.shadowRoot && !n.matches(CONTROL) &&
+    getComputedStyle(n).display.startsWith('inline'));
+  const walk = (e, at) => {
+    if (out.length >= a.max_nodes + holders || ['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE'].includes(e.tagName)) return;
+    if (e.getAttribute('aria-hidden') === 'true' || getComputedStyle(e).display === 'none') return;
+    if (e.tagName === 'LABEL' && e.control && !shown(e.control, e.control.getBoundingClientRect())) {
+      // A box drawn by its label alone: a touch on the label is a touch on it.
+      const kind = kindOf(e.control);
+      add(e, kind, called(e.control) || e.innerText, at, Object.assign(stands(e.control, kind),
+        {id: e.control.id, disabled: e.control.disabled}));
+      return;
+    }
+    const mayHold = !e.matches('a[href],button,input,select,textarea,summary,[role]');
+    if (e.matches(CONTROL) && e.tagName !== 'LABEL' && !(mayHold && e.querySelector(CONTROL))) {
+      const kind = kindOf(e);
+      add(e, kind, called(e), at, stands(e, kind));
+      return;
+    }
+    if (e.matches('img,[role=img],svg')) {
+      const label = called(e) || words(picture(e));
+      if (label) add(e, 'Image', label, at);
+      return;
+    }
+    const held = holds(e);
+    if (held && holders < a.max_nodes) {
+      const r = e.getBoundingClientRect();
+      if (shown(e, r) && seen(r)) {
+        out.push({kind: held, label: title(e, held).slice(0, 200), rect: rect(r), in: at, value: '', id: e.id || ''});
+        holders += 1;
+        at = out.length - 1;
+      }
+    }
+    const said = own(e);
+    const heading = e.matches('h1,h2,h3,h4,h5,h6,[role=heading]');
+    if (said || heading) {
+      const whole = !e.shadowRoot && e.tagName !== 'SLOT' && plain(e);
+      add(e, heading ? 'Heading' : 'StaticText', whole ? e.innerText || said : said, at);
+      if (whole) return;
+    }
+    for (const n of kids(e)) if (n.nodeType === 1) walk(n, at);
+  };
+  if (document.body) walk(document.body, -1);
   return {viewport: viewport(), elements: out};
 }"""
 
