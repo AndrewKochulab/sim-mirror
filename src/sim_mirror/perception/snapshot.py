@@ -250,7 +250,7 @@ def _kind(node: ElementNode) -> str:
     return kind
 
 
-def _visible_middle(frame: Frame | None, screen: Screen) -> tuple[float, float] | None:
+def visible_middle(frame: Frame | None, screen: Screen) -> tuple[float, float] | None:
     """The middle of the part of a frame that is on screen, or None when none of it is."""
     if frame is None:
         return None
@@ -287,7 +287,7 @@ def line_parts(node: ElementNode, screen: Screen, found: Sequence[Cover] = ()) -
     element that says nothing. Its point keeps clear of what `found` says covers the screen."""
     if node.role in CONTAINERS:
         return None
-    middle = _visible_middle(node.frame, screen)
+    middle = visible_middle(node.frame, screen)
     if middle is None:
         return None
     kind = _kind(node)

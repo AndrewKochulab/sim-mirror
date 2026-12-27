@@ -217,6 +217,25 @@ one of the call's own steps follows its element wherever it went, as it always h
 then `sim_act` straight away -- reads nothing more: one extra read, at most, and only when the screen could have
 changed unseen.
 
+## Names
+
+A step may name what it touches instead of giving a ref: `{"tap": {"button": "Save"}}`. It is looked for on the screen
+as it is when the step plays, so a batch can press what an earlier step of it brings up, and no snapshot is needed
+first.
+
+- **By its kind and its whole name.** `Save` is not "Save as". A name that ends in `…` is how it begins. The kinds are
+  those a snapshot shows (`button`, `field`, `text`, `switch`, `tab`, `cell` ...), `row`, `dialog`, `list` and the like,
+  and `id` for an accessibility identifier. `{"field": true}` is the only one on the screen.
+- **Two that match are refused**, and each is listed with where it is: nothing is pressed. `"in"` says which one, by the
+  words of the row or the group it stands in, or by a place's kind and name: `{"button": "Delete", "in": "Milk"}`,
+  `{"button": "Save", "in": {"dialog": "Rename"}}`. `"near"` says it by words beside it, and `"nth"` by its place from
+  the top, which breaks as soon as the screen changes.
+- **What something is in front of is left out**: what is behind an open window, a bar or the keyboard.
+- **The whole screen counts**, also what a snapshot left out past `max_elements`.
+- Observe mode, hit tests and refusals are those of a ref.
+
+Every step that takes a ref takes a name.
+
 ## Diffs
 
 `sim_snapshot` with `mode: "diff"` (the default) gives only what changed since this agent last looked:
@@ -295,7 +314,8 @@ One call plays a batch of up to 20 steps, because a round trip is what an agent 
 }
 ```
 
-- Steps: `tap`, `long_press`, `swipe`, `drag`, `type`, `press`, `pause`. A target is a ref or a point `[x, y]`. A
+- Steps: `tap`, `long_press`, `swipe`, `drag`, `type`, `press`, `pause`. A target is a ref, a
+  [name](#names) or a point `[x, y]`. A
   swipe (`from`, then `to` or `direction`) and a drag (`path`) each take how long they last in `ms`; a key a step does
   not take is refused, inside a swipe or a drag too. A drag moves as soon as it touches: `long_press` is what holds.
 - **Clicks, buttons and modifier keys.** `{"tap": T, "count": 2}` is a double tap or a double click (3 at most), played

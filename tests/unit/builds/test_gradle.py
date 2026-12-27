@@ -6,6 +6,7 @@ from __future__ import annotations
 import asyncio
 import json
 import signal
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -54,16 +55,26 @@ class Rig:
         #: Whether the device goes away once the toolchain waits for it.
         self.stays_away = False
         self.waited: list[float] = []
-        self.toolchain = GradleToolchain(self.serial_of, start=self.gradle, jdk=self.find_jdk, sleep=self.sleep)
+        #: What time it is for the runner and for Gradle's own calls: it stands still unless a test moves it.
+        self.now = 100.0
+        #: How long each of Gradle's calls takes.
+        self.takes = 0.0
+        self.toolchain = GradleToolchain(
+            self.serial_of, start=self.start, jdk=self.find_jdk, sleep=self.sleep, clock=lambda: self.now
+        )
         self.runner = Runner(
             MemoryStateStore(tmp_path),
             {"android": self.toolchain},
-            clock=lambda: 100.0,
+            clock=lambda: self.now,
             wall=lambda: 0.0,
             signal_group=self.gradle.signal,
             stop_grace_s=0.01,
             source=self.read_source,
         )
+
+    async def start(self, args: Sequence[str], **call: Any) -> Any:
+        self.now += self.takes
+        return await self.gradle(args, **call)
 
     async def sleep(self, seconds: float) -> None:
         self.waited.append(seconds)
@@ -304,6 +315,14 @@ async def test_a_test_that_passes_on_a_retry_is_flaky(rig: Rig) -> None:
         "test ok · app (debug) · 2 passed, 0 failed, 0 skipped · 0s",
         f"flaky {EXAMPLE_TEST}/addsAnItem failed, then passed on attempt 2",
     ]
+
+
+async def test_a_run_says_how_long_its_retry_took_too(rig: Rig) -> None:
+    rig.takes = 12.5
+    failing = junit_results(("addsAnItem", FAILED))
+    rig.gradle.then(Play(rc=1, results=failing)).then(Play(results=junit_results(("addsAnItem", None))))
+    _, said = await rig.answer("test", retries=1)
+    assert said[0] == "test ok · app (debug) · 1 passed, 0 failed, 0 skipped · 12.5s"
 
 
 async def test_a_failed_go_with_no_failed_tests_is_not_retried(rig: Rig) -> None:
