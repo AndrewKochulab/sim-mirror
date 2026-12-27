@@ -92,7 +92,7 @@ describe('the settings', () => {
     expect([selected(), document.activeElement, paths(), $('h2').textContent]).toEqual(['Most used', tabs()[0], ['stream.fps'], 'Most used'])
     expect([panel.getAttribute('aria-modal'), document.getElementById(panel.getAttribute('aria-labelledby')!)!.textContent]).toEqual(['true', 'Settings'])
     expect(tabs()[1].getAttribute('aria-controls')).toBe($('[role="tabpanel"]').id)
-    expect([status(), $<HTMLButtonElement>('.smv-btn-main').disabled]).toEqual(['No changes', true])
+    expect([status(), $<HTMLButtonElement>('.smv-btn[data-look="main"]').disabled]).toEqual(['No changes', true])
   })
 
   it('show an older server’s sections by their titles and its settings by their names', async () => {
@@ -496,7 +496,7 @@ describe('the settings', () => {
     const { $, key, tabs, type, control } = await opened()
     type(control('stream.fps'), '12')
     const first = $('.smv-settings-find input')
-    const last = $<HTMLElement>('footer .smv-btn-main')
+    const last = $<HTMLElement>('footer .smv-btn[data-look="main"]')
     last.focus()
     expect([key(last, 'Tab').defaultPrevented, document.activeElement]).toEqual([true, first])
     expect([key(first, 'Tab', { shiftKey: true }).defaultPrevented, document.activeElement]).toEqual([true, last])

@@ -88,6 +88,8 @@
   background: color-mix(in oklab, var(--smv-danger) 18%, transparent);
 }
 
+.smv-press[data-smv="record"][aria-pressed="true"] svg { fill: currentColor; }
+
 /* Beside Record: how the next recording is kept -- a caret, after PR or +PR when it is not as the settings say. */
 .smv-press.smv-size {
   min-width: 22px;
@@ -140,8 +142,8 @@
 .smv-glyph > * {
   display: none;
   grid-area: 1 / 1;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 .smv-state[data-state="ready"] ~ .smv-glyph {

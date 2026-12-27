@@ -36,10 +36,10 @@ export default {
         }
       },
     },
-    { id: 'recdone', title: 'It is there', ...came({}), press: [LIST, 'Record', 'Stop recording'] },
-    { id: 'film', title: 'A film', scene: { page: 'list' }, press: [LIST, 'Look at Share a list'] },
-    { id: 'pic', title: 'A picture', scene: { page: 'list' }, press: [LIST, 'Look at Weekend, dark'] },
-    { id: 'saved', title: 'All that is kept', scene: { page: 'list' }, press: [LIST] },
+    { id: 'recdone', title: 'It is there', ...came({}), scene: { page: 'lists' }, press: [LIST, 'Record', 'Stop recording'] },
+    { id: 'film', title: 'A film', press: [LIST, 'Look at Share a list'] },
+    { id: 'pic', title: 'A picture', press: [LIST, 'Look at Weekend, dark'] },
+    { id: 'saved', title: 'All that is kept', press: [LIST] },
     { id: 'nosaved', title: 'Nothing yet', press: [LIST], transport: { kept: undefined, recordings: async () => listOf([]) } },
     { id: 'region', title: 'Only a part of the screen', scene: { page: 'list' }, press: ['How it is recorded', 'Only a part of the screen'] },
     {

@@ -79,6 +79,15 @@ describe('the states', () => {
     vi.useRealTimers()
   })
 
+  it.each(['recdone', 'stutter', 'limit', 'recno'])('%s stands after the recording, not in it', async (id) => {
+    drawn = mount(host, stateOf(id)!, { look: 'dark', form: 'wide' })
+    await drawn.stands
+    const record = drawn.view.el.querySelector<HTMLButtonElement>('[data-smv="record"]')!
+    await vi.waitFor(() => expect(record.disabled).toBe(false))
+    expect([record.getAttribute('aria-pressed'), record.getAttribute('aria-label')]).toEqual(['false', 'Record'])
+    expect(drawn.view.el.querySelector<HTMLButtonElement>('[data-smv="record-size"]')!.disabled).toBe(false)
+  })
+
   it('are listed, and a press shows one at the size and look chosen', () => {
     open(host, '')
     const row = (name: string) => [...host.querySelectorAll('a')].find((each) => each.textContent === name)!
