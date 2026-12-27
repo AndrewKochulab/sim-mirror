@@ -561,6 +561,11 @@ SETTINGS: tuple[Setting, ...] = (
             "scope's own device, with a note first when another agent already works on it. `free`: while another "
             "agent works on the scope's device, a simulator or emulator nobody uses -- each one booted takes 2-3 GB "
             "of memory -- else the scope's device."),
+    Setting("device_unchosen", "device.unchosen", "make", Choice(("make", "ask")),
+            "What a call that needs a device does while nobody has chosen one. `make`: the scope is given one, a new "
+            "simulator or an emulator there is, and it is started. `ask`: nothing is made or started; the call is "
+            "refused and names the devices to choose from. A device chosen or used before is remembered and needs no "
+            "new choice."),
     Setting("device_exclusive", "device.exclusive", "all", Choice(("real_devices", "all", "off")),
             "Whether one agent at a time drives a device: another agent's call that would change it -- a tap, an app "
             "launched, a build, a recording, `sim_device choose` -- is refused while the agent that last changed it "

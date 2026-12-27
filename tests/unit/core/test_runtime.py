@@ -587,6 +587,21 @@ async def test_a_free_device_is_not_given_when_none_is_free_or_none_can_be_liste
     assert await runtime._settle(A) == [], "a scope that can have no device lists none"
 
 
+async def test_an_agent_is_asked_to_choose_and_given_nothing_when_only_a_choice_starts_a_device(tmp_path: Path) -> None:
+    rig = DeviceRig(tmp_path)
+    rig.config.set(device_unchosen="ask", agent_default="free")
+    runtime = runtime_over(rig)
+    refused = await runtime.call(A, "sim_snapshot", {}, fields=True)
+    assert refused["isError"] and BOOTED_UDID in said(refused) and "sim_device choose" in said(refused)
+    assert refused["structuredContent"]["refused"]["code"] == "not_chosen" and runtime.manager.instances() == []
+    assert not (await runtime.call(A, "sim_device", {"action": "list"}))["isError"], "looking needs no device"
+    assert not (await runtime.call(A, "sim_device", {"action": "choose", "udid": PRO_MAX}))["isError"]
+    assert not (await runtime.call(A, "sim_snapshot", {}))["isError"] and runtime.selections.of(A) == PRO_MAX
+    # Another agent of the scope works on the scope's own, and is not moved to a free one nobody chose.
+    second = await runtime.call(B, "sim_snapshot", {})
+    assert "a device nobody uses" not in said(second)
+
+
 async def test_an_agents_connection_ending_forgets_its_device_and_the_device_idles_out_for_the_rest(
     tmp_path: Path,
 ) -> None:

@@ -56,6 +56,7 @@ and may be worded anew in any release. The code stays:
 | `person` | A person is using the device, or has paused agents on it |
 | `unsupported` | This device, or what shows it, cannot do it |
 | `unavailable` | There is no device to do it on |
+| `not_chosen` | Nobody has chosen a device, and `device.unchosen` is `ask`: the message names those there are |
 | `not_ready` | The device is still starting: the same call works in a moment |
 | `not_found` | What the call names is not there: a ref, a page, a file, a build, a baseline |
 | `changed` | The screen changed since the snapshot the ref is from: look again |

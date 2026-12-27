@@ -30,6 +30,9 @@ All notable changes to SimMirror are documented here. The format follows
   HTTP, or `runtime.call(..., fields=True)`. A screen with its elements, each step played, what a build or a test run
   found, and for a refusal a code that stays when its words change. Nobody who does not ask sees a difference
   ([answers in fields](docs/answers-in-fields.md)).
+- `device.unchosen`: with `ask`, a call that needs a device while nobody has chosen one is refused, and names the
+  devices to choose from; nothing is made or started. The default, `make`, is what happens today: the scope is given a
+  device. A device chosen or used before is remembered and needs no new choice.
 - `viewer.appearance`: `auto` (the default), `dark` or `light`. The viewer changes at once, without a new connection.
 - More of the look can be set from a page: `--sim-mirror-ground`, `lift`, `hover`, `field`, `border-subtle`,
   `border-strong`, `text-quiet`, `text-off`, `accent-text`, `focus`, `shadow`, `font-mono`, `font-size-small`,

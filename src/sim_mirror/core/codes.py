@@ -26,6 +26,8 @@ Code = Literal[
     "unsupported",
     # There is no device to do it on: none was found, or it cannot be used now.
     "unavailable",
+    # Nobody has chosen a device, and none is started unasked: the message names those there are.
+    "not_chosen",
     # The device is still starting: the same call works in a moment.
     "not_ready",
     # What the call names is not there: a ref not on screen, a page, a file, a build, a baseline.

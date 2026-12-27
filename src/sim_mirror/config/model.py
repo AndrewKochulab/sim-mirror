@@ -44,6 +44,7 @@ class SimConfig:
     restore_changes: Literal["real_devices", "all", "off"]
     device_selection: Literal["agent", "scope"]
     agent_default: Literal["scope", "free"]
+    device_unchosen: Literal["make", "ask"]
     device_exclusive: Literal["real_devices", "all", "off"]
     demo_status_bar: Literal["off", "demo"]
     real_devices: bool

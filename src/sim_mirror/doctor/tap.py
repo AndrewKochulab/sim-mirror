@@ -18,7 +18,7 @@ from collections.abc import Awaitable, Callable
 from sim_mirror.connectors.base import Capability, ConnectorError
 from sim_mirror.core.actions import ActionError
 from sim_mirror.core.instance import READY, STALLED, DeviceInstance
-from sim_mirror.core.manager import SimulatorUnavailable
+from sim_mirror.core.manager import DeviceUnchosen, SimulatorUnavailable
 from sim_mirror.core.runtime import Runtime
 from sim_mirror.doctor.macos import DEVICE_HUB_FIX
 from sim_mirror.doctor.report import CheckResult
@@ -136,6 +136,8 @@ async def check_tap(
             f"a tap on General did not change {instance.name}'s screen within {TAP_WAIT_MS // 1000}s",
             SWALLOWED,
         )
+    except DeviceUnchosen as exc:
+        return CheckResult(NAME, "skip", str(exc), "Boot a simulator, or name one: `sim-mirror doctor --device UDID`.")
     except (SimulatorUnavailable, ActionError, DeviceControlError, ConnectorError) as exc:
         return CheckResult(NAME, "fail", str(exc))
     finally:
