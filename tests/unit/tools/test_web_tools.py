@@ -503,6 +503,6 @@ async def test_a_page_that_answers_what_it_likes_writes_no_line_of_its_own_and_b
         assert len(said(result)) < 500 and (not result["isError"] or "cannot read" in said(result))
         assert "no findings" in said(await use(tmp_path, "sim_audit", {"checks": "web"}, web))
     finding = {"kind": "small\ntarget", "path": "#a\nb", "name": "a\nb", "message": "m\n#9 error", "severity": []}
-    web = CannedWeb([FRONT], {"audit": {"findings": [finding], "checked": "2\nb", "page_overflow": "x"}})
+    web = CannedWeb([FRONT], {"audit": {"findings": [finding], "checked": "2\nb", "page_overflow": 10**400}})
     lines = said(await use(tmp_path, "sim_audit", {"checks": "web"}, web)).splitlines()
     assert lines[1].startswith("#1 warning small target web #a b") and not any(line.startswith("#9") for line in lines)
