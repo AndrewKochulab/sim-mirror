@@ -5,6 +5,7 @@ gives an Android session."""
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 from collections.abc import AsyncIterable, AsyncIterator, Sequence
 from pathlib import Path
@@ -301,15 +302,21 @@ async def test_the_screen_streams_live_and_asks_for_a_key_frame_when_frames_come
     assert await screen.describe() == PIXEL and (await screen.screenshot(max_width=50, quality=70)).width == 50
     units = []
     # Frames every 20 ms and no key frame among them: after ten, and a tenth of a second, one is asked for.
-    async for unit in screen.h264(fps=30, scale=0.5, key_frame_s=0.1, bitrate=1_000_000):
-        units.append(unit)
-        if len(units) >= 40:
-            break
+    # Closed as whoever watches closes it: left to the garbage collector, its server ends whenever that runs.
+    async with contextlib.aclosing(screen.h264(fps=30, scale=0.5, key_frame_s=0.1, bitrate=1_000_000)) as stream:
+        async for unit in stream:
+            units.append(unit)
+            if len(units) >= 40:
+                break
     assert is_sync_point(units[0]) and fake.resets >= 1
     assert all(unit.endswith(scrcpy.AUD) for unit in units), "each picture is said to be whole as it comes"
     started = next(command for asked, command in server.calls if command.startswith("shell,v2,raw:echo pid"))
     assert "max_size=1208" in started and "max_fps=30" in started and "control=true" in started
-    await asyncio.sleep(0.05)
+    for _ in range(100):
+        # Heard over a socket: at once, or a moment later on a computer that is busy.
+        if not server.running:
+            break
+        await asyncio.sleep(0.01)
     assert server.running == {}, "the stream's server ends with it"
 
 

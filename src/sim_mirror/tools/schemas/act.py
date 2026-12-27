@@ -26,7 +26,10 @@ SCHEMA: Schema = (
     'A macOS app also takes {"tap": T, "button": "secondary" | "middle"}, {"right_click": T, "item": "Copy"}, '
     '{"hover": T}, {"scroll": {"at": T, "dx": 0, "dy": 200}} and {"menu": ["File", "Save"]}; a touch screen '
     "has no button, hover or held modifier: those are refused. A key a step "
-    'does not take is refused, inside a swipe or a drag too. T is a ref like "e4" or a point [x, y]. A pause is '
+    'does not take is refused, inside a swipe or a drag too. T is a ref like "e4", a point [x, y], or a '
+    'whole name on the screen as it is then: {"button": "Save"}, {"field": "Title"}, {"text": "Milk"}, {"id": '
+    '"save-note"}. Two that match are refused and both listed: say which with "in", words of the row or dialog it '
+    'stands in ({"button": "Delete", "in": "Milk"}), or with "near". A pause is '
     "up to 30000 ms, and a call's pauses up to 120000 in all; every step is checked before any plays. wait after "
     'the steps: {"for": X}, {"gone": X}, {"stable": {"for": X, "ms": 3000}} (X on screen for all of that time) or '
     '{"settle_ms": 400} for an animation, with "timeout_ms" up to 120000 (default 5000). X is text found in a '
@@ -54,6 +57,7 @@ SCHEMA: Schema = (
                 "steps stay done if a later step fails; inspect the result before retrying.",
                 "examples": [
                     [{"tap": "e4"}],
+                    [{"tap": {"button": "Save"}}],
                     [{"type": "Milk", "into": "e7", "clear": True}],
                     [{"tap": "e4", "count": 2}],
                     [{"press": "w", "modifiers": ["command"]}],
