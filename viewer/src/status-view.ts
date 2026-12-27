@@ -6,12 +6,12 @@
  * view hierarchy through SimMirror's debug SDK, and -- when there is no screen to show -- why, with a way on.
  */
 import { textOn } from './agent-cursor'
-import { deviceNoun, isReal, kindChip } from './device-kind'
+import { deviceNoun, isReal } from './device-kind'
 import { escapeHTML } from './escape'
 import { DEVICE_STATES, type Device, type DeviceState, type ServerHello } from './protocol.generated'
 
 export const STATE_LABELS: Readonly<Record<DeviceState, string>> = {
-  booting: 'Starting', ready: 'Ready', stalled: 'Reconnecting', failed: 'Failed', stopped: 'Stopped',
+  booting: 'Starting', ready: 'Ready', stalled: 'Connecting again', failed: 'Could not start', stopped: 'Stopped',
 }
 const BOOT_TICK_MS = 1000
 
@@ -28,9 +28,6 @@ export interface StatusParts {
   canvas: HTMLCanvasElement
   empty: HTMLElement
   badge: HTMLElement
-  name: HTMLElement
-  /** The chip that says a device is a real one or an Android one, and how it is connected. */
-  kind: HTMLElement
   state: HTMLElement
   mode: HTMLElement
   app: HTMLElement
@@ -128,11 +125,7 @@ export function createStatusView(parts: StatusParts): StatusView {
   function applyDevice(next: Device | null): void {
     device = next
     stopBootTimer()
-    parts.name.textContent = next ? `${next.name} · ${next.runtime}` : 'iOS Simulator'
     paintMode()
-    const chip = kindChip(next)
-    parts.kind.hidden = !chip
-    parts.kind.textContent = chip
     const noun = deviceNoun(next)
     showState(next?.state ?? 'stopped')
     paintBadge()

@@ -5,7 +5,7 @@
  * A group of them is one file in `groups/`, found by itself: a new part of the viewer brings its states in a file of its
  * own, and changes none that is there.
  */
-import type { Capability, Device, DeviceChoice } from '../src/protocol.generated'
+import type { Capability, ClientInput, Device, DeviceChoice } from '../src/protocol.generated'
 import type { SimMirrorTransport } from '../src/transport'
 import type { Placement } from '../src/viewer'
 import type { Scene } from './groceries'
@@ -41,8 +41,11 @@ export interface State {
   refused?: string
   /** Calls that answer otherwise -- or, `undefined`, are not there. */
   transport?: Partial<SimMirrorTransport>
-  /** What is pressed, one after another, by what each button is called. */
-  press?: readonly string[]
+  /** What is pressed, one after another, by what each button is called; where the forms call it differently, all its
+   * names. */
+  press?: ReadonlyArray<string | readonly string[]>
+  /** What a hand did on the screen just now, whose mark still stands there. */
+  hand?: readonly ClientInput[]
   /** The forms it is for, when not all. */
   only?: readonly Form[]
 }

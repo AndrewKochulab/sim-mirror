@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { FakeSocket } from '../test-support/fake-socket'
 import { DEVICE, HELLO, INPUT_CLOCK, live, pointer, socket } from '../test-support/viewer-harness'
-import { buttonsOf, deviceNoun, isReal, kindChip } from './device-kind'
+import { buttonsOf, deviceNoun, isReal } from './device-kind'
 import type { Device, ServerHello } from './protocol.generated'
 import { MOVE_MS } from './viewer-input'
 
@@ -20,7 +20,7 @@ it('names a macOS app and offers no device hardware controls', async () => {
   const { $, view } = await live({}, HELLO_MAC)
   socket().message({ type: 'status', ...MAC })
   expect(deviceNoun(MAC)).toBe('app')
-  expect(kindChip(MAC)).toBe('macOS app')
+  expect($<HTMLElement>('[data-smv-what]').textContent).toBe(`${MAC.runtime}, Mac app`)
   expect(isReal(MAC)).toBe(false)
   expect(buttonsOf(MAC)).toEqual([])
   expect($<HTMLButtonElement>('[data-smv="home"]').hidden).toBe(true)

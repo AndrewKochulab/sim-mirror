@@ -186,8 +186,8 @@ sim-mirror open --device 00000000-0000-0000-0000-000000000002
 
 opens `/viewer/<scope>?device=<udid>` for each. A tab of its own device stays on it whatever an agent or a person
 picks, comes back to it after a restart, and has the device's name in its title. Its picker says which agent works on
-each device; picking a row shows that device in this tab only (Show in this tab, which moves no agent), **Use for the
-project** makes it the project's own -- the tabs following the project and the agents on the old one move to it -- and
+each device; picking one shows it in this view only, beside those already open, and moves no agent. Behind the dots,
+**Use for the project** makes it the project's own -- the tabs following the project and the agents on the old one move to it -- and
 **Follow the project** turns the tab back into one that follows the project's own device.
 
 `sim-mirror config set device.selection scope` gives every agent of a scope its one shared device again, as before

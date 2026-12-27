@@ -47,11 +47,11 @@ yet has no serial number to read, so it is named by adb's serial until it does.
 
 ## In the viewer
 
-The picker lists Android devices in a group of their own, each saying how it is reached -- **Emulator**, **USB** or
-**Wi-Fi** -- and a phone still to be allowed cannot be picked until it is. The chip beside the name says **Android**
-and how it is connected. The toolbar has the buttons an Android device has: **Back**, **Home**, **Recent apps**,
-**Lock**, and the volume. **Shut down this device** is offered for an emulator, never for a phone. The Display menu
-offers a demo status bar, text size, contrast and reduced motion, as on a real iPhone.
+The picker lists Android devices in a group of their own, each saying how it is reached -- **emulator**, **USB** or
+**Wi-Fi** -- and a phone still to be allowed cannot be picked until it is. The foot under the device says which of these
+it is. The bar has the buttons an Android device has: **Back**, **Home**, **Recent apps**, **Lock**, and the volume.
+**Shut it down**, behind the dots, is offered for an emulator, never for a phone. **How it looks** offers a demo status
+bar, text size, contrast and less motion, as on a real iPhone.
 
 A device shown through adb alone has the **Set up touch** badge: it fetches scrcpy's server, and the viewer switches to
 the live screen without picking the device again.

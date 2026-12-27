@@ -12,14 +12,14 @@ uses [`sim_motion`](motion-checks.md), which answers with a report and checks in
 
 ## From the viewer
 
-The **Record** button in the toolbar starts a recording; it turns into a stop button and the bar counts the time
-(`REC 1:12`). Stopping keeps it, and a note over the screen offers each file kept to save, with its pixel size and its
+The **Record** button in the bar starts a recording; it turns into a stop button and the time is counted at the top
+(`1:12`). Stopping keeps it, and a note above the device offers each file kept to save, with its pixel size and its
 size: `Save MP4 · 1206×2622 · 28.6 MB`. A recording an agent started shows there too, by whom, and a person may stop
 it. The button is there when the device's connector can be recorded and the page's transport can ask.
 
 The caret beside it says how the next recording is kept, as `POST /recording`'s body asks:
 
-- **Full size** -- as the settings say;
+- **As the settings say** -- at full size;
 - **For a pull request** -- the [`pr` preset](#put-a-demo-in-a-pull-request) (`preset: "pr"`); the caret shows `PR`;
 - **Both** -- full size, and [a `pr` copy beside it](#a-copy-beside-the-full-size-recording) (`also: "pr"`); the caret
   shows `+PR`, and the copy's button says so: `Save MP4 for a pull request · 450×978 · 2.5 MB`.

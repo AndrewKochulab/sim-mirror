@@ -4,6 +4,7 @@
  * answering from a state's own words. Nothing leaves the page. The device's screen is a drawing (`groceries.ts`), sent
  * as the pictures a server sends.
  */
+import type { HandCalls } from '../src/bar'
 import {
   CAPABILITIES, PROTOCOL_VERSION, TAG_JPEG, type Capability, type ClientInput, type Device, type DeviceChoice,
   type Recording, type ScopeStatus, type ServerHello, type SettingsView, type Started,
@@ -54,9 +55,16 @@ const SCHEME = 'stand-in:'
 const desks = new Map<string, StandIn>()
 let tickets = 0
 
+/** A screen after a quarter turn. */
+function turned(screen: Device['screen']): Device['screen'] {
+  if (!screen) return null
+  const quarter = ({ w, h }: { w: number; h: number }) => ({ w: h, h: w })
+  return { ...screen, points: quarter(screen.points), pixels: quarter(screen.pixels) }
+}
+
 /** One state's server and device. */
 export interface StandIn {
-  readonly transport: SimMirrorTransport
+  readonly transport: SimMirrorTransport & HandCalls
   /** Everything the viewer sent, for a test. */
   readonly heard: ClientInput[]
   hello(): ServerHello
@@ -69,6 +77,8 @@ export function createStandIn(state: State): StandIn {
   let device: Device = { ...IPHONE, ...state.device }
   let scene: Scene = { ...SCENE, dark: device.appearance === 'dark', ...state.scene }
   const heard: ClientInput[] = []
+  /** The socket the device is shown on. */
+  let live: StandInSocket | null = null
   const capabilities = [...(state.capabilities ?? EVERYTHING)]
   const connector = state.connector ?? 'native'
   const standing: Omit<ScopeStatus, 'device'> = {
@@ -108,6 +118,7 @@ export function createStandIn(state: State): StandIn {
       fallback_reason: null,
     }),
     opened(socket) {
+      live = socket
       socket.hear({ type: 'status', ...device })
       void picture(socket)
       for (const message of state.says ?? []) socket.hear(message)
@@ -134,6 +145,8 @@ export function createStandIn(state: State): StandIn {
       use: () => undefined,
       socketUrl: (ticket) => ticket,
       changeDevice: async (change) => `Changed: ${change.action.replaceAll('_', ' ')}.`,
+      turn: async () => change(live!, { device: { screen: turned(device.screen) } }),
+      keepPicture: async () => 'It is with the recordings.',
       startRecording: async () => ({ id: 'r1', since_ms: 0, by: 'You', max_ms: 600_000 }),
       stopRecording: async () => ({ ...FILM, rendering: true }),
       recordings: async () => ({ recordings: [], recording: device.recording, finishing: [] }),

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { behind } from '../test-support/viewer-harness'
 import { FakeSocket } from '../test-support/fake-socket'
 import { APP_ID, EXCHANGE_PATH, addressOf, boot, exchange, readPlace, start, type PageEnv } from './main'
 
@@ -179,9 +180,7 @@ describe('a tab of its own device', () => {
       root.querySelector<HTMLButtonElement>('[data-smv="devices"]')!.click()
       await flush()
     }
-    await picker()
-    expect(root.querySelector('[data-smv-picker]')!.textContent).toContain('Follow the project')
-    root.querySelector<HTMLButtonElement>('[data-smv="follow"]')!.click()
+    behind({ el: root }, 'follow')!.click()
     await flush()
     expect(replaceState).toHaveBeenLastCalledWith(null, '', '/viewer/demo')
     expect(asked.at(-1)).toBe('POST /api/v1/scopes/demo')

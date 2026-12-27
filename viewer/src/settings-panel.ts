@@ -32,7 +32,8 @@ export interface SettingsPanelOptions {
 export interface SettingsPanel {
   readonly isOpen: boolean
   /** Open the panel, reading the settings afresh, or close it. */
-  toggle(): Promise<void>
+  /** Open it -- from another button that leads here, which then gets focus back -- or close it. */
+  toggle(from?: HTMLElement): Promise<void>
   /** Open the panel at a section's tab -- `real_devices`, say -- or go to that tab when it is open. */
   show(section: string): Promise<void>
   close(): void
@@ -267,8 +268,8 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
     void send({ target: where, set: [], unset: [path], confirmation: null })
   }
 
-  async function open(): Promise<void> {
-    popover.open()
+  async function open(from?: HTMLElement): Promise<void> {
+    popover.open(from)
     const loading = make('p', 'smv-settings-status', 'Loading settings…')
     loading.setAttribute('role', 'status')
     panel.replaceChildren(loading)
@@ -286,7 +287,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
     get isOpen() {
       return popover.isOpen
     },
-    toggle: () => (popover.isOpen ? Promise.resolve(popover.close('toggle')) : open()),
+    toggle: (from) => (popover.isOpen ? Promise.resolve(popover.close('toggle')) : open(from)),
     show(section) {
       if (!popover.isOpen) {
         active = section

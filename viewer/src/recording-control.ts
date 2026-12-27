@@ -15,6 +15,7 @@
  */
 import { escapeHTML } from './escape'
 import type { IconRenderer } from './icons'
+import { headMarkup, rowMarkup } from './menu'
 import type { Note } from './note'
 import { createPopover, type Layers } from './popover'
 import type { Device, Recording, RecordingFile, RecordingState } from './protocol.generated'
@@ -41,8 +42,6 @@ interface Size {
   label: string
   /** What it keeps, beside its label in the menu. */
   detail: string
-  /** What the Record button says it will do. */
-  record: string
   /** What the menu's button shows beside its caret. */
   mark: string
   ask: RecordingAsk
@@ -50,15 +49,9 @@ interface Size {
 
 /** The sizes the menu offers. */
 export const SIZES: Record<RecordingSize, Size> = {
-  full: { label: 'Full size', detail: 'As the settings say', record: 'Record the screen', mark: '', ask: {} },
-  pr: {
-    label: 'For a pull request', detail: 'MP4, 450 wide', record: 'Record the screen for a pull request', mark: 'PR',
-    ask: { preset: 'pr' },
-  },
-  both: {
-    label: 'Both', detail: 'Full size, and a copy for a pull request',
-    record: 'Record the screen, with a copy for a pull request', mark: '+PR', ask: { also: 'pr' },
-  },
+  full: { label: 'As the settings say', detail: 'MP4, the size of the screen', mark: '', ask: {} },
+  pr: { label: 'For a pull request', detail: 'MP4, 450 wide', mark: 'PR', ask: { preset: 'pr' } },
+  both: { label: 'Both', detail: 'The whole one, and a small copy', mark: '+PR', ask: { also: 'pr' } },
 }
 
 export interface RecordingControlOptions {
@@ -145,26 +138,27 @@ export function createRecordingControl(options: RecordingControlOptions): Record
 
   function paint(): void {
     const recording = under !== null
-    const { label, mark, record } = SIZES[size]
+    const { label, mark } = SIZES[size]
     button.setAttribute('aria-pressed', String(recording))
-    button.title = recording ? `Stop recording (started by ${under!.by})` : record
-    button.setAttribute('aria-label', button.title)
+    button.title = recording ? `Stop recording, which ${under!.by} started` : `Record: ${label.toLowerCase()}`
+    button.setAttribute('aria-label', recording ? 'Stop recording' : 'Record')
     button.innerHTML = icon(recording ? 'square' : 'record')
     button.disabled = busy
-    sizeToggle.title = `Recording size: ${label}`
-    sizeToggle.setAttribute('aria-label', sizeToggle.title)
-    sizeToggle.textContent = mark
+    sizeToggle.title = `How it is recorded: ${label.toLowerCase()}`
+    sizeToggle.innerHTML = (mark && `<b>${mark}</b>`) + icon('down')
     // The size is the next recording's: it is not changed while one is under way.
     sizeToggle.disabled = busy || recording
     if (sizeToggle.disabled) menu.close('api')
     clock.hidden = !recording
-    clock.textContent = recording ? `REC ${elapsed(now() - under!.began)}` : ''
+    clock.textContent = recording ? elapsed(now() - under!.began) : ''
   }
 
   function paintSizes(): void {
-    sizePanel.innerHTML = (Object.keys(SIZES) as RecordingSize[]).map((id) =>
-      `<button type="button" role="menuitemradio" aria-checked="${id === size}" data-smv-size="${id}">`
-      + `${SIZES[id].label}<span>${SIZES[id].detail}</span></button>`).join('')
+    sizePanel.innerHTML = headMarkup('The next recording') + (Object.keys(SIZES) as RecordingSize[]).map((id) =>
+      rowMarkup({
+        label: SIZES[id].label, detail: SIZES[id].detail, checked: id === size, data: { smvSize: id },
+      }, icon)).join('')
+    menu.place()
   }
 
   function follow(state: RecordingState | null): void {
@@ -271,9 +265,8 @@ export function createRecordingControl(options: RecordingControlOptions): Record
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-smv-size]')
     if (!target) return
     size = target.dataset.smvSize as RecordingSize
-    menu.close('api')
     paint()
-    sizeToggle.focus()
+    menu.close('chosen')
   }
   button.addEventListener('click', onButton)
   sizeToggle.addEventListener('click', onToggle)

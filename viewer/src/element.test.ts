@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeSocket } from '../test-support/fake-socket'
+import { behind } from '../test-support/viewer-harness'
 import { defineSimMirrorElement, ELEMENT_NAME, SimMirrorElement } from './element'
 import type { Started } from './protocol.generated'
 import { STYLE_ID } from './styles'
@@ -95,7 +96,7 @@ describe('<sim-mirror>', () => {
     FakeSocket.last().open()
     expect(heard.at(-1)?.[0]).toBe('state')
     const shadow = el.shadowRoot!
-    shadow.querySelector<HTMLButtonElement>('[data-smv="place"]')!.click()
+    behind(el.view!, 'place')!.click()
     shadow.querySelector<HTMLButtonElement>('[data-smv="close"]')!.click()
     expect(heard.filter(([type]) => type !== 'state')).toEqual([['place', { placement: 'window' }], ['close', null]])
     el.setAttribute('placement', 'window')
@@ -130,8 +131,7 @@ describe('<sim-mirror>', () => {
     shadow.querySelector<HTMLButtonElement>('[data-smv-udid="U3"]')!.click()
     await flush()
     expect([el.getAttribute('device'), el.view]).toEqual(['U3', view])
-    await picker()
-    shadow.querySelector<HTMLButtonElement>('[data-smv="follow"]')!.click()
+    behind(view!, 'follow')!.click()
     await flush()
     expect([el.hasAttribute('device'), el.view]).toEqual([false, view])
     expect(picked).toEqual([{ udid: 'U3' }, { udid: null }])

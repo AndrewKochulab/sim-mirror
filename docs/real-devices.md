@@ -24,7 +24,7 @@ daemon drives.
 
 ## Picking one
 
-A person picks a real device -- in the viewer's picker, where it is listed under **iPhones and iPads** with how it is
+A person picks a real device -- in the viewer's picker, where it is listed under **iPhone and iPad** with how it is
 connected (USB or Wi-Fi) and what stands in its way, or with
 
 ```sh
@@ -136,7 +136,7 @@ builds it on your Mac with your team.
 
 ### Setting it up, once
 
-1. **Pick the device**, plugged in and unlocked. While it can only be watched, its bar says **Set up touch**.
+1. **Pick the device**, plugged in and unlocked. While it can only be watched, the foot under it says **Set up touch**.
 2. **Press Set up touch**, then **Set up touch** in the note that opens. SimMirror fetches release 16.12.10 (commit
    `00c38220c3e84906c965b996ffc4c12d09fef62f`), refuses it unless its SHA-256 is
    `27343e6064b204f7a1bff20096597d5f318564465d91e2fee66ea71bc1ddc222`, makes [two changes](#safety), and builds it with

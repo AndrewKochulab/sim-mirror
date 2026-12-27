@@ -28,14 +28,6 @@ export function connectionLabel(connection: Connection | null): string {
   return connection === 'usb' ? 'USB' : connection ? 'Wi-Fi' : 'Not connected'
 }
 
-/** The chip beside a device's name: what it is, when it is not a simulator, and how it is connected. */
-export function kindChip(device: Described | null | undefined): string {
-  if (device?.kind === 'mac') return 'macOS app'
-  if (device?.kind === 'physical') return `Real device · ${connectionLabel(device.connection)}`
-  if (device?.kind === 'android') return `Android · ${device.connection ? connectionLabel(device.connection) : 'Emulator'}`
-  return ''
-}
-
 /** The buttons a device can press now: what its server says, else Home and Lock. */
 export function buttonsOf(device: Device | null | undefined): readonly PanelButton[] {
   return device?.kind === 'mac' ? [] : device?.buttons ?? DEFAULT_BUTTONS

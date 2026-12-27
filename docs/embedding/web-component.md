@@ -60,9 +60,26 @@ elements side by side show two devices:
 <sim-mirror scope="demo" token="…" device="00000000-0000-0000-0000-000000000002"></sim-mirror>
 ```
 
-Its device picker says which agents work on each device. Picking a row shows that device in this view alone (Show in
-this tab); Use for the project makes the device shown the scope's own, which the views following the scope's own --
-and the agents working on the old one -- move to; Follow the project drops the view's own device.
+Its list of devices says which agents work on each. Picking one opens it in this view alone, in a tab beside those
+already open; closing a tab lets nothing go. Behind the dots of the bar, *Use for the project* makes the device shown
+the scope's own, which the views following the scope's own -- and the agents working on the old one -- move to, and
+*Follow the project* drops the view's own device.
+
+### What stands where
+
+| Part | What is there |
+|---|---|
+| The top | The devices open in this view, a plus that opens another, who works on the one shown, how long it has been recorded, the settings, and *Close* where the page listens for it |
+| The stage | The device in its frame, as large as the room lets it be. A note stands above it and takes its room there, so it covers nothing |
+| The bar | What a hand does often: the device's own buttons, a recording of it, how it looks and where it is. Everything else is behind the dots |
+| The foot | How the device stands, what it is, whether a person can only look at it, and how large it is drawn: a press makes it larger than the room, and fits it in again |
+
+A button the device cannot press is not there, nor one the transport has no call for. With `placement` `dock` or
+`window`, and on a page narrower than 700 px, one device's name stands in place of the tabs, and what the bar has no
+room for is behind the dots. On a phone's page a menu is a sheet at the foot.
+
+All of it works from the keyboard: the arrow keys walk the tabs, the bar and each menu, a letter goes to the next row
+that begins with it, and Escape closes a menu and gives focus back to its button.
 
 ### Getting a token without putting one in the page
 
@@ -162,7 +179,8 @@ sim-mirror {
 }
 ```
 
-For anything more, style its parts: `sim-mirror::part(bar)`, `::part(stage)` and `::part(screen)`.
+For anything more, style its parts: `sim-mirror::part(top)`, `::part(stage)`, `::part(screen)`, `::part(bar)` and
+`::part(foot)`. The bar is the one under the device; up to 3.14 it was the row above the stage.
 
 ## The function
 
@@ -238,7 +256,7 @@ interface SimMirrorTransport {
 
 `use` is what lets a view show a device of its own: after it, every call is about that device -- the HTTP transport
 adds `?udid=` to the scope's routes -- so the next `start` mints a ticket for its screen. A transport without it shows
-the scope's own device, and its picker's rows pick the scope's own device (`choose`), as before 3.9.
+the scope's own device and has no tabs, and its list picks the scope's own device (`choose`), as before 3.9.
 
 ## Encodings and view-only
 
