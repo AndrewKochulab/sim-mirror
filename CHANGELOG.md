@@ -30,6 +30,9 @@ All notable changes to SimMirror are documented here. The format follows
   HTTP, or `runtime.call(..., fields=True)`. A screen with its elements, each step played, what a build or a test run
   found, and for a refusal a code that stays when its words change. Nobody who does not ask sees a difference
   ([answers in fields](docs/answers-in-fields.md)).
+- A step of `sim_act` can name what it touches: `{"tap": {"button": "Save"}}`, by its kind and whole name, looked for as
+  the step plays. Two that match are refused and both are listed; `in`, `near` or `nth` says which. Refs and points work
+  as before ([Names](docs/screen-understanding.md#names)).
 - `device.unchosen`: with `ask`, a call that needs a device while nobody has chosen one is refused, and names the
   devices to choose from; nothing is made or started. The default, `make`, is what happens today: the scope is given a
   device. A device chosen or used before is remembered and needs no new choice.
