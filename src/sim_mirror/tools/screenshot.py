@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import io
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -33,7 +34,7 @@ from sim_mirror.build.provider import kept_folder
 from sim_mirror.connectors.base import Capability, Crop, Shot
 from sim_mirror.core import pressed
 from sim_mirror.core.actions import ActionError
-from sim_mirror.core.host_folders import in_another_hosts
+from sim_mirror.core.host_folders import kept_for_others
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.pressed import HOLD_MS, cropped
 from sim_mirror.core.recordings import default_folder
@@ -53,8 +54,7 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
     return_image = args.get("return_image", True)
     if not isinstance(return_image, bool):
         raise ToolRefused("return_image is true or false")
-    home = home_checkout(ctx.folder) if ctx.folder is not None else None
-    save_to = destination(args.get("save_to"), places(ctx), home=home)
+    save_to = destination(args.get("save_to"), reach(ctx))
     if save_to is None and not return_image:
         raise ToolRefused("return_image: false answers only where the picture was saved: give save_to too")
     instance = await ready_device(ctx)
@@ -153,13 +153,26 @@ def screen_note(instance: DeviceInstance) -> str | None:
     return instance.live_note or (instance.session.note if instance.session is not None else None)
 
 
-def places(ctx: ToolContext) -> tuple[Path, ...]:
-    """Where a screenshot may be saved, the folder a relative path is taken in first: the folder the agent named for
-    its builds, the scope's folder, the folders the agent's client works in, then the recording folder."""
-    kept = kept_folder(ctx, ctx.folder) if ctx.folder is not None else None
+@dataclass(frozen=True)
+class Reach:
+    """Where an agent may name a file."""
+
+    #: The folders, the one a relative path is taken in first.
+    folders: tuple[Path, ...]
+    #: The scope's own recordings folder, one of them. What is kept beside it for others is nobody's to name.
+    kept: Path
+    #: The checkout the scope's folder is in; another of its repository is as good.
+    home: Checkout | None = None
+
+
+def reach(ctx: ToolContext) -> Reach:
+    """Where a screenshot may be saved: the folder the agent named for its builds, the scope's folder, the folders the
+    agent's client works in, then the recordings folder."""
+    built = kept_folder(ctx, ctx.folder) if ctx.folder is not None else None
     own = [ctx.folder] if ctx.folder is not None else []
-    found = [*([kept] if kept is not None else []), *own, *ctx.caller.roots, default_folder(ctx.config)]
-    return tuple(dict.fromkeys(found))
+    kept = default_folder(ctx.config)
+    found = [*([built] if built is not None else []), *own, *ctx.caller.roots, kept]
+    return Reach(tuple(dict.fromkeys(found)), kept, home_checkout(ctx.folder) if ctx.folder is not None else None)
 
 
 def nowhere_else(_path: Path) -> bool:
@@ -168,41 +181,37 @@ def nowhere_else(_path: Path) -> bool:
 
 def destination(
     value: object,
-    allowed: Sequence[Path],
+    within: Reach,
     *,
-    home: Checkout | None = None,
     name: str = "save_to",
     suffix: str = DEFAULT_SUFFIX,
     also: Callable[[Path], bool] = nowhere_else,
 ) -> Path | None:
-    """The file `save_to` -- or the argument `name` -- names, with every link followed, inside one of the `allowed`
-    folders or a checkout of the repository of `home` -- the checkout the scope's folder is in; None for none -- or
-    where `also` says so of the file. A name with no ending gets `suffix`."""
+    """The file `save_to` -- or the argument `name` -- names, with every link followed; None for none. It is within an
+    agent's reach, or `also` says so of it. A name with no ending gets `suffix`."""
     if value is None:
         return None
     if not isinstance(value, str) or not value.strip() or len(value) > SAVE_TO_MAX or "\x00" in value:
         raise ToolRefused(f"{name} is a file name or a path of at most {SAVE_TO_MAX} characters")
     try:
-        return _named_file(value, allowed, home, name, suffix, also)
+        return _named_file(value, within, name, suffix, also)
     except (OSError, ValueError, RuntimeError):
         # A home folder of nobody's, or a name longer than a file may have.
         raise ToolRefused(f"{name} is not a path a file can have on this Mac") from None
 
 
-def _named_file(
-    value: str, allowed: Sequence[Path], home: Checkout | None, name: str, suffix: str, also: Callable[[Path], bool]
-) -> Path:
+def _named_file(value: str, within: Reach, name: str, suffix: str, also: Callable[[Path], bool]) -> Path:
     """The file `value` names, held to what `destination` allows."""
     asked = Path(value).expanduser()
-    real = (asked if asked.is_absolute() else allowed[0] / asked).resolve()
+    real = (asked if asked.is_absolute() else within.folders[0] / asked).resolve()
     ended = real if real.suffix else (real.parent / f"{real.name}{suffix}").resolve()
-    if ended.suffix.lower() in FORMATS and not _anothers(ended, allowed) and also(ended):
+    if ended.suffix.lower() in FORMATS and also(ended):
         return ended
-    real = _inside(real, allowed, value, home, name)
+    real = _inside(real, within, value, name)
     if not real.suffix:
         if real.is_dir():
             raise ToolRefused(f"{name} names a folder, {real}: name a file in it")
-        real = _inside(real.with_name(real.name + suffix).resolve(), allowed, value, home, name)
+        real = _inside(real.with_name(real.name + suffix).resolve(), within, value, name)
     if real.suffix.lower() not in FORMATS:
         what = "a screenshot is saved as" if name == "save_to" else "a picture is"
         raise ToolRefused(f"{name} ends in {', '.join(FORMATS)} -- {what} a JPEG or a PNG")
@@ -211,21 +220,14 @@ def _named_file(
     return real
 
 
-def _inside(real: Path, allowed: Sequence[Path], value: str, home: Checkout | None, name: str) -> Path:
-    """`real` -- a path with every link followed -- when it is inside one of the `allowed` folders or another checkout
-    of `home`'s repository."""
-    its = any(real.is_relative_to(place.resolve()) for place in allowed) or _in_checkout(real, home)
-    if its and not _anothers(real, allowed):
+def _inside(real: Path, within: Reach, value: str, name: str) -> Path:
+    """`real` -- a path with every link followed -- when it is within reach, and not kept for somebody else."""
+    its = any(real.is_relative_to(folder.resolve()) for folder in within.folders) or _in_checkout(real, within.home)
+    if its and not kept_for_others(real, within.kept.resolve()):
         return real
-    places = ", ".join(str(place) for place in allowed)
-    also = " or another checkout of its repository" if home is not None else ""
+    places = ", ".join(str(folder) for folder in within.folders)
+    also = " or another checkout of its repository" if within.home is not None else ""
     raise ToolRefused(f"{name} must be inside {places}{also}: {value} is not", "not_allowed")
-
-
-def _anothers(real: Path, allowed: Sequence[Path]) -> bool:
-    """Whether a file is kept for another host, which nobody names. The recording folder is the last of the `allowed`
-    ones (`places`)."""
-    return in_another_hosts(real, allowed[-1].resolve())
 
 
 def _in_checkout(real: Path, home: Checkout | None) -> bool:

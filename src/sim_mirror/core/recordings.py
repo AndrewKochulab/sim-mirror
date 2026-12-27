@@ -363,7 +363,10 @@ class Beside:
     """Another folder whose films a list shows with a folder's own."""
 
     folder: Path
-    #: Only what was made in it before this moment, in seconds since 1970, and only to look at: it may be anybody's.
+    #: Only to look at: what is in it may be anybody's.
+    looked_at: bool = False
+    #: Of one only looked at: what was made before this moment, in seconds since 1970; None for what an older SimMirror
+    #: made, whenever that was.
     before: float | None = None
 
 
@@ -982,12 +985,12 @@ class Recordings:
     def _own(self, config: SimConfig) -> list[Kept]:
         """The folders this scope's person may change: its own first, then any that nobody else is left to see."""
         own = self._kept(config)
-        return [own, *(Kept(one.folder) for one in self._beside(own.folder) if one.before is None)]
+        return [own, *(Kept(one.folder) for one in self._beside(own.folder) if not one.looked_at)]
 
-    def _before(self, config: SimConfig) -> list[tuple[Kept, float]]:
+    def _before(self, config: SimConfig) -> list[tuple[Kept, float | None]]:
         """The folders this scope may look at what was made in before a moment, and that moment."""
         beside = self._beside(self._folder_for(config))
-        return [(Kept(one.folder), one.before) for one in beside if one.before is not None]
+        return [(Kept(one.folder), one.before) for one in beside if one.looked_at]
 
     def _films_before(self, config: SimConfig) -> list[list[Recording]]:
         return [kept.films_before(moment) for kept, moment in self._before(config)]

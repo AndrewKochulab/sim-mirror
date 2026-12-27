@@ -79,3 +79,8 @@ class ViewerSessions:
         if entry is None or entry[0] <= self._clock():
             return None
         return entry[1]
+
+    def of_host(self, host: str) -> int:
+        """How many pages of a host's scopes are let in now."""
+        now = self._clock()
+        return sum(1 for ends, given in self._tokens.values() if ends > now and given.host == host)

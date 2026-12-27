@@ -24,6 +24,7 @@ from sim_mirror.core.recordings import default_folder
 from sim_mirror.daemon.app import SERVER_SCOPE
 from sim_mirror.daemon.folders import hand_over, kept_by
 from sim_mirror.daemon.tokens import KINDS, TokenRecord
+from sim_mirror.mcp.launcher import DaemonUnavailable
 
 #: What stands for the recordings of when all hosts had one folder.
 SHARED = "shared"
@@ -56,6 +57,7 @@ def register(commands: Any) -> None:
         metavar="ID",
         help=f"the id of a revoked host, for what it kept; or {SHARED}, to see those of when all hosts had one folder",
     )
+    giving.add_argument("--yes", action="store_true", help="also when the two hosts have different namespaces")
     revoking = actions.add_parser("revoke", help="stop accepting a token")
     revoking.add_argument("id")
     command.set_defaults(handler=run)
@@ -86,6 +88,12 @@ def renew(args: argparse.Namespace, ctx: CliContext) -> int:
     record, token = renewed
     ctx.say(token)
     ctx.complain(f"renewed {record.kind} token {record.id}; the one before is accepted no more, and this is shown once")
+    if record.kind == "host":
+        made, pages = len(ctx.tokens().made_by(record)), pages_of(record, ctx)
+        ctx.complain(
+            f"what was made with it goes on: {counted(made, 'token')} and {pages}. If somebody else had it, end them "
+            f"all with `sim-mirror token revoke {record.id}`, and make a new host"
+        )
     return 0
 
 
@@ -109,16 +117,21 @@ def give_recordings(args: argparse.Namespace, ctx: CliContext) -> int:
         return 1
     if args.source == SHARED:
         store.show_shared(host.id)
-        ctx.say(f"{host.id} sees the recordings of when all hosts had one folder")
+        ctx.say(f"{host.id} sees the films of when all hosts had one folder")
         return 0
     if store.find(args.source) is not None:
         ctx.complain(f"{args.source} is not revoked: what it recorded is its own")
         return 1
-    moved = hand_over(folder_of(ctx), args.source, host)
-    if moved is None:
+    earlier = next((name for name, left in left_in(folder_of(ctx)) if left == args.source), None)
+    if earlier is None:
         ctx.complain(f"no revoked host {args.source} left recordings in {folder_of(ctx)}")
         return 1
-    ctx.say(f"gave {host.id} what {args.source} recorded: {moved} file{'' if moved == 1 else 's'}")
+    of, to = f"{earlier} ({args.source})", f"{', '.join(host.namespaces)} ({host.id})"
+    if earlier not in host.namespaces and not args.yes:
+        ctx.complain(f"what {of} recorded would go to {to}, which has another name; add --yes if that is meant")
+        return 1
+    moved = hand_over(folder_of(ctx), args.source, host)
+    ctx.say(f"gave {to} what {of} recorded: {counted(moved, 'file')}")
     return 0
 
 
@@ -153,5 +166,22 @@ def folder_of(ctx: CliContext) -> Path:
 
 def left_by_earlier(record: TokenRecord, folder: Path) -> list[tuple[str, str]]:
     """The hosts before this one that had its name and left recordings: each one's name and id."""
-    named = [host for one in kept_by(folder) if any(one.iterdir()) and (host := host_named(one)) is not None]
-    return [(name, earlier) for name, earlier in named if name in record.namespaces and earlier != record.id]
+    left = left_in(folder)
+    return [(name, earlier) for name, earlier in left if name in record.namespaces and earlier != record.id]
+
+
+def left_in(folder: Path) -> list[tuple[str, str]]:
+    """Each host with recordings in the folder, by its name and id."""
+    return [host for one in kept_by(folder) if any(one.iterdir()) and (host := host_named(one)) is not None]
+
+
+def pages_of(host: TokenRecord, ctx: CliContext) -> str:
+    """The pages of a host that are let in, counted where the daemon answers: it alone knows of them."""
+    try:
+        return counted(ctx.client().get(f"/api/v1/admin/tokens/{host.id}/pages")["pages"], "page")
+    except DaemonUnavailable:
+        return "the pages it let in"
+
+
+def counted(count: int, one: str) -> str:
+    return f"{count} {one}{'' if count == 1 else 's'}"
