@@ -29,6 +29,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from sim_mirror.build.coverage import Coverage
+
 #: The most errors, warnings or failures listed; the counts still say how many there were.
 LISTED_MAX = 20
 MESSAGE_MAX = 300
@@ -101,7 +103,7 @@ class Failure:
     message: str
     file: str | None = None
     line: int | None = None
-    #: How many times it was run, when `-retry-tests-on-failure` ran it more than once. 1 when it was run once.
+    #: How many times it was run, when it was run again -- after a failure, or until one. 1 when it was run once.
     attempts: int = 1
 
 
@@ -132,6 +134,10 @@ class SuiteSummary:
     expected_failures: int = 0
     #: Tests that passed only after failing. Empty unless the run retried, which needs `-retry-tests-on-failure`.
     flaky: tuple[Flaky, ...] = ()
+    #: How much of the app's code ran, when the run measured it.
+    coverage: Coverage | None = None
+    #: What the memory or thread checker reported; None when none was on.
+    checked: tuple[str, ...] | None = None
 
 
 def runnable_id(url: object, identifier: str, target: object = None) -> str:
@@ -342,8 +348,11 @@ def render_build(
     return lines
 
 
-def render_tests(summary: SuiteSummary, *, label: str, root: Path | None = None) -> list[str]:
-    """The lines a test run answers with: the verdict and counts, then each failure where it happened."""
+def render_tests(summary: SuiteSummary, *, label: str, root: Path | None = None, until_failure: int = 0) -> list[str]:
+    """The lines a test run answers with: the verdict and counts, then each failure where it happened.
+
+    A run that gave each test `until_failure` goes to fail says on which one it did, rather than how often.
+    """
     verdict = "ok" if summary.passed else "FAILED"
     # Said only when there are any: a run with none is every run most projects have, and the line is read every time.
     expected = f", {summary.expected_failures} failed as expected" if summary.expected_failures else ""
@@ -354,7 +363,8 @@ def render_tests(summary: SuiteSummary, *, label: str, root: Path | None = None)
     for failure in summary.failures:
         where = f"{shown_path(failure.file, root)}:{failure.line}" if failure.file else ""
         # Said only when it was run more than once, so a failure that was retried is not read as a one-off.
-        tried = f"(failed {failure.attempts} times)" if failure.attempts > 1 else ""
+        often = f"on go {failure.attempts} of {until_failure}" if until_failure else f"{failure.attempts} times"
+        tried = f"(failed {often})" if failure.attempts > 1 or until_failure else ""
         lines.append(" ".join(part for part in ("fail", failure.test, where, failure.message, tried) if part))
     hidden = summary.failed_count - len(summary.failures)
     if hidden > 0:

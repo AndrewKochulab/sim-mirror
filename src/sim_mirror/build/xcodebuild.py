@@ -31,18 +31,21 @@ any toolchain; this is the toolchain for Apple's devices, `XcodeToolchain`, and 
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
 import time
 from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Protocol
 
 from sim_mirror.build import stamp, xcresult
+from sim_mirror.build.coverage import Coverage, before, compared, coverage, keep, render_coverage
 from sim_mirror.build.project_files import project_files, source_paths
+from sim_mirror.build.run_options import REPORTS_MAX, reports
 from sim_mirror.build.runner import (
     KINDS,
     STOP_GRACE_S,
@@ -367,6 +370,14 @@ def signing(udid: str, team: str, own_team: str | None = None) -> tuple[str, ...
     return ("-allowProvisioningUpdates", *(() if own_team or not team else (f"DEVELOPMENT_TEAM={team}",)))
 
 
+def _checked(checker: str, found: Sequence[str]) -> list[str]:
+    """What the checker said, for the answer: each report, or that the log has none."""
+    if not found:
+        return [f"{checker} checker: no report in the log"]
+    more = [f"… {len(found) - REPORTS_MAX} more reports in the log"] if len(found) > REPORTS_MAX else []
+    return [*(f"{checker} checker: {report}" for report in found[:REPORTS_MAX]), *more]
+
+
 class XcodeToolchain:
     """xcodebuild, building and testing for a simulator or a real iPhone, its answer read from the result bundle."""
 
@@ -392,6 +403,8 @@ class XcodeToolchain:
         target = find_project(folder, project=request.project, workspace=request.workspace)
         only = _test_ids(request.only_testing, "only_testing")
         skip = _test_ids(request.skip_testing, "skip_testing")
+        if request.options.checker == "threads" and is_device_udid(request.udid):
+            raise BuildRefused("the thread checker runs on a simulator or a Mac, not on a real device")
         listing = await self._listing(target, developer_dir, folder)
         chosen = _scheme(target, listing, request.scheme)
         configuration = request.configuration
@@ -426,6 +439,7 @@ class XcodeToolchain:
             device=request.device,
             signing=signing(request.udid, request.team, project_team(target) if is_device_udid(request.udid) else None),
             retries=request.retries,
+            options=request.options,
             only=tuple(only),
             skip=tuple(skip),
         )
@@ -478,6 +492,7 @@ class XcodeToolchain:
             # `-test-iterations` counts the first run too, and on its own it would re-run the tests that
             # passed as well; `-retry-tests-on-failure` is what confines the repeats to the ones that failed.
             *(("-retry-tests-on-failure", "-test-iterations", str(build.retries + 1)) if build.retries else ()),
+            *build.options.arguments(),
             *(f"-only-testing:{test}" for test in build.only),
             *(f"-skip-testing:{test}" for test in build.skip),
             *build.signing,
@@ -592,8 +607,46 @@ class XcodeToolchain:
         summary_of_tests = xcresult.suite_summary(report, tests if isinstance(tests, dict) else None)
         places = source_paths(build.folder, [failure.file for failure in summary_of_tests.failures if failure.file])
         summary_of_tests = xcresult.placed(summary_of_tests, places)
+        asked = build.options
+        summary_of_tests = replace(
+            summary_of_tests,
+            coverage=await self._coverage(build) if asked.coverage else None,
+            checked=await asyncio.to_thread(reports, build.log) if asked.checker else None,
+        )
         build.state, build.found = "succeeded" if summary_of_tests.passed else "failed", summary_of_tests
-        return xcresult.render_tests(summary_of_tests, label=build.label, root=build.folder)
+        lines = xcresult.render_tests(
+            summary_of_tests, label=build.label, root=build.folder, until_failure=asked.until_failure
+        )
+        if asked.until_failure and summary_of_tests.passed:
+            lines.append(f"no test failed in {asked.until_failure} goes")
+        if asked.coverage:
+            lines += render_coverage(summary_of_tests.coverage)
+        if summary_of_tests.checked is not None:
+            lines += _checked(asked.checker, summary_of_tests.checked)
+        return lines
+
+    async def _coverage(self, build: Build) -> Coverage | None:
+        """What a run's bundle says of the code it ran, beside the last run of the same tests, and kept for the next."""
+        found = coverage(
+            await self._json(
+                ("xccov", "view", "--report", "--only-targets", "--json", str(build.bundle)),
+                build.developer_dir,
+                None,
+                RESULT_TIMEOUT_S,
+            )
+        )
+        if found is None:
+            return None
+        run = {
+            "project": str(build.project.path),
+            "scheme": build.scheme,
+            "configuration": build.configuration,
+            "test_plan": build.test_plan,
+            "only": sorted(build.only),
+            "skip": sorted(build.skip),
+        }
+        keep(found, build.bundle, run)
+        return compared(found, before(build.bundle, run))
 
     async def _build_results(self, build: Build) -> Any:
         return await self._json(

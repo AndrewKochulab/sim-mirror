@@ -41,6 +41,10 @@ one that failed was not tried and is not listed.
 
 What an agent is told before the answer, such as who else works on the device, is in `told`.
 
+`tests` of a test run is its counts, `failures`, `flaky` and `seconds`, with `coverage` and `checked` when they were
+asked for and `null` when they were not. `coverage` is `{"lines", "ran", "share", "was", "targets"}`: `was` is the share
+the same tests had before, or `null`. `checked` lists what the checker reported.
+
 ## When it was not done
 
 A refusal has `isError` and `{"refused": {"code": "...", "message": "..."}}`. The message is the sentence an agent reads
