@@ -110,6 +110,21 @@ server: a list, dark and light, wide, narrow and touched by a finger. Each state
 that any browser opens. A new part of the viewer brings its states in a file of its own in `viewer/states/groups/`, and the
 tests open each of them.
 
+## Trying a build before its release
+
+Another project can install a commit. The Python side needs nothing for it: `uv pip install
+git+https://github.com/AndrewKochulab/sim-mirror@<commit>`; without a release's native helper, a Mac builds it on first
+use. npm cannot install a folder of a repository, so the viewer is written, built, to a branch of its own:
+
+```sh
+(cd viewer && npm ci && npm run build)
+sh scripts/preview_viewer.sh      # writes the branch build/viewer, and says the address to install
+git push origin build/viewer
+```
+
+The branch holds the package alone, with nothing in it to build. Name a commit of it, not the branch: the branch goes on
+with the next build.
+
 ## Rules the checks enforce
 
 - **Tests never touch a real Simulator.** No test may start `xcrun`, `xcodebuild`, `idb_companion`, `sim-mirror-helper` or a
