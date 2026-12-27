@@ -3,7 +3,7 @@
  * A note over the device, while its picture is there: what a person's action did or why not, what an agent wants, or
  * what the device cannot do yet.
  *
- * Something that happened (`say`, `show`) stays until it is put away, or replaced by the next. Under it stands what is so
+ * Something that happened (`say`) stays until it is put away, or replaced by the next. Under it stands what is so
  * all the while (`stand`): it is there until the server says otherwise, and comes back when what happened is put away --
  * unless a person put it away too, which counts for that key. The note is read out as it changes.
  */
@@ -19,8 +19,6 @@ export interface PutAway {
 }
 
 export interface Note {
-  /** Show markup the caller made safe, with a cross. */
-  show(markup: string): void
   say(words: Words): void
   /** The same for a sentence. */
   sayText(text: string): void
@@ -80,7 +78,6 @@ export function createNote(el: HTMLElement, { icon, putAway, onStanding }: NoteO
   el.addEventListener('click', onClick)
 
   return {
-    show: (markup) => pass({ markup: `<div class="smv-note-body">${markup}</div>${cross}`, tone: '' }),
     say,
     sayText: (text) => say(said.plainly(text)),
     stand(key, words) {

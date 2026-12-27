@@ -196,3 +196,9 @@ LAYOUT_QUERY = ("defaults", "read", "com.apple.HIToolbox", "AppleCurrentKeyboard
 async def keyboard_layout(run: Runner = process.run) -> tuple[int, str]:
     """Read the active keyboard preference; this module is the sole owner of defaults."""
     return await run(LAYOUT_QUERY)
+
+
+async def show_in_finder(path: Path, run: Runner = process.run) -> bool:
+    """Open the folder a file is in, in the Finder, with the file marked. Answers whether the Finder took it."""
+    code, _ = await run(("open", "-R", str(path)))
+    return code == 0

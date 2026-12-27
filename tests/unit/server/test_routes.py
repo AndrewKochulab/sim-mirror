@@ -4,6 +4,7 @@ admission; and an agent's manifest and calls -- each asking the host who is ther
 
 from __future__ import annotations
 
+import asyncio
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -18,6 +19,7 @@ from sim_mirror.core.runtime import Runtime
 from sim_mirror.protocol import CLOSE_BAD_GATEWAY, CLOSE_FORBIDDEN, CLOSE_RESTARTING, CLOSE_UNAUTHORIZED
 from sim_mirror.scope import Scope
 from sim_mirror.seams import Admission, Caller, Person, Refused
+from sim_mirror.server import recording_routes
 from sim_mirror.server.agent_routes import BODY_MAX, create_agent_router
 from sim_mirror.server.envelope import NOT_RUNNING
 from sim_mirror.server.http_routes import create_http_router
@@ -334,6 +336,143 @@ async def test_a_person_records_the_device_keeps_it_and_downloads_its_files(tmp_
         listed = (await http.get("/api/v1/scopes/tp-1/recordings")).json()["data"]["recordings"]
         lost = next(recording for recording in listed if not recording["files"])
         assert lost["files"] == [] and lost["notes"] == [f"it could not be rendered: {said}"], "listed, and said where"
+
+
+async def test_a_person_looks_through_what_was_kept_deletes_one_and_brings_it_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    site = served(tmp_path)
+    folder = tmp_path / "recordings"
+    recordings = Recordings(FakeRenderer(), tool_recorder=SimctlRecorder(), folder_for=lambda config: folder)
+    site.runtime.recordings = recordings
+    shown: list[Path] = []
+
+    async def finder(path: Path) -> bool:
+        shown.append(path)
+        return len(shown) == 1
+
+    monkeypatch.setattr(recording_routes, "show_in_finder", finder)
+    monkeypatch.setattr(recording_routes.sys, "platform", "darwin")
+    at = "/api/v1/scopes/tp-1/recordings"
+    async with site.http() as http:
+        await site.started()
+        await http.post("/api/v1/scopes/tp-1/recording", json={})
+        film = (await http.delete("/api/v1/scopes/tp-1/recording")).json()["data"]["recording"]
+        head = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x04\xb6\x00\x00\n\x3e"
+        picture = f"20200101-000000-{film['id'][16:]}-weekend"
+        (folder / f"{picture}.png").write_bytes(head)
+        listed = (await http.get(at)).json()["data"]
+        assert [one["id"] for one in listed["recordings"]] == [film["id"]], "films alone, as before"
+        assert listed["offers"] == ["delete", "copy", "show"]
+        both = (await http.get(at, params={"pictures": "true"})).json()["data"]["recordings"]
+        assert [(one["kind"], one["device"], one["title"]) for one in both] == [
+            ("film", film["device"], None),
+            ("picture", film["device"], "Weekend"),
+        ]
+        served_as = await http.get(f"{at}/{picture}.png")
+        assert served_as.headers["content-type"] == "image/png" and served_as.content == head
+        assert (await http.get(f"{at}/{film['small']}")).headers["content-type"] == "image/jpeg"
+
+        copied = (await http.post(f"{at}/{film['id']}/copy", json={"preset": "pr"})).json()["data"]["recording"]
+        assert copied["files"][1]["name"] == f"{film['id']}.pr.mp4"
+        refused = await http.post(f"{at}/{picture}.png/copy")
+        assert refused.status_code == 409 and "not there any more" in refused.json()["detail"]
+
+        assert (await http.post(f"{at}/{film['id']}/show")).json()["ok"]
+        assert shown == [folder / f"{film['id']}.mp4"]
+        unopened = await http.post(f"{at}/{film['id']}/show")
+        assert (unopened.status_code, unopened.json()["detail"]) == (409, "the Finder did not open it")
+
+        deleted = await http.delete(f"{at}/{film['id']}")
+        assert deleted.json()["data"] == {"id": film["id"], "back_for_s": 10.0}
+        assert (await http.get(at)).json()["data"]["recordings"] == []
+        # Another page still shows it, and is told that it is not there.
+        for asked in (http.delete(f"{at}/{film['id']}"), http.post(f"{at}/{film['id']}/show")):
+            gone = await asked
+            assert (gone.status_code, gone.json()["detail"]) == (404, "it is not there any more")
+        assert (await http.post(f"{at}/{film['id']}/back")).json()["ok"]
+        assert [one["id"] for one in (await http.get(at)).json()["data"]["recordings"]] == [film["id"]]
+        late = await http.post(f"{at}/{film['id']}/back")
+        assert late.status_code == 404 and "that was a while ago" in late.json()["detail"]
+    monkeypatch.setattr(recording_routes.sys, "platform", "linux")
+    site.runtime.recordings = Recordings(FakeRenderer(missing="no helper"), folder_for=lambda config: folder)
+    async with site.http() as http:
+        assert (await http.get(at)).json()["data"]["offers"] == ["delete"]
+
+
+async def test_a_recording_still_being_made_is_not_deleted_halfway(tmp_path: Path) -> None:
+    begun, go = asyncio.Event(), asyncio.Event()
+
+    class Slow(FakeRenderer):
+        async def render(self, job: Any, config: Any) -> Any:
+            if ".pr." in job.mp4.name:
+                begun.set()
+                await go.wait()
+            return await super().render(job, config)
+
+    site = served(tmp_path)
+    folder = tmp_path / "recordings"
+    site.runtime.recordings = Recordings(Slow(), tool_recorder=SimctlRecorder(), folder_for=lambda config: folder)
+    at = "/api/v1/scopes/tp-1/recordings"
+    async with site.http() as http:
+        await site.started()
+        await http.post("/api/v1/scopes/tp-1/recording", json={"also": "pr"})
+        stopping = asyncio.create_task(http.delete("/api/v1/scopes/tp-1/recording"))
+        await begun.wait()
+        [making] = (await http.get(at)).json()["data"]["finishing"]
+        early = await http.delete(f"{at}/{making['id']}")
+        assert (early.status_code, early.json()["detail"]) == (409, "it is still being made; it is there in a moment")
+        go.set()
+        film = (await stopping).json()["data"]["recording"]
+        assert all((folder / file["name"]).exists() for file in film["files"]) and len(film["files"]) == 2
+        assert (await http.delete(f"{at}/{film['id']}")).json()["ok"]
+
+
+async def test_a_person_is_told_when_a_film_cannot_be_moved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    site = served(tmp_path)
+    folder = tmp_path / "recordings"
+    recorder = SimctlRecorder()
+    site.runtime.recordings = Recordings(FakeRenderer(), tool_recorder=recorder, folder_for=lambda config: folder)
+    async with site.http() as http:
+        await site.started()
+        await http.post("/api/v1/scopes/tp-1/recording", json={})
+        film = (await http.delete("/api/v1/scopes/tp-1/recording")).json()["data"]["recording"]
+        at = f"/api/v1/scopes/tp-1/recordings/{film['id']}"
+
+        def stuck(path: Path, target: Path) -> Path:
+            raise PermissionError(1, "Operation not permitted")
+
+        with monkeypatch.context() as locked:
+            locked.setattr(Path, "rename", stuck)
+            refused = await http.delete(at)
+        assert (refused.status_code, refused.json()["detail"]) == (
+            409,
+            "it could not be deleted: Operation not permitted",
+        )
+        assert (await http.delete(at)).json()["ok"]
+        with monkeypatch.context() as locked:
+            locked.setattr(Path, "rename", stuck)
+            assert (await http.post(f"{at}/back")).status_code == 409
+        assert (await http.post(f"{at}/back")).json()["ok"]
+
+
+async def test_a_person_records_only_what_they_pressed(tmp_path: Path) -> None:
+    site = served(tmp_path)
+    renderer = FakeRenderer()
+    site.runtime.recordings = Recordings(renderer, tool_recorder=SimctlRecorder(), folder_for=lambda c: tmp_path)
+    async with site.http() as http:
+        await site.started()
+        began = await http.post("/api/v1/scopes/tp-1/recording", json={"around": [0.5, 0.5]})
+        assert began.status_code == 200, began.json()
+        part = began.json()["data"]["recording"]["part"]
+        await http.delete("/api/v1/scopes/tp-1/recording")
+        [job] = renderer.jobs
+        assert job.crop is not None and job.crop[0] <= 0.5 <= job.crop[0] + job.crop[2]
+        assert job.crop[2] * job.crop[3] < 1
+        assert tuple(part.values()) == job.crop
+        nothing = await http.post("/api/v1/scopes/tp-1/recording", json={"around": [0.001, 0.999]})
+        assert nothing.status_code == 409 and "press something else" in nothing.json()["detail"]
+        assert (await http.post("/api/v1/scopes/tp-1/recording", json={"around": [2, 0]})).status_code == 422
 
 
 async def test_a_person_records_for_a_pull_request_with_a_preset_or_a_width(tmp_path: Path) -> None:

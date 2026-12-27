@@ -139,6 +139,17 @@
       },
       "required": ["udid", "name", "runtime", "state", "reason", "since_ms", "viewers", "busy", "created", "booted_by_us", "screen", "app_hierarchy", "kind", "connection", "buttons", "recording", "appearance"]
     },
+    "RecordingPart": {
+      "description": "A part of a device's screen: where it begins and how big it is, each a share of the screen's width or height.",
+      "type": "object",
+      "properties": {
+        "x": { "type": "number", "minimum": 0, "maximum": 1 },
+        "y": { "type": "number", "minimum": 0, "maximum": 1 },
+        "width": { "type": "number", "minimum": 0, "maximum": 1 },
+        "height": { "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "required": ["x", "y", "width", "height"]
+    },
     "RecordingState": {
       "description": "A recording of a device's screen under way.",
       "type": "object",
@@ -146,9 +157,13 @@
         "id": { "type": "string" },
         "since_ms": { "type": "integer", "minimum": 0, "description": "How long it has been recording." },
         "by": { "type": "string", "description": "Who started it: an agent's title, or a person." },
-        "max_ms": { "type": "integer", "minimum": 0, "description": "How long it may run before it stops by itself." }
+        "max_ms": { "type": "integer", "minimum": 0, "description": "How long it may run before it stops by itself." },
+        "part": {
+          "oneOf": [{ "$ref": "#/$defs/RecordingPart" }, { "type": "null" }],
+          "description": "The part of the screen that is recorded; null for all of it. An older server does not send it."
+        }
       },
-      "required": ["id", "since_ms", "by", "max_ms"]
+      "required": ["id", "since_ms", "by", "max_ms", "part"]
     },
     "AppHierarchy": {
       "description": "An app sharing its view hierarchy through SimMirror's debug SDK, so snapshots read what accessibility leaves out.",

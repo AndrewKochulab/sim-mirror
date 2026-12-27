@@ -17,8 +17,9 @@ import pytest
 from sim_mirror.config.model import SimConfig
 from sim_mirror.config.schema import SETTINGS, Whole
 from sim_mirror.connectors.base import Capability
+from sim_mirror.core import kept
+from sim_mirror.core.kept import FILE_NAME
 from sim_mirror.core.recordings import (
-    FILE_NAME,
     MAX_SECONDS,
     RecordingOptions,
     RecordingRefused,
@@ -134,7 +135,10 @@ async def test_a_file_has_its_name_only_once_it_is_finished_and_its_note_is_writ
     [while_rendering] = renderer.seen
     assert f"{run.id}.mp4" not in while_rendering and f"{run.id}.gif" not in while_rendering
     assert [file["path"] for file in kept["files"]] == [str(folder / f"{run.id}.mp4"), str(folder / f"{run.id}.gif")]
-    assert sorted(path.name for path in folder.iterdir()) == [f"{run.id}.gif", f"{run.id}.json", f"{run.id}.mp4"]
+    assert sorted(path.name for path in folder.iterdir()) == [
+        f"{run.id}.{kind}" for kind in ("gif", "json", "mp4", "small.jpg")
+    ]
+    assert kept["small"] == f"{run.id}.small.jpg" and (folder / kept["small"]).read_bytes().startswith(b"\xff\xd8")
     assert (folder / f"{run.id}.json").stat().st_mode & 0o777 == 0o600
 
 
@@ -253,9 +257,13 @@ async def test_stop_waits_a_while_for_rendering_then_says_where_it_will_be_kept(
     assert answer["rendering"] and answer["recorded_ms"] == 2_400_000
     assert answer["recording"] == {
         "id": run.id,
+        "kind": "film",
         "device": instance.name,
         "started_at": "2026-09-29T01:15:30Z",
         "duration_ms": 1_200_000,
+        "title": None,
+        "by": "Ann",
+        "small": None,
         "files": [],
         "notes": [
             f"still being rendered; it will be kept at {mp4} and {gif}, and listed with the recordings once it is"
@@ -430,3 +438,23 @@ async def test_a_recording_that_did_not_start_leaves_its_name_free(tmp_path: Pat
     run = await recordings.start(instance, config, control, by="Ann", options=options(config))
     assert run.id == recording_stem(WHEN.astimezone(), instance.name)
     await recordings.stop(instance)
+
+
+async def test_a_recording_whose_note_cannot_be_written_says_where_it_is(tmp_path: Path, monkeypatch: Any) -> None:
+    rig = DeviceRig(tmp_path)
+    instance = await rig.up()
+    config = rig.config.get(TP1)
+    folder = tmp_path / "r"
+    recordings = recordings_over(FakeRenderer(), folder, [0.0])
+    run = await recordings.start(instance, config, rig.manager.control(instance), by="Ann", options=options(config))
+    real = kept.write_atomic
+
+    def full(path: Path, *args: Any, **kwargs: Any) -> None:
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(kept, "write_atomic", full)
+    film = folder / f"{run.id}.mp4"
+    with pytest.raises(RecordingRefused, match="no list shows it: its note: No space left on device") as said:
+        await recordings.stop(instance)
+    monkeypatch.setattr(kept, "write_atomic", real)
+    assert str(film) in str(said.value) and [path.name for path in folder.iterdir()] == [film.name]

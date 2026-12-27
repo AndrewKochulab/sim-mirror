@@ -79,6 +79,15 @@ describe('the states', () => {
     vi.useRealTimers()
   })
 
+  it.each(['recdone', 'stutter', 'limit', 'recno'])('%s stands after the recording, not in it', async (id) => {
+    drawn = mount(host, stateOf(id)!, { look: 'dark', form: 'wide' })
+    await drawn.stands
+    const record = drawn.view.el.querySelector<HTMLButtonElement>('[data-smv="record"]')!
+    await vi.waitFor(() => expect(record.disabled).toBe(false))
+    expect([record.getAttribute('aria-pressed'), record.getAttribute('aria-label')]).toEqual(['false', 'Record'])
+    expect(drawn.view.el.querySelector<HTMLButtonElement>('[data-smv="record-size"]')!.disabled).toBe(false)
+  })
+
   it('are listed, and a press shows one at the size and look chosen', () => {
     open(host, '')
     const row = (name: string) => [...host.querySelectorAll('a')].find((each) => each.textContent === name)!
@@ -101,7 +110,7 @@ describe('the stand-in', () => {
     await drawn.stands
     await drawn.server.transport.turn!()
     expect(drawn.view.device?.screen?.points).toEqual({ w: 874, h: 402 })
-    expect(await drawn.server.transport.keepPicture!()).toBe('It is with the recordings.')
+    expect(await drawn.server.transport.keepPicture!()).toBe('s2.png')
   })
 
   it('answers a press as a device does', async () => {

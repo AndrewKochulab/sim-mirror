@@ -188,8 +188,8 @@
 
 .smv-opened [role="tab"] svg {
   flex: none;
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
 }
 
 .smv-opened .smv-icon {
@@ -307,6 +307,11 @@
   border-radius: 50%;
   background: currentColor;
   animation: smv-beat 1.4s infinite;
+}
+
+.smv-rec em {
+  color: var(--smv-text-muted);
+  font-style: normal;
 }
 
 /* Who works on the device, or what it is busy with. */

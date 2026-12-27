@@ -7,7 +7,7 @@
 import type { HandCalls } from '../src/bar'
 import {
   CAPABILITIES, PROTOCOL_VERSION, TAG_JPEG, type Capability, type ClientInput, type Device, type DeviceChoice,
-  type ReasonAbout, type Recording, type ScopeStatus, type ServerHello, type Started,
+  type ReasonAbout, type Recording, type RecordingFile, type RecordingList, type RecordingPart, type ScopeStatus, type ServerHello, type Started,
 } from '../src/protocol.generated'
 import { TransportError } from '../src/http-transport'
 import type { Standing } from '../src/status-view'
@@ -51,9 +51,36 @@ function choice(udid: string, name: string, runtime: string, more: Partial<Devic
   }
 }
 
-const FILM: Recording = {
-  id: 'r1', device: IPHONE.name, started_at: '2026-03-14T14:12:00Z', duration_ms: 42_000, files: [], notes: [], capture: null,
+const file = (name: string, format: RecordingFile['format'], width: number, height: number, bytes: number): RecordingFile =>
+  ({ name, path: `/Users/robin/Movies/SimMirror/${name}`, format, bytes, width, height })
+
+const DAY_MS = 86_400_000
+/** Where *Share* stands on the drawn list. */
+const SHARE: RecordingPart = { x: 0.76, y: 0.065, width: 0.2, height: 0.045 }
+
+/** What was kept, newest first: a film with a small copy, a picture, and a film as a GIF. */
+export function keptOf(now = Date.now()): Recording[] {
+  const at = (days: number, hours: number, minutes: number) => new Date(new Date(now - days * DAY_MS).setHours(hours, minutes, 0, 0)).toISOString()
+  const one = (more: Partial<Recording> & Pick<Recording, 'id' | 'files'>): Recording => ({
+    kind: 'film', device: IPHONE.name, started_at: at(0, 0, 1), duration_ms: 42_000, title: null, by: 'person', small: `${more.id}.small.jpg`,
+    notes: [], capture: null, ...more,
+  })
+  return [
+    one({ id: 's1', title: 'Share a list', by: 'Claude', started_at: at(1, 14, 12), files: [
+      file('s1.mp4', 'mp4', 1206, 2622, 28_600_000), file('s1.pr.mp4', 'mp4', 450, 978, 2_500_000),
+    ] }),
+    one({ id: 's2.png', kind: 'picture', title: 'Weekend, dark', started_at: at(1, 13, 50), duration_ms: 0, small: 's2.png', files: [
+      file('s2.png', 'png', 1206, 2622, 412_000),
+    ] }),
+    one({ id: 's3', title: 'Adding an item', started_at: at(2, 9, 30), duration_ms: 9_000, files: [file('s3.gif', 'gif', 600, 1304, 2_000_000)] }),
+  ]
 }
+
+/** What a server answers that keeps these, and may be making one more. */
+export const listOf = (recordings: readonly Recording[], making = false): RecordingList => ({
+  recordings: [...recordings], recording: null, offers: ['delete', 'copy', 'show'],
+  finishing: making ? [{ id: 'r1', device: IPHONE.name, started_at: new Date().toISOString(), recorded_ms: 42_000, stopped_by_itself: false, paths: [] }] : [],
+})
 
 /** How large the pictures are, against the device's points: sharp on a screen with two pixels to each. */
 const SHARP = 2
@@ -104,6 +131,20 @@ export function createStandIn(state: State): StandIn {
     enabled: true, reason: null, stream: { encoding: 'auto', fps: 60 }, cursor: { enabled: true, lead_ms: 250 },
     viewer: { appearance: 'auto' }, connector, capabilities, fallback_reason: state.fallback?.reason ?? null,
     fallback_code: state.fallback?.code ?? null, code: device.code ?? null, about: device.about ?? null, default_udid: state.own ?? device.udid,
+  }
+
+  let kept = keptOf()
+  const list = async (): Promise<RecordingList> => listOf(kept)
+
+  /** A kept picture, or how a kept film begins: the drawn app, on the page it was on. */
+  async function drawn(name: string): Promise<Blob | null> {
+    const canvas = document.createElement('canvas')
+    const ctx = canvas.getContext('2d')
+    if (!ctx || name.endsWith('.mp4')) return null
+    canvas.width = 402
+    canvas.height = 874
+    paint(ctx, { ...SCENE, page: 'list', over: name.startsWith('s1') ? 'menu' : null, dark: name.startsWith('s2') }, 402, 874)
+    return new Promise((done) => canvas.toBlob(done, 'image/png'))
   }
 
   async function picture(socket: StandInSocket): Promise<void> {
@@ -166,11 +207,27 @@ export function createStandIn(state: State): StandIn {
       socketUrl: (ticket) => ticket,
       changeDevice: async (change) => `Changed: ${change.action.replaceAll('_', ' ')}.`,
       turn: async () => change(live!, { device: { screen: turned(device.screen) } }),
-      keepPicture: async () => 'It is with the recordings.',
-      startRecording: async () => ({ id: 'r1', since_ms: 0, by: 'You', max_ms: 600_000 }),
-      stopRecording: async () => ({ ...FILM, rendering: true }),
-      recordings: async () => ({ recordings: [], recording: device.recording, finishing: [] }),
-      recordingFile: async () => new Blob([]),
+      keepPicture: async () => 's2.png',
+      startRecording: async (_format, ask) => {
+        // The one thing on the drawn list that can be recorded by itself: its *Share*.
+        const part = ask?.around ? SHARE : null
+        const recording = { id: 'r1', since_ms: 0, by: 'person', max_ms: 300_000, part }
+        change(live!, { device: { recording } })
+        return recording
+      },
+      stopRecording: async () => {
+        change(live!, { device: { recording: null } })
+        return { ...keptOf()[0], started_at: new Date().toISOString() }
+      },
+      recordings: list,
+      recordingFile: async (name) => await drawn(name) ?? new Blob([]),
+      kept: {
+        list,
+        delete: async (id) => { kept = kept.filter((one) => one.id !== id) },
+        bringBack: async () => { kept = keptOf() },
+        copy: async (id) => kept.find((one) => one.id === id)!,
+        show: async () => undefined,
+      },
       ...createSettings(),
       ...(typeof state.transport === 'function' ? state.transport() : state.transport),
     },

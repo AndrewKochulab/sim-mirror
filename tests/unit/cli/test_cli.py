@@ -525,6 +525,63 @@ def test_tokens_are_made_once_listed_and_revoked(tmp_path: Path) -> None:
     assert here.said()[-1] == f"revoked {host.id}, and the tokens it made: {made.id}"
 
 
+def test_a_token_renewed_is_the_same_client_and_one_made_anew_is_told_what_was_left(tmp_path: Path) -> None:
+    here = Terminal(tmp_path)
+    movies = tmp_path / "Movies"
+    here("config", "set", "recording.folder", str(movies))
+
+    def made(*command: str) -> tuple[str, str]:
+        assert here("token", *command) == 0
+        token = here.said()[-1]
+        record = here.ctx.tokens().match(token)
+        assert record is not None
+        return record.id, token
+
+    create = ("create", "--kind", "host", "--scope", "notes:*")
+    first, token = made(*create)
+    assert "earlier host" not in here.err.getvalue()
+    here.daemon.answers[("GET", f"/api/v1/admin/tokens/{first}/pages")] = {"pages": 2}
+    renewed, _ = made("renew", first)
+    assert renewed == first and here.ctx.tokens().match(token) is None
+    assert f"renewed host token {first}" in here.err.getvalue()
+    assert "what was made with it goes on: 0 tokens and 2 pages." in here.err.getvalue()
+    assert f"end them all with `sim-mirror token revoke {first}`" in here.err.getvalue()
+    here.daemon.up = False
+    made("renew", first)
+    assert "goes on: 0 tokens and the pages it let in." in here.err.getvalue()
+    here.daemon.up = True
+    assert here("token", "renew", "t0") == 1 and "there is no token t0" in here.err.getvalue()
+
+    kept = movies / "hosts" / f"notes-{first}"
+    kept.mkdir(parents=True)
+    (kept / "a.mp4").write_bytes(b"film")
+    assert here("token", "recordings", first, "--from", first) == 1 and "is not revoked" in here.err.getvalue()
+    assert here("token", "revoke", first) == 0 and "on this Mac's own pages" in here.err.getvalue()
+    assert ("DELETE", f"/api/v1/admin/tokens/{first}") in [(asked[0], asked[1]) for asked in here.daemon.requests]
+    second, _ = made(*create)
+    assert f"sim-mirror token recordings {second} --from {first}" in here.err.getvalue()
+    assert here("token", "recordings", second, "--from", first) == 0
+    assert here.said()[-1] == f"gave notes ({second}) what notes ({first}) recorded: 1 file"
+    assert (movies / "hosts" / f"notes-{second}" / "a.mp4").exists()
+    assert here("token", "recordings", second, "--from", first) == 1
+    assert f"no revoked host {first} left recordings in {movies}" in here.err.getvalue()
+    assert here("token", "recordings", second, "--from", "shared") == 0
+    host = here.ctx.tokens().find(second)
+    assert host is not None and host.shared == "given"
+
+    other, _ = made("create", "--kind", "host", "--scope", "mail:*")
+    here("token", "revoke", second)
+    assert here("token", "recordings", other, "--from", second) == 1
+    assert f"what notes ({second}) recorded would go to mail ({other})" in here.err.getvalue()
+    assert here("token", "recordings", other, "--from", second, "--yes") == 0
+    assert (movies / "hosts" / f"mail-{other}" / "a.mp4").exists()
+    agent, _ = made("create", "--kind", "agent", "--scope", "demo")
+    made("renew", agent)
+    assert (
+        here("token", "recordings", agent, "--from", first) == 1 and f"there is no host {agent}" in here.err.getvalue()
+    )
+
+
 def test_the_daemons_address_comes_from_its_file_or_else_the_settings(tmp_path: Path) -> None:
     here = Terminal(tmp_path)
     assert here.ctx.daemon_url() == "http://127.0.0.1:7466"

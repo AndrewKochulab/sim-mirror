@@ -19,24 +19,27 @@ import { createDisplayMenu, type DisplayMenu } from './display-menu'
 import { escapeHTML } from './escape'
 import type { Foot } from './foot'
 import type { IconRenderer } from './icons'
+import { loadPlaces } from './load-places'
 import { groupsMarkup } from './menu'
 import { moreRows } from './more-menu'
 import { createNote } from './note'
 import { createOpenDevices } from './open-devices'
-import { createPlaceMenu, type PlaceMenu } from './place-menu'
+import type { PlaceMenu } from './place-menu'
 import { createPopover, type Layers } from './popover'
 import { createPutAway } from './put-away'
 import { said, wordsOf, type Offers, type Reason } from './reasons'
 import { createRecordingControl, type RecordingControl } from './recording-control'
+import { createSaved } from './saved'
 import { createSettings } from './settings'
 import type { SettingsPanel } from './settings-panel'
 import type { Stage } from './stage'
 import { couldBeTouched, sectionOf, standingOf } from './standing'
+import { createToast } from './toast'
 import { createTop, type OpenDevice } from './top'
 import { createTouchSetup, type TouchSetupControl } from './touch-setup'
 import { TEXT_MAX_CHARS } from './protocol.generated'
 import type {
-  Capability, Device, DeviceChoice, PanelButton, ScopeStatus, ServerHello, SettingValue, SettingsView,
+  Capability, Device, DeviceChoice, PanelButton, RecordingPart, ScopeStatus, ServerHello, SettingValue, SettingsView,
 } from './protocol.generated'
 import type { StatusView } from './status-view'
 import type { SimMirrorTransport } from './transport'
@@ -52,6 +55,8 @@ const COPIED_MS = 2000
 const onThisMac = () => /mac/i.test(navigator.platform) && navigator.maxTouchPoints === 0
   && ['127.0.0.1', 'localhost', '[::1]'].includes(window.location.hostname)
 
+const percent = (share: number) => `${(share * 100).toFixed(2)}%`
+
 const PRESSED = new Set<string>(BAR_BUTTONS.map(([button]) => button))
 
 export interface ControlsOptions {
@@ -62,7 +67,7 @@ export interface ControlsOptions {
   note: HTMLElement
   /** Where the settings panel is drawn. */
   settingsPanel: HTMLElement
-  transport: SimMirrorTransport & HandCalls
+  transport: SimMirrorTransport
   stream: ViewerStream
   status: StatusView
   input: ViewerInput
@@ -140,26 +145,51 @@ export function createControls(options: ControlsOptions): Controls {
   })
   const top = createTop({ el, icon, onTab: (pin) => void open.show(pin), onUntab: (pin) => open.close(pin) })
 
-  const { startRecording, stopRecording, recordingFile, recordings, changeDevice } = transport
-  const recording: RecordingControl | null = startRecording && stopRecording && recordingFile
+  const toast = createToast(el, icon)
+  const { settings: readSettings, changeSettings } = transport
+  const { startRecording, stopRecording, recordingFile, recordings, changeDevice, kept } = transport
+  const part = q<HTMLElement>('[data-smv-part]')
+  /** Mark what of the screen is recorded. */
+  function mark(at: RecordingPart | null): void {
+    part.hidden = at === null
+    if (at) Object.assign(part.style, { left: percent(at.x), top: percent(at.y), width: percent(at.width), height: percent(at.height) })
+  }
+  const saved = recordingFile
+    ? createSaved({
+      root: el, row: q('[data-smv-row]'), toggle: button('beside'), icon, layers, toast, calls: kept,
+      recordings: recordings?.bind(transport), file: recordingFile.bind(transport), tell: (message) => note.sayText(message),
+      onChange: () => stage.fit(),
+    })
+    : null
+  const recording: RecordingControl | null = startRecording && stopRecording && saved
     ? createRecordingControl({
-      button: button('record'), clock: q('[data-smv-rec]'), noteEl: options.note, note, icon, root: el, layers,
+      button: button('record'), clock: q('[data-smv-rec]'), note, toast, saved, icon, root: el, layers,
       sizeToggle: button('record-size'), sizePanel: menus.recordSize,
       transport: {
         startRecording: startRecording.bind(transport),
         stopRecording: stopRecording.bind(transport),
-        recordingFile: recordingFile.bind(transport),
         recordings: recordings?.bind(transport),
       },
+      device: () => stream.device, can: () => can(), onPick: (take) => input.takeNext(take), onPart: mark,
+      gif: readSettings && (async () => {
+        const { settings: all } = await readSettings.call(transport)
+        const [width, fps] = ['recording.gif_width', 'recording.gif_fps'].map((path) => all.find((one) => one.path === path)?.value)
+        return typeof width === 'number' && typeof fps === 'number' ? { width, fps } : null
+      }),
     })
     : null
   const looks = changeDevice && { root: el, layers, note, icon, changeDevice: changeDevice.bind(transport) }
   const display: DisplayMenu | null = looks
     ? createDisplayMenu({ ...looks, toggle: button('display'), panel: menus.display }) : null
-  const where: PlaceMenu | null = looks
-    ? createPlaceMenu({ ...looks, toggle: button('where'), panel: menus.where }) : null
+  /** Where the device is, loaded the first time it is opened. */
+  let where: PlaceMenu | null = null
+  async function openWhere(from?: HTMLElement): Promise<void> {
+    const places = await loadPlaces(el).catch(() => null)
+    if (!places) return note.sayText('The places could not be loaded. Load the page again.')
+    where ??= places.createPlaceMenu({ ...looks!, toggle: button('where'), panel: menus.where })
+    where.open(from)
+  }
 
-  const { settings: readSettings, changeSettings } = transport
   const told = (view: SettingsView) => {
     options.onSettings(view)
     return view
@@ -242,13 +272,13 @@ export function createControls(options: ControlsOptions): Controls {
   }
 
   /** Do what takes the device a moment, once at a time, and say when it could not. */
-  async function ask(action: 'turn' | 'picture', call: () => Promise<unknown>): Promise<void> {
+  async function ask<T>(action: 'turn' | 'picture', call: () => Promise<T>, then?: (answer: T) => void): Promise<void> {
     const pressed = button(action)
     if (pressed.disabled) return
     pressed.disabled = true
     try {
-      const said = await call()
-      if (typeof said === 'string') note.sayText(said)
+      const answer = await call()
+      then?.(answer)
     } catch (error) {
       note.sayText((error as Error).message || 'The device did not do that.')
     } finally {
@@ -296,12 +326,15 @@ export function createControls(options: ControlsOptions): Controls {
       paint()
     },
     turn: () => void ask('turn', calls.turn!),
-    picture: () => void ask('picture', calls.keepPicture!),
+    picture: (from) => void ask('picture', calls.keepPicture!, (id) => {
+      saved?.changed()
+      toast.tell({ title: 'Picture taken', way: saved?.offered ? { label: 'Look at it', press: () => saved.look(id, from) } : undefined })
+    }),
     devices: openPicker,
     which: openPicker,
     'look-again': () => void list(),
     display: (from) => display?.open(from),
-    where: (from) => where?.open(from),
+    where: (from) => void openWhere(from),
     more(from) {
       if (more.isOpen) return more.close('toggle')
       more.open(from)
@@ -309,6 +342,10 @@ export function createControls(options: ControlsOptions): Controls {
       more.place()
       more.focusItem('first')
     },
+    beside: () => saved!.toggle(),
+    'look-at-kept': (from) => recording!.look(from.dataset.smvKept!),
+    'show-kept': (from) => saved!.show(from.dataset.smvKept!),
+    'record-all': () => recording!.whole(),
     settings(from) {
       picker.close('toggle')
       void settings?.toggle(from)
@@ -364,7 +401,7 @@ export function createControls(options: ControlsOptions): Controls {
     return {
       ...state,
       buttons: pressable(state).more,
-      menus: { display: display?.offered ?? false, where: where?.offered ?? false, settings: settings !== null },
+      menus: { display: display?.offered ?? false, where: !button('where').hidden, settings: settings !== null },
       turn: calls.turn !== undefined && button('turn').hasAttribute('hidden'),
       clipboard: typeof navigator.clipboard?.readText === 'function',
       tab: open.many ? { pinned: open.pinned, own: open.own } : null,
@@ -412,10 +449,11 @@ export function createControls(options: ControlsOptions): Controls {
     const { device } = stream
     const narrow = options.narrow()
     const can = device?.state === 'ready' ? capabilities() ?? [] : []
-    recording?.offer(can.includes('record'))
+    recording?.offer(can.includes('record'), can.includes('element_tree'))
     // A simulator's motion is not the viewer's to reduce; any other device's is.
     display?.offer(can, device !== null && device.kind !== 'simulator')
-    where?.offer(can.includes('location'))
+    button('where').hidden = !looks || !can.includes('location')
+    if (button('where').hidden) where?.close()
     bar.paint(barState())
     foot.paint({ device, capabilities: capabilities(), own: open.own, narrow })
     top.paint(open.all, open.shown, open.many && !narrow)
@@ -424,6 +462,8 @@ export function createControls(options: ControlsOptions): Controls {
     button('which').disabled = !lists
     button('settings').hidden = settings === null || narrow
     button('close').hidden = !options.onClose
+    button('beside').hidden = !saved?.offered
+    button('beside').innerHTML = icon(narrow ? 'sliders' : 'dock')
     el.dataset.placement = options.placement()
     stand()
     askWhoHolds()
@@ -464,6 +504,8 @@ export function createControls(options: ControlsOptions): Controls {
       bar.destroy()
       settings?.destroy()
       recording?.destroy()
+      saved?.destroy()
+      toast.destroy()
       display?.destroy()
       where?.destroy()
       touchSetup?.destroy()

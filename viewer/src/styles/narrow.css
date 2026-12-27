@@ -62,8 +62,8 @@
 
 .smv[data-room="phone"] .smv-foot {
   order: -1;
-  height: 34px;
-  padding: 0 18px;
+  height: 44px;
+  padding: 0 16px;
   border-top: 0;
   border-bottom: 1px solid var(--smv-border-subtle);
 }
@@ -83,8 +83,14 @@
 }
 
 .smv[data-room="phone"] .smv-press.smv-size {
-  min-width: 26px;
+  min-width: 32px;
   padding: 0 4px;
+}
+
+/* The hand is at the foot: what is only read stands at the top. */
+.smv[data-room="phone"] .smv-toasts {
+  top: 60px;
+  bottom: auto;
 }
 
 /* -- A sheet stands at the phone's foot, over everything else, and follows the finger that draws it down. */
@@ -158,7 +164,7 @@
 }
 
 .smv[data-touch][data-room="phone"] :is(.smv-mode, .smv-zoom)::after {
-  inset: -5px min(0px, calc((100% - 44px) / 2)) -15px;
+  inset-block: calc((100% - 44px) / 2);
 }
 
 .smv[data-touch] .smv-foot {

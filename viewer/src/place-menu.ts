@@ -31,10 +31,9 @@ export interface PlaceMenuOptions {
 }
 
 export interface PlaceMenu {
-  /** Whether the device's place can be set. */
-  offer(on: boolean): void
-  readonly offered: boolean
+  /** Open it at its button, or at another that leads here; or close it. */
   open(from?: HTMLElement): void
+  close(): void
   destroy(): void
 }
 
@@ -87,14 +86,8 @@ export function createPlaceMenu(options: PlaceMenuOptions): PlaceMenu {
   panel.addEventListener('click', onPanel)
 
   return {
-    offer(on) {
-      toggle.hidden = !on
-      if (!on) menu.close('api')
-    },
-    get offered() {
-      return !toggle.hidden
-    },
     open,
+    close: () => menu.close('api'),
     destroy() {
       panel.removeEventListener('click', onPanel)
       menu.destroy()

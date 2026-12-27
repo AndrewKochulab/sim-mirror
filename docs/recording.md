@@ -13,20 +13,60 @@ uses [`sim_motion`](motion-checks.md), which answers with a report and checks in
 ## From the viewer
 
 The **Record** button in the bar starts a recording; it turns into a stop button and the time is counted at the top
-(`1:12`). Stopping keeps it, and a note above the device offers each file kept to save, with its pixel size and its
-size: `Save MP4 · 1206×2622 · 28.6 MB`. A recording an agent started shows there too, by whom, and a person may stop
+(`1:12`). Once it is kept, *Recorded 1:12* stands over the bar for a moment with *Look at it*: the film plays there, and
+each of its files is saved from there. A recording an agent started shows at the top too, by whom, and a person may stop
 it. The button is there when the device's connector can be recorded and the page's transport can ask.
+
+A film that is not what was wanted says so in a note: it stopped by itself, it stutters and how many pictures a second
+the screen sent, or it could not be made -- then what was recorded is kept as it came, and *Show it in Finder* leads
+there.
 
 The caret beside it says how the next recording is kept, as `POST /recording`'s body asks:
 
 - **As the settings say** -- at full size;
 - **For a pull request** -- the [`pr` preset](#put-a-demo-in-a-pull-request) (`preset: "pr"`); the caret shows `PR`;
 - **Both** -- full size, and [a `pr` copy beside it](#a-copy-beside-the-full-size-recording) (`also: "pr"`); the caret
-  shows `+PR`, and the copy's button says so: `Save MP4 for a pull request · 450×978 · 2.5 MB`.
+  shows `+PR`;
+- **As a GIF** -- as wide, and with as many pictures a second, as the settings say (`format: "gif"`); the caret shows
+  `GIF`;
+- **Only a part of the screen** -- what is pressed on the screen next: the smallest thing there that has a name, a
+  button or a card. That press is not sent to the device. The part is marked while it is recorded (`around`). It is there
+  when the device's screen can be read.
 
 The choice is for the recordings this viewer starts, until the page goes, and is not changed while one is under way. A
 server older than these options keeps the recording as its settings say; when Both was asked for and no copy came
 back, the note says the server does not make one.
+
+### All that is kept
+
+The last button at the top opens a column beside the device -- on a phone, a sheet at its foot -- with all the films and
+pictures kept, newest first, each with a small picture of it. A press on that looks at it. Behind its dots each file is
+saved, a picture is copied, and it is shown in the Finder of the Mac it is kept on, or deleted. *Undo* brings back what
+was deleted for ten seconds -- each one for its own ten, when several are deleted one after another; then it is gone
+from the disk. A film without a small copy can have one made for a pull request when it is looked at.
+
+Deleting a film takes the files SimMirror made for it and no others: a file you put in the folder yourself stays,
+whatever its name. When one of them cannot be moved -- it is locked in the Finder, say -- nothing is deleted, and the
+viewer says so.
+
+The list is read again every few seconds, so a film an agent makes, or one another page deletes, shows by itself. It is
+there in a page whose transport lists recordings; what else can be done with one is what the server says it offers.
+
+Through HTTP, under a scope's address:
+
+| Call | What it does |
+|---|---|
+| `GET /recordings?pictures=true` | Films and pictures together, newest first: each with its `kind`, `title`, who made it (`by`) and its small picture (`small`). Without `pictures`, the films. `offers` says which of `delete`, `copy` and `show` the server can do |
+| `GET /recordings/{name}` | One file, a small picture among them |
+| `DELETE /recordings/{id}` | Delete one, all its files. `back_for_s` is how long it can be brought back. 409 while a film is still being made, or when a file cannot be moved: then nothing of it is deleted |
+| `POST /recordings/{id}/back` | Bring it back |
+| `POST /recordings/{id}/copy` | Make the `pr` copy of a film that has none |
+| `POST /recordings/{id}/show` | Show it in the Finder of the Mac the server runs on |
+| `POST /pictures` | [Keep a picture](embedding/python-fastapi.md#what-a-person-can-ask-for) of the screen |
+| `POST /recording` with `around: [x, y]` | Record only the smallest thing with a name at this place, as shares of the screen's width and height |
+
+A film's `id` is what its files' names begin with; a picture's is its file's whole name, `.png` with it. So a film and a
+picture of the same second are two.
 
 ## From an agent
 
@@ -153,7 +193,13 @@ reminds you when the setting is on. A simulator shows only its own apps' notific
 Recordings are kept in `recording.folder` -- SimMirror in your Movies folder
 when it is empty -- which only you can open (0700), each file readable only by you (0600). The oldest go once there are
 more than `recording.keep`. `recording.folder` is [sensitive](settings.md#sensitive-settings): a page cannot move it
-without a code from the terminal. The viewer's download reads a file only by its name, and only from that folder.
+without a code from the terminal. The viewer's download reads a file only by its name, and only from that folder: a link
+in it that leads elsewhere is not followed.
+
+**Applications that share the daemon do not share recordings.** What is recorded or photographed for
+[a host](embedding/shared-daemon.md#what-a-host-may-do) is kept in a folder of its own inside this one, and its pages
+list, play and delete only that. The pages of this Mac's own projects show what is in the folder itself, all of it
+together, and what a host kept that has been revoked since.
 
 ## Put a demo in a pull request
 

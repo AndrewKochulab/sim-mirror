@@ -26,12 +26,11 @@ describe('the note over the screen', () => {
     return { el, note: createNote(el, NOTE) }
   }
 
-  it('puts what it says in a body beside its close button, never around it', () => {
+  it('puts what it says beside its close button, never around it', () => {
     const { el, note } = made()
-    note.show('<p>Recorded 0:12.</p><button type="button" class="smv-btn">Save</button>')
-    const [body, close] = Array.from(el.children)
-    expect(body.className).toBe('smv-note-body')
-    expect(body.innerHTML).toBe('<p>Recorded 0:12.</p><button type="button" class="smv-btn">Save</button>')
+    note.sayText('Recorded 0:12.')
+    const [, words, close] = Array.from(el.children)
+    expect([words.tagName, words.textContent]).toEqual(['P', 'Recorded 0:12.'])
     expect(close.matches('[data-smv-note-close]')).toBe(true)
     expect(close.getAttribute('aria-label')).toBe('Close')
     expect(el.hidden).toBe(false)
@@ -98,10 +97,10 @@ describe('the note over the screen', () => {
     const close = rule('.smv-note .smv-note-close')
     expect(close).not.toMatch(/position:\s*absolute/)
     expect(rule('.smv-note')).toMatch(/display:\s*flex/)
-    const body = rule('.smv-note-body')
+    const body = rule('.smv-note > p')
     expect(body).toMatch(/min-width:\s*0/)
     expect(body).toMatch(/overflow-wrap:\s*anywhere/)
-    expect(body).toMatch(/flex:\s*1 1 auto/)
+    expect(body).toMatch(/flex:\s*1/)
   })
 
   it('stays inside the stage however much it says, scrolling its body', () => {
@@ -109,6 +108,6 @@ describe('the note over the screen', () => {
     expect(note).toMatch(/max-height:\s*50%/)
     // It stands above the device and takes its room there, so what it says covers nothing.
     expect(note).toMatch(/position:\s*relative/)
-    expect(rule('.smv-note-body')).toMatch(/overflow-y:\s*auto/)
+    expect(rule('.smv-note > p')).toMatch(/overflow-y:\s*auto/)
   })
 })

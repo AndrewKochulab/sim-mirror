@@ -22,7 +22,7 @@ import logging
 import os
 import sys
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -52,7 +52,7 @@ from sim_mirror.core.lanes import InvalidLane, in_lane
 from sim_mirror.core.mac_backend import MacBackend
 from sim_mirror.core.manager import DeviceManager, SimulatorUnavailable
 from sim_mirror.core.reaper import Reaper
-from sim_mirror.core.recordings import Recordings
+from sim_mirror.core.recordings import Beside, Recordings, nothing_beside
 from sim_mirror.core.render import HelperRenderer
 from sim_mirror.core.screen_relay import ScreenRelay, ScreenSocket
 from sim_mirror.core.selections import Agent, Selections
@@ -112,6 +112,7 @@ def default_recordings(
     clock: Callable[[], float] = time.monotonic,
     sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     start: Starter = start_xcrun,
+    beside: Callable[[Path], Sequence[Beside]] = nothing_beside,
 ) -> Recordings:
     """Recordings made by simctl for a simulator, from the frames SimMirror streams otherwise, rendered by the native
     helper."""
@@ -120,7 +121,9 @@ def default_recordings(
         simctl = Simctl(xcrun, developer_dir=instance.developer_dir, start=start)
         return await simctl.start_recording(instance.udid, path, codec=codec, log_path=log)
 
-    return Recordings(HelperRenderer(copy=copy), tool_recorder=record_with_simctl, clock=clock, sleep=sleep)
+    return Recordings(
+        HelperRenderer(copy=copy), tool_recorder=record_with_simctl, clock=clock, sleep=sleep, beside=beside
+    )
 
 
 @dataclass
@@ -185,14 +188,15 @@ class Runtime:
         mac: MacOS | None = None,
         has_xcode: Callable[[], bool] = xcode_installed,
         frame_timings: FrameTimingSource | None = None,
+        kept_beside: Callable[[Path], Sequence[Beside]] = nothing_beside,
     ) -> Runtime:
         """SimMirror over these seams.
 
         A host passes `config`, `state`, `policy` and `memory`, and may pass `copy`, `usage`, `may_share` and `pause`:
         those are the stable part of this call. `registry`, `claims`, `tools`, `builds`, `xcrun`, `keyboard_is_us`,
-        `hierarchy`, `vision`, `clock`, `sleep`, `platform`, `recordings`, `signing`, `wda_setup`, `android` and
-        `has_xcode` are how SimMirror's own tests put a runtime together, and may change in a minor release
-        (`docs/stability.md`).
+        `hierarchy`, `vision`, `clock`, `sleep`, `platform`, `recordings`, `signing`, `wda_setup`, `android`,
+        `has_xcode` and `kept_beside` are how SimMirror's own tests put a runtime together, and may change in a minor
+        release (`docs/stability.md`).
 
         `android` reaches Android emulators and phones -- one adb client, and the emulators this host started -- and
         `has_xcode` says whether this Mac can run a simulator: one with no Xcode and the Android SDK gives a scope
@@ -330,7 +334,7 @@ class Runtime:
             baselines=Baselines(state.run_dir() / BASELINES_FILE),
             drivers=Drivers(copy, clock=clock),
             selections=Selections(config, clock=clock),
-            recordings=recordings or default_recordings(xcrun, copy, clock=clock, sleep=sleep),
+            recordings=recordings or default_recordings(xcrun, copy, clock=clock, sleep=sleep, beside=kept_beside),
             signing=signing,
             touch=TouchSetups(
                 manager,

@@ -26,8 +26,10 @@ SECRET_BYTES = 32
 
 
 def ensure_private_dir(folder: Path) -> Path:
-    """Make a folder only its owner can enter, and answer it."""
-    folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+    """Make a folder only its owner can enter, each one it is in that is not there yet among them, and answer it."""
+    for missing in reversed([one for one in folder.parents if not one.exists()]):
+        missing.mkdir(exist_ok=True, mode=0o700)
+    folder.mkdir(exist_ok=True, mode=0o700)
     with contextlib.suppress(OSError):
         folder.chmod(0o700)
     return folder

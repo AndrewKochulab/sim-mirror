@@ -77,31 +77,6 @@
   white-space: nowrap;
 }
 
-/* What another part of the viewer writes into it: a recording kept, with its files (recording-control.ts). */
-.smv-note-body {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: center;
-  align-self: stretch;
-  gap: var(--smv-space-2) var(--smv-space-4);
-  min-width: 0;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  overscroll-behavior: contain;
-}
-
-.smv-note-body p {
-  flex: 1 1 100%;
-  min-width: 0;
-  margin: 0;
-}
-
-.smv-note-body .smv-btn {
-  max-width: 100%;
-  white-space: normal;
-}
-
 .smv-note .smv-note-close { align-self: flex-start; }
 
 /* -- On the device's screen, while it shows nothing: the screen is dark, whatever the view's own look, and what stands on
@@ -243,4 +218,66 @@
 @media (prefers-reduced-motion: reduce) {
   .smv-note { animation-name: smv-fade; }
   .smv-line u { transition: none; }
+}
+
+/* -- Something is done (toast.ts): over the foot of the view, and gone by itself. */
+/* Over each other when several stand; what is under and between them can be pressed. */
+.smv-toasts {
+  position: absolute;
+  z-index: 30;
+  right: 16px;
+  bottom: 96px;
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: center;
+  pointer-events: none;
+}
+
+.smv-toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: max-content;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 13px;
+  background: var(--smv-surface);
+  box-shadow: inset 0 0 0 1px var(--smv-border), var(--smv-shadow);
+  font-size: var(--smv-font-size-small);
+  pointer-events: auto;
+  animation: smv-toast 320ms var(--smv-ease);
+}
+
+.smv-toast > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--smv-success);
+}
+
+.smv-toast[data-tone="bad"] > svg {
+  color: var(--smv-danger);
+}
+
+.smv-toast button {
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  color: var(--smv-accent-text);
+  background: none;
+  font: inherit;
+  font-weight: var(--smv-weight-medium);
+  cursor: pointer;
+}
+
+@keyframes smv-toast {
+  from { opacity: 0; transform: translateY(12px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv-toast { animation: smv-fade 160ms linear; }
 }

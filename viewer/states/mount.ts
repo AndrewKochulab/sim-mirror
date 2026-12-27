@@ -16,6 +16,8 @@ export interface Mounted {
 
 /** How long a button is waited for before the state is called broken. */
 const PATIENCE_MS = 2000
+/** How long before it is looked for behind *More*: a part of the viewer that is loaded first may still bring it. */
+const BEHIND_MORE_MS = 400
 const LOOK_AGAIN_MS = 10
 
 const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms) })
@@ -23,7 +25,7 @@ const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms) 
 /** The button called one of these, where a person could press it. */
 function named(root: ParentNode, names: readonly string[]): HTMLElement | undefined {
   return [...root.querySelectorAll<HTMLElement>('button, a[href], [role^="menuitem"]')].find((one) => {
-    if (one.closest('[hidden]')) return false
+    if (one.closest('[hidden]') || (one as HTMLButtonElement).disabled) return false
     const words = one.querySelector('strong')?.textContent ?? one.textContent ?? ''
     const label = one instanceof HTMLButtonElement ? one.labels[0]?.textContent : undefined
     return names.some((name) => [one.title, one.getAttribute('aria-label'), label, words.trim()].includes(name))
@@ -37,18 +39,18 @@ function field(root: ParentNode, name: string): HTMLInputElement | undefined {
 }
 
 /** Wait for what a person would look for, and do something with it. */
-async function once<T>(look: () => T | undefined, then: (found: T) => void, names: readonly string[]): Promise<void> {
+async function once<T>(look: (waited: number) => T | undefined, then: (found: T) => void, names: readonly string[]): Promise<void> {
   for (let waited = 0; waited <= PATIENCE_MS; waited += LOOK_AGAIN_MS) {
-    const found = look()
+    const found = look(waited)
     if (found) return then(found)
     await wait(LOOK_AGAIN_MS)
   }
   throw new Error(`nothing here is called “${names.join('” or “')}”`)
 }
 
-const press = (root: ParentNode, names: readonly string[]) => once(() => {
+const press = (root: ParentNode, names: readonly string[]) => once((waited) => {
   const button = named(root, names)
-  if (!button && !root.querySelector(':is([role="menu"], [role="dialog"]):not([hidden])')) named(root, ['More'])?.click()
+  if (!button && waited >= BEHIND_MORE_MS && !root.querySelector(':is([role="menu"], [role="dialog"]):not([hidden])')) named(root, ['More'])?.click()
   return button
 }, (button) => {
   button.focus()

@@ -26,13 +26,12 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
-from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field
 
-from sim_mirror.core.recordings import LABEL_LENGTH, RecordingRefused, default_folder, label_slug, recording_stem
+from sim_mirror.core.recordings import LABEL_LENGTH, RecordingRefused, label_slug
 from sim_mirror.core.runtime import Runtime
 from sim_mirror.scope import Scope
 from sim_mirror.server.envelope import ok
@@ -136,12 +135,13 @@ def add_place_routes(router: APIRouter, on_device: OnDevice, which: Callable[...
         current, scope, udid = await on_device(request, udid)
         instance, asked = current.manager.instance(scope, udid), body or PictureAsked()
         try:
-            stem = recording_stem(datetime.now(), instance.name if instance else "", label_slug(asked.label))
+            label = label_slug(asked.label)
         except RecordingRefused as exc:
             raise HTTPException(400, str(exc)) from exc
-        folder = default_folder(current.config.get(scope))
-        arguments = {"save_to": str(folder / f"{stem}.png"), "return_image": False, "region": asked.region}
-        return await press(request, udid, "sim_screenshot", arguments)
+        config = current.config.get(scope)
+        with current.recordings.picture(config, instance.name if instance else "", label) as path:
+            arguments = {"save_to": str(path), "return_image": False, "region": asked.region}
+            return await press(request, udid, "sim_screenshot", arguments)
 
     @router.get("/apps")
     async def apps(request: Request, udid: str | None = Depends(which)) -> dict[str, Any]:

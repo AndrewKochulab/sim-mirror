@@ -16,7 +16,7 @@ npm install @andrewkochulab/sim-mirror@3.14.0
 
 It is an ES module with TypeScript types and no runtime dependencies; its styles are built in.
 `index.js` is all a page needs to show a device; `places.js`, beside it, is loaded the first time something is opened over
-or beside the device, such as the settings. A bundler takes both along; a page that serves the files itself serves both
+or beside the device, such as the settings, or a film that was kept. A bundler takes both along; a page that serves the files itself serves both
 from one folder.
 
 ## The element
@@ -72,7 +72,7 @@ the scope's own, which the views following the scope's own -- and the agents wor
 
 | Part | What is there |
 |---|---|
-| The top | The devices open in this view, a plus that opens another, who works on the one shown, how long it has been recorded, the settings, and *Close* where the page listens for it |
+| The top | The devices open in this view, a plus that opens another, who works on the one shown, how long it has been recorded, the settings, [all that is kept](../recording.md#all-that-is-kept) beside the device, and *Close* where the page listens for it |
 | The stage | The device in its frame, as large as the room lets it be. A note stands above it and takes its room there, so it covers nothing. Without a picture, the reason stands on the device's own screen, with a way on ([what the viewer says](../what-the-viewer-says.md)) |
 | The bar | What a hand does often: the device's own buttons, a recording of it, how it looks and where it is. Everything else is behind the dots |
 | The foot | How the device stands, what it is, whether a person can only look at it, and how large it is drawn: a press makes it larger than the room, and fits it in again |
@@ -263,6 +263,12 @@ interface SimMirrorTransport {
   use?(udid: string | null): void | Promise<void>  // optional: show this device from now on, or the scope's own
 }
 ```
+
+Every other call is optional, and what it is for is offered only with it: `startRecording`, `stopRecording` and
+`recordingFile` for *Record*; `recordings`, or `kept`, for the list of all that is kept -- `recordings` lists it, and
+`kept` also has the pictures, deletes with a way back, makes a small copy and shows one in the Finder
+([the calls behind them](../recording.md#all-that-is-kept)); `turn` for *Turn it*, and `keepPicture`, answering the
+picture's id, for *Take a picture*.
 
 `use` is what lets a view show a device of its own: after it, every call is about that device -- the HTTP transport
 adds `?udid=` to the scope's routes -- so the next `start` mints a ticket for its screen. A transport without it shows

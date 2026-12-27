@@ -40,13 +40,11 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import json
 import logging
 import math
 import os
-import re
 import time
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Iterator, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -56,6 +54,7 @@ from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import Capability, Screen
 from sim_mirror.core.control import Quiet, StatusBar
 from sim_mirror.core.instance import DeviceInstance
+from sim_mirror.core.kept import SMALL, Kept, private, slug_of
 from sim_mirror.core.recording_sources import (
     START_TIMEOUT_S,
     RecordingSource,
@@ -101,9 +100,6 @@ MOVING = 3
 GIF_INLINE_MAX = 10_000_000
 #: The largest video GitHub takes into a pull request or an issue on its free plan, in bytes.
 VIDEO_INLINE_MAX = 10_000_000
-#: A kept recording's file name: when it began, the device's name made safe for a file, and what it is.
-FILE_NAME = re.compile(r"\A[0-9]{8}-[0-9]{6}-[a-z0-9-]{1,64}(?:\.[a-z]{1,16})?\.(mp4|gif)\Z")
-_SLUG = re.compile(r"[^a-z0-9]+")
 #: How long a recording may run before it stops by itself, in seconds: what ``recording.max_seconds`` and a call's own
 #: ``max_seconds`` may be.
 MAX_SECONDS = (5, 3600)
@@ -112,11 +108,24 @@ LABEL_LENGTH = 64
 LABEL_KEPT = 40
 #: How long `stop` waits for a recording to be rendered before it answers that it still is; rendering goes on.
 STOP_WAIT_S = 60.0
+#: How long what was deleted can be brought back, in seconds, and how much longer it is there for a late press.
+BACK_FOR_S = 10.0
+LATE_S = 2.0
+#: How wide the small picture is that a film is known by, in pixels, and how well it is kept.
+SMALL_PX = 240
+SMALL_QUALITY = 80
 #: What a file being rendered is called until it is finished: hidden, so nothing serves or lists it half written.
 PARTIAL = "partial"
 
 #: Starts a device's own tool recording its screen into a path, logging to another, with a codec; answers the process.
 ToolRecorder = Callable[[DeviceInstance, Path, Path, str], Awaitable[Any]]
+
+
+#: Why a host cannot change a film of the time all hosts kept theirs in one folder.
+FROM_BEFORE = (
+    "it was made before each application had a folder of its own, so it may be another's; only SimMirror's own pages "
+    "on this Mac can change it"
+)
 
 
 class RecordingRefused(Exception):
@@ -142,6 +151,8 @@ class RecordingOptions:
     also: tuple[str, ...] = ()
     #: What the call named it, made safe for a file: joined into its name after the device's (`recording_stem`).
     label: str = ""
+    #: What the call named it, as it was written.
+    title: str = ""
     #: Frames a second in the MP4 (`FPS`).
     fps: int = 30
     #: The part of the screen kept: where it begins and how big it is, each a fraction of the device's screen -- or
@@ -205,6 +216,7 @@ class RecordingOptions:
             mp4_quality=bits,
             also=copies,
             label=named,
+            title=(label or "").strip(),
             fps=int(config.recording_fps) if fps is None else fps,
             crop=crop,
         )
@@ -251,7 +263,7 @@ def label_slug(label: object) -> str:
         return ""
     if not isinstance(label, str) or len(label) > LABEL_LENGTH:
         raise RecordingRefused(f"label is text of up to {LABEL_LENGTH} characters, joined into the file's name")
-    slug = _SLUG.sub("-", label.lower()).strip("-")[:LABEL_KEPT].rstrip("-")
+    slug = slug_of(label)[:LABEL_KEPT].rstrip("-")
     if not slug:
         raise RecordingRefused("label needs a letter or a digit: it is joined into the file's name")
     return slug
@@ -346,6 +358,22 @@ class Renderer(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class Beside:
+    """Another folder whose films a list shows with a folder's own."""
+
+    folder: Path
+    #: Only to look at: what is in it may be anybody's.
+    looked_at: bool = False
+    #: Of one only looked at: what was made before this moment, in seconds since 1970; None for what an older SimMirror
+    #: made, whenever that was.
+    before: float | None = None
+
+
+def nothing_beside(_folder: Path) -> Sequence[Beside]:
+    return ()
+
+
 def default_folder(config: SimConfig) -> Path:
     """Where recordings are kept: ``recording.folder``, else SimMirror in the person's Movies folder."""
     return Path(config.recording_folder) if config.recording_folder else Path.home() / "Movies" / "SimMirror"
@@ -356,7 +384,7 @@ def recording_stem(started: datetime, device: str, label: str = "", nth: int = 1
     then the call's label (`label_slug`), then, for the `nth` recording of that name, ``-<nth>``; the device's name
     cut short to leave them room."""
     tail = (f"-{label}" if label else "") + (f"-{nth}" if nth > 1 else "")
-    slug = _SLUG.sub("-", device.lower()).strip("-")
+    slug = slug_of(device)
     if tail:
         slug = slug[: 64 - len(tail)].rstrip("-")
     return f"{started:%Y%m%d-%H%M%S}-{slug[:64] or 'device'}{tail}"
@@ -399,13 +427,17 @@ class RecordingRun:
     warnings: tuple[str, ...] = ()
     #: The key of the agent connection that started it (`seams.Caller.key`); None for a person's.
     by_key: str | None = None
+    #: A small picture of the screen as it began, to know the film by in a list; nothing when it could not be taken.
+    small: asyncio.Task[bytes] | None = None
 
     def state(self, now: float) -> RecordingState:
+        crop = self.options.crop
         return {
             "id": self.id,
             "since_ms": max(0, round((now - self.began) * 1000)),
             "by": self.by,
             "max_ms": self.options.max_seconds * 1000,
+            "part": None if crop is None else {"x": crop[0], "y": crop[1], "width": crop[2], "height": crop[3]},
         }
 
     def _where(self, x: float, y: float) -> tuple[float, float]:
@@ -470,6 +502,7 @@ class Recordings:
         *,
         tool_recorder: ToolRecorder | None = None,
         folder_for: Callable[[SimConfig], Path] = default_folder,
+        beside: Callable[[Path], Sequence[Beside]] = nothing_beside,
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
@@ -480,6 +513,8 @@ class Recordings:
         #: Starts a simulator's own recording, through simctl; None where only streams are recorded.
         self._tool_recorder = tool_recorder
         self._folder_for = folder_for
+        #: What is shown with what a folder holds: a host sharing the daemon may be shown more than its own.
+        self._beside = beside
         self._clock = clock
         self._wall = wall
         self._sleep = sleep
@@ -493,6 +528,10 @@ class Recordings:
         self._stopped: dict[str, RecordingRun] = {}
         #: The folder and id of each recording begun and not yet kept: no other in that folder takes its id.
         self._taken: set[tuple[Path, str]] = set()
+        #: What was deleted and can still be brought back, by its folder and id: what waits to remove it for good.
+        self._going: dict[tuple[Path, str], asyncio.Task[None]] = {}
+        #: The copies being made of films kept, by the file each will be: asked for again meanwhile, it is the same one.
+        self._copying: dict[Path, asyncio.Task[Recording]] = {}
 
     def now(self) -> float:
         return self._clock()
@@ -562,6 +601,7 @@ class Recordings:
         # A new recording is what the next stop answers, not one that stopped by itself before it.
         self._stopped.pop(instance.udid, None)
         run.watchdog = asyncio.get_running_loop().create_task(self._stop_after(run))
+        run.small = asyncio.get_running_loop().create_task(_small(instance))
         instance.recording = run
         self._tell(instance)
         return run
@@ -687,6 +727,8 @@ class Recordings:
         rendering = False
         try:
             kept = await asyncio.wait_for(asyncio.shield(run.finishing), self._stop_wait)
+            # Kept: said so from now on, though what follows its end (`_finished`) may still wait for its turn.
+            self._finishing.pop(run.id, None)
         except asyncio.TimeoutError:
             kept, rendering = self._unkept(run), True
         except RecordingRefused as exc:
@@ -711,9 +753,7 @@ class Recordings:
         where = " and ".join(str(path) for path in run.paths)
         copies = [f"its {preset} copy is being rendered with it" for preset in run.options.also]
         return {
-            "id": run.id,
-            "device": run.instance.name,
-            "started_at": _when(run.started_at),
+            **_film_of(run),
             "duration_ms": round(run.recorded_s / run.options.speed * 1000),
             "files": [],
             "notes": [
@@ -723,6 +763,10 @@ class Recordings:
             ],
             "capture": None,
         }
+
+    def being_made(self, config: SimConfig, identifier: str) -> bool:
+        """Whether this is a recording that stopped and is not kept yet: there is nothing of it to delete or copy."""
+        return any(run["id"] == identifier for run in self.finishing(config))
 
     def finishing(self, config: SimConfig) -> list[RecordingFinishing]:
         """The recordings kept in the scope's folder that have stopped and are still being rendered, newest first."""
@@ -809,18 +853,28 @@ class Recordings:
             ]
         if run.by_itself:
             notes.append(f"it stopped by itself after {run.options.max_seconds}s, its limit")
-        capture = _capture(rendered, run.options)
-        notes = [*run.warnings, *_stutter(capture, duration), *notes]
+        capture = _capture(rendered, run.options, duration)
+        notes = [*run.warnings, *_stutter(capture), *notes]
         kept: Recording = {
-            "id": run.id,
-            "device": run.instance.name,
-            "started_at": _when(run.started_at),
+            **_film_of(run),
             "duration_ms": round(max((made.duration_s for made in rendered), default=duration) * 1000),
             "files": files,
             "notes": notes,
             "capture": capture,
         }
-        _note(run.folder / f"{run.id}.json", kept)
+        small = b"" if run.small is None else await run.small
+        if small:
+            name = f"{run.id}{SMALL}"
+            with contextlib.suppress(OSError):
+                write_atomic(run.folder / name, small, mode=0o600)
+                kept["small"] = name
+        try:
+            Kept(run.folder).note(kept)
+        except OSError as exc:
+            _drop(run.folder / f"{run.id}{SMALL}")
+            where = " and ".join(file["path"] for file in files)
+            why = exc.strerror or exc
+            raise RecordingRefused(f"it is kept at {where}, but no list shows it: its note: {why}") from exc
         self.prune(run.config)
         return kept
 
@@ -837,16 +891,14 @@ class Recordings:
             where = f"its raw recording could not be kept either: {exc.strerror or exc}"
         said = f"{why}; {where}"
         unrendered: Recording = {
-            "id": run.id,
-            "device": run.instance.name,
-            "started_at": _when(run.started_at),
+            **_film_of(run),
             "duration_ms": round(duration * 1000),
             "files": [],
             "notes": [f"it could not be rendered: {said}", *run.warnings],
             "capture": None,
         }
         with contextlib.suppress(OSError):
-            _note(run.folder / f"{run.id}.json", unrendered)
+            Kept(run.folder).note(unrendered)
         _forget(raw)
         return RecordingRefused(said)
 
@@ -923,57 +975,242 @@ class Recordings:
 
     def prune(self, config: SimConfig) -> list[str]:
         """Let the oldest recordings go beyond ``recording.keep``. Answers the ids that went."""
-        gone = self.listing(config)[config.recording_keep :]
-        folder = self._folder_for(config)
-        for recording in gone:
-            for kept in recording["files"]:
-                with contextlib.suppress(OSError):
-                    (folder / kept["name"]).unlink()
-            # A recording that could not be rendered has only its raw recording beside its note.
-            for leftover in (f"{recording['id']}.raw", f"{recording['id']}.raw.mp4", f"{recording['id']}.json"):
-                with contextlib.suppress(OSError):
-                    (folder / leftover).unlink()
-        return [recording["id"] for recording in gone]
+        kept = self._kept(config)
+        kept.forget_stale()
+        return kept.prune(config.recording_keep)
+
+    def _kept(self, config: SimConfig) -> Kept:
+        return Kept(self._folder_for(config))
+
+    def _own(self, config: SimConfig) -> list[Kept]:
+        """The folders this scope's person may change: its own first, then any that nobody else is left to see."""
+        own = self._kept(config)
+        return [own, *(Kept(one.folder) for one in self._beside(own.folder) if not one.looked_at)]
+
+    def _before(self, config: SimConfig) -> list[tuple[Kept, float | None]]:
+        """The folders this scope may look at what was made in before a moment, and that moment."""
+        beside = self._beside(self._folder_for(config))
+        return [(Kept(one.folder), one.before) for one in beside if one.looked_at]
+
+    def _films_before(self, config: SimConfig) -> list[list[Recording]]:
+        return [kept.films_before(moment) for kept, moment in self._before(config)]
+
+    def may_look_at(self, config: SimConfig, path: Path) -> bool:
+        """Whether a picture, with every link followed, is one this scope may look at though it is in no folder of its
+        own: one from before hosts had their own."""
+        return any(kept.picture_before(path, moment) for kept, moment in self._before(config))
 
     def listing(self, config: SimConfig) -> list[Recording]:
-        """The recordings kept, newest first."""
-        folder = self._folder_for(config)
-        kept: list[Recording] = []
-        for note in folder.glob("*.json") if folder.is_dir() else ():
-            with contextlib.suppress(OSError, ValueError):
-                recording = json.loads(note.read_text(encoding="utf-8"))
-                if _is_recording(recording):
-                    # Kept by a SimMirror that did not count its pictures.
-                    recording.setdefault("capture", None)
-                    kept.append(recording)
-        return sorted(kept, key=lambda recording: recording["started_at"], reverse=True)
+        """The recordings the scope keeps, newest first."""
+        own = self._kept(config)
+        own.forget_stale()
+        return _together(own.films(), *self._films_before(config))
+
+    def with_pictures(self, config: SimConfig, devices: Iterable[str]) -> list[Recording]:
+        """Everything a person is shown: the recordings and the pictures, together, newest first. `devices` names those
+        there are."""
+        own, named = self._own(config), tuple(devices)
+        for kept in own:
+            kept.forget_stale()
+        return _together(*(kept.all(named) for kept in own), *self._films_before(config))
+
+    @contextlib.contextmanager
+    def picture(self, config: SimConfig, device: str, label: str) -> Iterator[Path]:
+        """Where to keep a picture of a device taken now: a name nothing else in the folder has, its own until this
+        ends."""
+        folder = self.folder(config)
+        stem = self._name(folder, self._wall(), device, label)
+        try:
+            yield folder / f"{stem}.png"
+        finally:
+            self._taken.discard((folder, stem))
 
     def file(self, config: SimConfig, name: str) -> Path | None:
-        """A kept recording's file by its name, or None: nothing outside the folder, and nothing but a recording."""
-        if not FILE_NAME.match(name):
-            return None
-        path = self._folder_for(config) / name
-        return path if path.is_file() else None
+        """A kept file by its name, or None: nothing outside the folders shown, and nothing but a recording or a
+        picture."""
+        own = (kept.file(name) for kept in self._own(config))
+        before = (kept.file_before(name, moment) for kept, moment in self._before(config))
+        return next((path for path in (*own, *before) if path is not None), None)
+
+    def _holding(self, config: SimConfig, identifier: str) -> Kept | None:
+        """The folder of this scope's that holds a film or a picture, when one does."""
+        return next((kept for kept in self._own(config) if kept.holds(identifier)), None)
+
+    def _to_change(self, config: SimConfig, identifier: str) -> Kept | None:
+        """The folder to change a film or a picture in. One only shown is refused."""
+        kept = self._holding(config, identifier)
+        if kept is None and self._shown_from_before(config, identifier) is not None:
+            raise RecordingRefused(FROM_BEFORE)
+        return kept
+
+    def _shown_from_before(self, config: SimConfig, identifier: str) -> Path | None:
+        shown = (
+            kept.shown(identifier)
+            for kept, moment in self._before(config)
+            if any(film["id"] == identifier for film in kept.films_before(moment))
+        )
+        return next(shown, None)
+
+    def holds(self, config: SimConfig, identifier: str) -> bool:
+        """Whether a film or a picture of this id is kept, or shown."""
+        return self._holding(config, identifier) is not None or self.shown_at(config, identifier) is not None
+
+    def shown_at(self, config: SimConfig, identifier: str) -> Path | None:
+        """Where a film or a picture is, for the Finder: its first file, or the raw recording of one that could not be
+        rendered."""
+        kept = self._holding(config, identifier)
+        return kept.shown(identifier) if kept is not None else self._shown_from_before(config, identifier)
+
+    def delete(self, config: SimConfig, identifier: str) -> bool:
+        """Delete a film or a picture. It can be brought back for `BACK_FOR_S`; answers whether it was there."""
+        kept = self._to_change(config, identifier)
+        if kept is None:
+            return False
+        kept.forget_stale()
+        try:
+            mark = kept.put_away(identifier)
+        except OSError as exc:
+            raise RecordingRefused(f"it could not be deleted: {exc.strerror or exc}") from exc
+        if mark is None:
+            return False
+        going = (kept.folder, identifier)
+        self._going[going] = asyncio.get_running_loop().create_task(self._forget_later(kept, identifier, mark))
+        return True
+
+    async def _forget_later(self, kept: Kept, identifier: str, mark: str) -> None:
+        await self._sleep(BACK_FOR_S + LATE_S)
+        kept.forget(identifier, mark)
+        self._going.pop((kept.folder, identifier), None)
+
+    def bring_back(self, config: SimConfig, identifier: str) -> bool:
+        """Bring back what was deleted a moment ago. Answers whether it still could be."""
+        try:
+            kept = next((kept for kept in self._own(config) if kept.bring_back(identifier)), None)
+        except OSError as exc:
+            raise RecordingRefused(f"it could not be brought back: {exc.strerror or exc}") from exc
+        if kept is None:
+            return False
+        going = self._going.pop((kept.folder, identifier), None)
+        if going is not None:
+            going.cancel()
+        return True
+
+    async def can_copy(self, config: SimConfig) -> bool:
+        """Whether a film kept can be copied small: this Mac renders."""
+        return await self._renderer.why_not(config) is None
+
+    async def copy(self, config: SimConfig, identifier: str, preset: str) -> Recording:
+        """Keep a copy of a film as a preset beside it, rendered from the MP4 it was kept as. Its touches are in that
+        already, and so is its speed. Asked for twice, it is made once."""
+        kept = self._to_change(config, identifier) or self._kept(config)
+        final = kept.folder / f"{identifier}.{preset}.mp4"
+        making = self._copying.get(final)
+        if making is None:
+            film = _still_there(kept, identifier)
+            if _has(film, final):
+                return film
+            making = asyncio.get_running_loop().create_task(self._copy(config, kept, film, final, PRESETS[preset]))
+            self._copying[final] = making
+            making.add_done_callback(lambda done: self._copied(final, done))
+        # Whoever asked may go: the copy is made all the same.
+        return await asyncio.shield(making)
+
+    def _copied(self, final: Path, done: asyncio.Task[Recording]) -> None:
+        """A copy is made, or could not be, which is logged: whoever asked may have gone."""
+        self._copying.pop(final, None)
+        if not done.cancelled() and done.exception() is not None:
+            logger.info("%s was not made: %s", final.name, done.exception())
+
+    async def _copy(
+        self, config: SimConfig, kept: Kept, film: Recording, final: Path, given: dict[str, Any]
+    ) -> Recording:
+        source = next((file for file in film["files"] if file["format"] == "mp4"), None)
+        if source is None:
+            raise RecordingRefused("a copy is made of an MP4, and this recording was not kept as one")
+        fps = film["capture"]["fps"] if film["capture"] else int(config.recording_fps)
+        job = RenderJob(
+            input=kept.folder / source["name"],
+            input_kind="movie",
+            touches=(),
+            mp4=_partial(final),
+            gif=None,
+            codec=given["codec"],
+            speed=1.0,
+            gif_fps=config.recording_gif_fps,
+            gif_width=given["width"],
+            mp4_width=given["width"],
+            mp4_quality=given["quality"],
+            mp4_fps=fps,
+        )
+        try:
+            rendered = await self._renderer.render(job, config)
+            # It may have been deleted while its copy was made -- by a person, or as the oldest -- and stays deleted.
+            film = _still_there(kept, film["id"])
+            made = [_renamed(file, (final,)) for file in rendered]
+            film = {**film, "files": [*film["files"], *map(_file, made)]}
+            kept.note(film)
+        except OSError as exc:
+            # Nothing would list a copy its film's note does not name.
+            _drop(final)
+            raise RecordingRefused(f"the copy could not be kept: {exc.strerror or exc}") from exc
+        finally:
+            _partial(final).unlink(missing_ok=True)
+        return film
 
 
-def _is_recording(value: Any) -> bool:
-    return (
-        isinstance(value, dict)
-        and isinstance(value.get("id"), str)
-        and isinstance(value.get("started_at"), str)
-        and isinstance(value.get("files"), list)
-        and all(isinstance(entry, dict) and FILE_NAME.match(str(entry.get("name", ""))) for entry in value["files"])
-    )
+def _together(*lists: Sequence[Recording]) -> list[Recording]:
+    """Several folders' recordings as one list, newest first. Of two with one id the first is it, as it is the one
+    played and deleted."""
+    found: dict[str, Recording] = {}
+    for one in (one for listed in lists for one in listed):
+        found.setdefault(one["id"], one)
+    return sorted(found.values(), key=lambda one: one["started_at"], reverse=True)
+
+
+def _still_there(kept: Kept, identifier: str) -> Recording:
+    film = kept.film(identifier)
+    if film is None:
+        raise RecordingRefused("that recording is not there any more")
+    return film
+
+
+def _has(film: Recording, path: Path) -> bool:
+    return any(file["name"] == path.name for file in film["files"])
+
+
+def _film_of(run: RecordingRun) -> Recording:
+    """What a film is, whatever becomes of it: the rest is filled in by whoever keeps it."""
+    return {
+        "id": run.id,
+        "kind": "film",
+        "device": run.instance.name,
+        "started_at": _when(run.started_at),
+        "duration_ms": 0,
+        "files": [],
+        "notes": [],
+        "capture": None,
+        "title": run.options.title or None,
+        "by": run.by,
+        "small": None,
+    }
+
+
+async def _small(instance: DeviceInstance) -> bytes:
+    """A small picture of the screen, or nothing: a film is kept without one all the same."""
+    assert instance.session is not None
+    try:
+        return (await instance.session.screen.screenshot(max_width=SMALL_PX, quality=SMALL_QUALITY)).jpeg
+    except Exception as exc:
+        logger.info("no small picture of %s: %s", instance.udid, exc)
+        return b""
 
 
 def _file(made: Rendered) -> RecordingFile:
-    with contextlib.suppress(OSError):
-        os.chmod(made.path, 0o600)
     return {
         "name": made.path.name,
         "path": str(made.path),
         "format": made.format,
-        "bytes": made.path.stat().st_size if made.path.is_file() else 0,
+        "bytes": private(made.path),
         "width": made.width,
         "height": made.height,
     }
@@ -998,7 +1235,7 @@ def _too_big(file: RecordingFile, options: RecordingOptions) -> str:
     return ""
 
 
-def _capture(rendered: Sequence[Rendered], options: RecordingOptions) -> RecordingCapture | None:
+def _capture(rendered: Sequence[Rendered], options: RecordingOptions, recorded_s: float) -> RecordingCapture | None:
     """How fast the screen's pictures came, as the first file the helper counted them for says; None when it did not."""
     rate = next((made.source for made in rendered if made.source is not None), None)
     if rate is None:
@@ -1008,16 +1245,20 @@ def _capture(rendered: Sequence[Rendered], options: RecordingOptions) -> Recordi
         "pictures": rate.pictures,
         "busiest_fps": rate.busiest_fps,
         "longest_gap_ms": round(rate.longest_gap_s * 1000),
+        "stutters": stuttered(options.fps, rate.busiest_fps, recorded_s),
     }
 
 
-def _stutter(capture: RecordingCapture | None, recorded_s: float) -> list[str]:
-    """A warning when the screen sent fewer pictures in its busiest second than the recording's rate needs -- while
-    something on it moved: a screen that stood still, or changed once, sends too few to judge by (`MOVING`). A recording
-    shorter than `JUDGED_S` has no second to judge by."""
-    if capture is None or recorded_s < JUDGED_S or capture["busiest_fps"] < MOVING:
-        return []
-    if capture["busiest_fps"] >= SMOOTH_ENOUGH * capture["fps"]:
+def stuttered(fps: int, busiest_fps: int, recorded_s: float) -> bool:
+    """Whether the screen sent fewer pictures in its busiest second than the recording's rate needs -- while something
+    on it moved: a screen that stood still, or changed once, sends too few to judge by (`MOVING`). A recording shorter
+    than `JUDGED_S` has no second to judge by."""
+    return recorded_s >= JUDGED_S and MOVING <= busiest_fps < SMOOTH_ENOUGH * fps
+
+
+def _stutter(capture: RecordingCapture | None) -> list[str]:
+    """A warning when what moved on the screen stutters in the film (`stuttered`)."""
+    if capture is None or not capture["stutters"]:
         return []
     return [
         f"the screen sent at most {capture['busiest_fps']} pictures a second while it changed, fewer than the "
@@ -1086,16 +1327,15 @@ def _renamed(made: Rendered, finals: Iterable[Path]) -> Rendered:
 def _unfinished(run: RecordingRun) -> None:
     """Remove what a render that did not finish left half written."""
     for leftover in run.folder.glob(f".{run.id}.*{PARTIAL}*"):
-        with contextlib.suppress(OSError):
-            leftover.unlink()
-
-
-def _note(path: Path, recording: Recording) -> None:
-    """Write a recording's note whole, or not at all: the list never reads one half written."""
-    write_atomic(path, json.dumps(recording, indent=1).encode("utf-8"), mode=0o600)
+        _drop(leftover)
 
 
 def _forget(raw: Path) -> None:
     for leftover in (raw, raw.with_suffix(".log")):
-        with contextlib.suppress(OSError):
-            leftover.unlink()
+        _drop(leftover)
+
+
+def _drop(leftover: Path) -> None:
+    """Remove a file nobody needs, if it is there and can be."""
+    with contextlib.suppress(OSError):
+        leftover.unlink()

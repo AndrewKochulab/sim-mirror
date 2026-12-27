@@ -61,7 +61,7 @@ token (an HMAC-SHA256 of the nonce keyed by it). Something else on the port is r
 - A viewer credential for a scope may choose any simulator on the Mac from the device picker, including one another
   scope uses: the picker is the person's whole Mac. The same goes for showing one with `?udid=`, which is refused only
   for a device the scope could not pick. A viewer session spent from an embed ticket lasts its 12 hours even
-  if the token that minted the ticket is revoked.
+  if the viewer token that minted the ticket is revoked -- but never longer than the host whose scope it is for.
 
 ## Settings from a page
 
@@ -108,8 +108,13 @@ host has. With it, the application:
 shared: the daemon's booted-device limit, and a simulator's name, which says the scope it was made for, in the list of a
 host whose scopes are not running it.
 
-**Revoking a host revokes every token it made**, at once. Viewer sessions already spent from its embed tickets last
-their 12 hours, like any other.
+**Revoking a host revokes every token it made**, at once, and ends its pages: a viewer session or a code for one of its
+scopes is refused from then on, also once another host has the namespace, and its scopes let go of their devices, which
+closes the screens still open. While `tokens.json` is there and cannot be read, no scope with a namespace is served to
+anyone: whose it is, and so which recordings it may see, cannot be told.
+
+**Renewing a host's token** (`sim-mirror token renew`) ends the token before it and nothing else: pages it opened and
+tokens it made go on, and the command says how many. When a token was in the wrong hands, revoke it.
 
 **A host checks the daemon before sending its token**: `/healthz` answers a host's nonce with a proof keyed by the
 SHA-256 of its token, which only the daemon -- keeping that digest -- and the host itself can make.
@@ -212,7 +217,14 @@ on from a page takes a code from the terminal. See [Real devices](real-devices.m
 
 A recording shows whatever was on the screen. Recordings are kept in `recording.folder`, which only you can open
 (0700), each file readable only by you (0600); moving the folder takes a code from the terminal. The routes that
-list and download recordings take a file's name alone and serve only a file the folder holds, never a path.
+list, download and delete recordings take a file's name alone and reach only a file the folder holds, never a path or a
+link that leads out of it, and delete only what SimMirror made. Each host sharing the daemon has a folder of its own
+inside it, which another host's pages and agents do not reach, nor do the Mac's own while the host is there: an agent
+that names a file in it is refused, whatever folders it says it works in, and so is a host's agent that names one of the
+Mac's own. Two things are shown wider, and both are the
+Mac's: [what was there before](embedding/shared-daemon.md#what-a-host-may-do) hosts had folders, which the hosts of that
+time still play and compare with, and what a revoked host left, which the Mac's own pages list. A viewer credential for one of the Mac's own
+scopes lists, plays and deletes what all of those scopes kept: they are one person's.
 See [Recording](recording.md#privacy).
 
 ## The relay

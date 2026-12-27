@@ -2,10 +2,14 @@
 /** The view as a person uses it: which buttons are there and where, the menus, the tabs, and all of it by the keyboard. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeSocket } from '../test-support/fake-socket'
+import { film, picture } from '../test-support/kept'
 import { settingsView } from '../test-support/settings'
-import { DEVICE, FULL, HELLO, behind, flush, loaded, live, setup, socket, type SetupOptions } from '../test-support/viewer-harness'
+import { DEVICE, FULL, HELLO, behind, flush, loaded, live, noted, setup, socket, type SetupOptions } from '../test-support/viewer-harness'
+import { loadPlaces } from './load-places'
 import { PLACES } from './place-menu'
 import { TEXT_MAX_CHARS, type Capability, type Device } from './protocol.generated'
+
+vi.mock('./load-places', { spy: true })
 
 const PIXEL: Device = {
   ...DEVICE, udid: 'C1', name: 'Pixel 10', runtime: 'Android 16', kind: 'android',
@@ -21,8 +25,9 @@ const LIST = [
 /** A transport with every call the view has a button for. */
 const everything = () => ({
   use: vi.fn(), devices: vi.fn(async () => LIST), changeDevice: vi.fn(async (_change: object) => 'done'),
-  turn: vi.fn(async (): Promise<unknown> => undefined), keepPicture: vi.fn(async (): Promise<unknown> => 'Kept with the recordings.'),
-  startRecording: vi.fn(async () => ({ id: 'r1', since_ms: 0, by: 'You', max_ms: 60_000 })), stopRecording: vi.fn(), recordingFile: vi.fn(),
+  turn: vi.fn(async (): Promise<unknown> => undefined), keepPicture: vi.fn(async () => 'p1'),
+  startRecording: vi.fn(async () => ({ id: 'r1', since_ms: 0, by: 'You', max_ms: 60_000 })), stopRecording: vi.fn(),
+  recordingFile: vi.fn(async () => new Blob()),
   settings: vi.fn(async () => settingsView()), changeSettings: vi.fn(async () => settingsView()),
 })
 
@@ -127,30 +132,97 @@ describe('the bar', () => {
     turned()
     await flush()
     expect([turn.disabled, $<HTMLElement>('[data-smv-note]').hidden]).toEqual([false, true])
-    for (const said of ['The disk is full.', 'The device did not do that.', 'Kept with the recordings.']) {
+    for (const said of ['The disk is full.', 'The device did not do that.']) {
       $<HTMLButtonElement>('[data-smv="picture"]').click()
       await flush()
       expect($('[data-smv-note]').textContent).toContain(said)
     }
+    $<HTMLButtonElement>('[data-smv="picture"]').click()
+    await flush()
+    // A transport that lists nothing has nothing to look at it with.
+    expect($('.smv-toast').textContent).toBe('Picture taken')
+  })
+})
+
+describe('beside the device', () => {
+  it('stands what was kept, and a picture just taken is looked at from its toast', async () => {
+    const list = vi.fn(async () => ({ recordings: [picture()], recording: null, finishing: [], offers: ['delete'] }))
+    const { $, view } = await page({ transport: { ...everything(), kept: { list, show: vi.fn(async () => undefined) } } })
+    const beside = $<HTMLButtonElement>('[data-smv="beside"]')
+    expect([beside.hidden, beside.getAttribute('aria-pressed')]).toEqual([false, 'false'])
+    beside.click()
+    await loaded()
+    expect([$('.smv-side .smv-kept strong').textContent, beside.getAttribute('aria-pressed')]).toEqual(['Weekend', 'true'])
+    const reads = list.mock.calls.length
+    $<HTMLButtonElement>('[data-smv="picture"]').click()
+    await flush()
+    expect([$('.smv-toast').textContent, list.mock.calls.length]).toEqual(['Picture takenLook at it', reads + 1])
+    $<HTMLButtonElement>('.smv-toast button').click()
+    await loaded()
+    expect($('[role="dialog"]:not([hidden]) h2').textContent).toBe('Weekend')
+    view.destroy()
+  })
+
+  it('says in the view that its script could not be loaded', async () => {
+    vi.mocked(loadPlaces).mockRejectedValueOnce(new Error('no such script'))
+    const { $, view } = await page({ transport: { ...everything(), recordings: vi.fn(async () => ({ recordings: [], recording: null })) } })
+    $<HTMLButtonElement>('[data-smv="beside"]').click()
+    await loaded()
+    expect(noted(view)).toBe('The list could not be loaded. Load the page again.')
+  })
+
+  it('has no button in a view that lists nothing', async () => {
+    const { $ } = await page()
+    expect($<HTMLButtonElement>('[data-smv="beside"]').hidden).toBe(true)
+  })
+
+  it('leads from a note about a film to the film, and to where what was recorded is', async () => {
+    vi.stubGlobal('navigator', Object.create(navigator, { platform: { value: 'MacIntel' }, maxTouchPoints: { value: 0 } }))
+    const show = vi.fn(async () => undefined)
+    const calls = everything()
+    calls.stopRecording.mockResolvedValueOnce({ ...film(), capture: { fps: 60, pictures: 90, busiest_fps: 3, longest_gap_ms: 900, stutters: true } }).mockRejectedValueOnce(new Error('no; the raw recording is kept at /r/r7.raw'))
+    const { $ } = await page({ transport: { ...calls, kept: { list: vi.fn(async () => ({ recordings: [], recording: null })), show } } })
+    const record = async () => {
+      for (let time = 0; time < 2; time++) {
+        $<HTMLButtonElement>('[data-smv="record"]').click()
+        await flush()
+      }
+    }
+    await record()
+    $<HTMLButtonElement>('[data-smv-note] [data-look="main"]').click()
+    await loaded()
+    expect($('[role="dialog"]:not([hidden]) h2').textContent).toBe('Share a list')
+    $<HTMLButtonElement>('[role="dialog"] [data-smv-dialog-close]').click()
+    await record()
+    $<HTMLButtonElement>('[data-smv-note] [data-look="main"]').click()
+    await loaded()
+    expect(show).toHaveBeenCalledExactlyOnceWith('r7')
   })
 })
 
 describe('where it is', () => {
   it('sets a place, a way or none, marks the one chosen, and says why the device stayed', async () => {
     const calls = everything()
-    const { $ } = await page({ transport: calls })
+    const { $, view } = await page({ transport: calls })
     const button = $<HTMLButtonElement>('[data-smv="where"]')
     const menu = $<HTMLElement>('[data-smv-where]')
     const row = (id: string) => menu.querySelector<HTMLElement>(`[data-smv-where="${id}"]`)!
     const choose = async (id: string) => {
       button.click()
+      await loaded()
       row(id).click()
       await flush()
     }
+    vi.mocked(loadPlaces).mockRejectedValueOnce(new Error('no such script'))
     button.click()
+    await loaded()
+    expect($('[data-smv-note]').textContent).toContain('The places could not be loaded.')
+    button.click()
+    await loaded()
     expect(words(menu)).toEqual(['Not set', ...PLACES.map(([name]) => name), 'Move along a way'])
     expect(focused()).toBe(row('none'))
     button.click()
+    await loaded()
     expect(menu.hidden).toBe(true)
     await choose('Berlin')
     expect(calls.changeDevice).toHaveBeenLastCalledWith({ action: 'location', latitude: 52.52, longitude: 13.405 })
@@ -167,12 +239,17 @@ describe('where it is', () => {
     expect(calls.changeDevice).toHaveBeenLastCalledWith({ action: 'clear_location' })
     expect(button.hasAttribute('data-on')).toBe(false)
     button.click()
+    await loaded()
     const asked = calls.changeDevice.mock.calls.length
     menu.querySelector<HTMLElement>('.smv-menu-head')!.click()
     expect(calls.changeDevice).toHaveBeenCalledTimes(asked)
     // It goes with what the device can do.
     socket().message({ ...HELLO, capabilities: [] })
+    await flush()
     expect([menu.hidden, button.hidden]).toEqual([true, true])
+    view.destroy()
+    menu.querySelector<HTMLElement>('[data-smv-where="Berlin"]')!.click()
+    expect(calls.changeDevice).toHaveBeenCalledTimes(asked)
   })
 })
 
@@ -336,7 +413,7 @@ describe('the keyboard alone', () => {
       const button = $<HTMLButtonElement>(`[data-smv="${action}"]`)
       button.focus()
       button.click()
-      await flush()
+      await loaded()
       const rows = [...$(menu).querySelectorAll<HTMLElement>('[role^="menuitem"]')]
       expect([rows.includes(focused()), button.getAttribute('aria-expanded')], action).toEqual([true, 'true'])
       key('Home')
@@ -353,6 +430,7 @@ describe('the keyboard alone', () => {
   it('jumps to the next row that begins with a letter, and leaves a letter no row begins with', async () => {
     const { $ } = await page()
     $<HTMLButtonElement>('[data-smv="where"]').click()
+    await loaded()
     key('b')
     expect(focused().dataset.smvWhere).toBe('Berlin')
     key('N')
@@ -407,6 +485,7 @@ describe('the room it has', () => {
     box(view.el, 0, 0, 1000, 800)
     box(button, 300, 700, 36, 36)
     button.click()
+    await loaded()
     expect([menu.style.left, menu.style.bottom, menu.style.top, menu.style.maxHeight, menu.hasAttribute('data-up')])
       .toEqual(['300px', '106px', 'auto', '686px', true])
     box(button, 900, 10, 36, 36)

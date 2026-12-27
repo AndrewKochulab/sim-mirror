@@ -1,2 +1,241 @@
 /* SPDX-License-Identifier: Apache-2.0 */
-/* The pictures and films that were kept. They are not listed yet. */
+/* The films and pictures kept (places/saved.ts), and a look at one (places/kept-item.ts). */
+.smv-making {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 0 0;
+  color: var(--smv-text-muted);
+}
+
+.smv-making .smv-spin {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+
+.smv-keeps,
+.smv-files {
+  display: grid;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.smv-kept {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 4px 6px 6px;
+  border-radius: 12px;
+}
+
+.smv-kept:hover {
+  background: var(--smv-hover);
+}
+
+.smv-kept p,
+.smv-files p {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.smv-kept strong {
+  overflow: hidden;
+  font-weight: var(--smv-weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.smv-kept p span,
+.smv-files p span {
+  color: var(--smv-text-quiet);
+  font-size: var(--smv-font-size-small);
+}
+
+/* The small picture stands in its place as the device it is of, its foot out of sight. */
+.smv-thumb {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 58px;
+  height: 74px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 11px;
+  color: var(--smv-text-quiet);
+  background: color-mix(in oklab, var(--smv-text) 7%, transparent);
+  cursor: pointer;
+}
+
+.smv-thumb img {
+  position: absolute;
+  top: 9px;
+  left: 11px;
+  width: 36px;
+  height: 74px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1.5px #0d0f0e;
+  object-fit: cover;
+  object-position: top;
+}
+
+.smv-thumb svg {
+  width: 18px;
+  height: 18px;
+}
+
+.smv-thumb em {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  padding: 0 5px;
+  border-radius: 5px;
+  color: #ffffff;
+  background: rgb(0 0 0 / 0.72);
+  font: 400 10.5px/16px var(--smv-font);
+  font-variant-numeric: tabular-nums;
+}
+
+.smv-keeps[data-reading] :is(.smv-thumb, strong, span) {
+  border-radius: 6px;
+  color: transparent;
+  background: color-mix(in oklab, var(--smv-text) 7%, transparent);
+  animation: smv-beat 1.4s infinite;
+}
+
+.smv-keeps[data-reading] strong { width: 62%; }
+.smv-keeps[data-reading] span { width: 40%; margin-top: 5px; }
+
+/* -- A look at one. */
+.smv-look {
+  display: grid;
+  place-items: center;
+  min-height: 282px;
+  margin-top: 12px;
+  padding: 20px 14px 16px;
+  border-radius: 16px;
+  color: var(--smv-text-muted);
+  background: color-mix(in oklab, var(--smv-ground) 55%, transparent);
+}
+
+.smv-look :is(img, video) {
+  max-width: 100%;
+  height: 246px;
+  border-radius: 21px;
+  background: #0d0f0e;
+  box-shadow: 0 0 0 3px #0d0f0e, 0 0 0 4px #3b403d;
+}
+
+.smv-look img:not([src]) {
+  width: 118px;
+}
+
+.smv-look[data-reading] :is(img, video) {
+  animation: smv-beat 1.4s infinite;
+}
+
+.smv-film {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.smv-film b {
+  color: var(--smv-text-muted);
+  font-size: var(--smv-font-size-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.smv-film input {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+
+.smv-film input::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--smv-accent) 0 0) 0 / var(--at, 0%) no-repeat color-mix(in oklab, var(--smv-text) 14%, transparent);
+}
+
+.smv-film input::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--smv-accent) 0 0) 0 / var(--at, 0%) no-repeat color-mix(in oklab, var(--smv-text) 14%, transparent);
+}
+
+/* The handle is there for whoever moves it. */
+.smv-film input::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: var(--smv-accent);
+  opacity: 0;
+  appearance: none;
+}
+
+.smv-film input::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--smv-accent);
+  opacity: 0;
+}
+
+.smv-film input:is(:hover, :focus-visible)::-webkit-slider-thumb { opacity: 1; }
+.smv-film input:is(:hover, :focus-visible)::-moz-range-thumb { opacity: 1; }
+
+.smv-look-note {
+  margin: 10px 0 0;
+  color: var(--smv-text-muted);
+  font-size: var(--smv-font-size-small);
+}
+
+.smv-files li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 42px;
+}
+
+.smv-files li > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--smv-text-quiet);
+}
+
+.smv-files strong {
+  font-weight: var(--smv-weight-medium);
+}
+
+.smv-files .smv-btn {
+  flex: none;
+}
+
+.smv-files + .smv-btn {
+  margin-top: 8px;
+}
+
+.smv[data-touch] .smv-film input {
+  height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smv-keeps[data-reading] *,
+  .smv-look[data-reading] > * { animation: none; }
+}

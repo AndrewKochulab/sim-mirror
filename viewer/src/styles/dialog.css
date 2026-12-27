@@ -25,6 +25,15 @@
   overflow-wrap: anywhere;
 }
 
+.smv-dialog-box[data-wide] {
+  width: min(560px, calc(100% - 28px));
+}
+
+.smv-dialog .smv-btn[data-look="bad"] {
+  color: var(--smv-danger);
+  background: color-mix(in oklab, var(--smv-danger) 13%, transparent);
+}
+
 .smv-dialog h2 {
   margin: 0;
   padding-right: 30px;

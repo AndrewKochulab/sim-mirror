@@ -196,6 +196,55 @@ describe('createHttpTransport', () => {
     expect(`${calls[9].init.method} ${calls[9].url}`).toBe('GET http://127.0.0.1:7466/api/v1/scopes/demo/recordings')
   })
 
+  it('lists, deletes and brings back what is kept, has a small copy made, and shows it in the Finder', async () => {
+    const calls: Array<[string, unknown]> = []
+    const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+      calls.push([`${init.method} ${url.replace('http://127.0.0.1:7466/api/v1/scopes/demo', '')}`, init.body && JSON.parse(String(init.body))])
+      return { ok: true, status: 200, json: async () => ({ ok: true, data: { recording: { id: 'a b' }, recordings: [] } }) } as Response
+    }) as unknown as typeof fetch
+    const { kept, stopRecording } = createHttpTransport({ baseUrl: 'http://127.0.0.1:7466', scope: 'demo', fetch: fetcher })
+    expect((await kept!.list()).recordings).toEqual([])
+    await kept!.delete('a b')
+    await kept!.bringBack('a b')
+    expect(await kept!.copy('a b')).toEqual({ id: 'a b' })
+    await kept!.show('a b')
+    expect(calls).toEqual([
+      ['GET /recordings?pictures=true', undefined], ['DELETE /recordings/a%20b', undefined], ['POST /recordings/a%20b/back', {}],
+      ['POST /recordings/a%20b/copy', { preset: 'pr' }], ['POST /recordings/a%20b/show', {}],
+    ])
+    vi.mocked(fetcher).mockResolvedValueOnce({
+      ok: true, status: 200, json: async () => ({ ok: true, data: { recording: { id: 'r1' }, stopped_by_itself: true, rendering: false } }),
+    } as Response)
+    expect(await stopRecording!()).toEqual({ id: 'r1', stopped_by_itself: true })
+  })
+
+  it('turns each device a quarter to the left at a time, and keeps a picture, known by its file', async () => {
+    const calls: Array<[string, unknown]> = []
+    const fetcher = vi.fn(async (url: string, init: RequestInit) => {
+      const path = url.replace('http://127.0.0.1:7466/api/v1/scopes/demo', '')
+      calls.push([path, JSON.parse(String(init.body)).to])
+      const data = { said: '', passed: true, pictures: [{ saved: '/Users/me/Movies/SimMirror/20260930-135000-iphone-17.png' }] }
+      return calls.length === 2
+        ? { ok: false, status: 409, json: async () => ({ detail: 'the device is busy' }) } as Response
+        : { ok: true, status: 200, json: async () => ({ ok: true, data }) } as Response
+    }) as unknown as typeof fetch
+    const transport = createHttpTransport({ baseUrl: 'http://127.0.0.1:7466', scope: 'demo', fetch: fetcher })
+    await transport.turn!()
+    await expect(transport.turn!()).rejects.toThrow('the device is busy')
+    await transport.turn!()
+    void transport.use!('U2')
+    await transport.turn!()
+    void transport.use!(null)
+    for (let press = 0; press < 3; press++) await transport.turn!()
+    expect(calls).toEqual([
+      ['/device/rotate', 'landscape_right'], ['/device/rotate', 'upside_down'], ['/device/rotate', 'upside_down'],
+      ['/device/rotate?udid=U2', 'landscape_right'],
+      ['/device/rotate', 'landscape_left'], ['/device/rotate', 'portrait'], ['/device/rotate', 'landscape_right'],
+    ])
+    expect(await transport.keepPicture!()).toBe('20260930-135000-iphone-17.png')
+    expect(calls.at(-1)![0]).toBe('/pictures')
+  })
+
   it('asks how touch stands on a real device and sets it up through the scope\'s routes', async () => {
     const calls: string[] = []
     const fetcher = vi.fn(async (url: string, init: RequestInit) => {

@@ -5,7 +5,8 @@
 ``/viewer/<scope>#code=…``; a host's backend asks for an embed ticket and frames ``/embed/<scope>#ticket=…``. Either
 is a `OneShotCodes` code: spent once, within `CODE_TTL_S`. It sits in the URL's fragment, which a browser never sends
 to a server, so it reaches no log; the page posts it to ``/api/v1/auth/exchange`` and gets a viewer token for that
-scope (`ViewerSessions`) that lives in the page's memory and the daemon's, and nowhere on disk.
+scope (`ViewerSessions`) that lives in the page's memory and the daemon's, and nowhere on disk. Both remember the host
+whose scope it was: they are good for nothing once that host is revoked (`TokenAuthenticator`).
 
 A code remembers what kind of session it opens, and so does the session: a ``viewer`` (``sim-mirror open``), an
 ``embed`` (a host's frame), or ``settings`` (``sim-mirror open --settings``), the one kind that may change settings --
@@ -27,10 +28,12 @@ SessionKind = Literal["viewer", "embed", "settings"]
 
 
 class Pass(NamedTuple):
-    """What a code or a session is for: a scope, and the kind of session."""
+    """What a code or a session is for: a scope, the kind of session, and the id of the host whose scope it was when it
+    was made; empty for one of the Mac's own."""
 
     scope_id: str
     kind: SessionKind
+    host: str = ""
 
 
 def ttl_of(kind: SessionKind) -> float:
@@ -43,11 +46,11 @@ class OneShotCodes:
         self._ttl_s = ttl_s
         self._codes: dict[str, tuple[float, Pass]] = {}
 
-    def mint(self, scope_id: str, kind: SessionKind = "viewer") -> str:
+    def mint(self, scope_id: str, kind: SessionKind = "viewer", host: str = "") -> str:
         now = self._clock()
         self._codes = {code: entry for code, entry in self._codes.items() if entry[0] > now}
         code = secrets.token_urlsafe(24)
-        self._codes[code] = (now + self._ttl_s, Pass(scope_id, kind))
+        self._codes[code] = (now + self._ttl_s, Pass(scope_id, kind, host))
         return code
 
     def redeem(self, code: str) -> Pass | None:
@@ -63,21 +66,21 @@ class ViewerSessions:
         self._clock = clock
         self._tokens: dict[str, tuple[float, Pass]] = {}
 
-    def open(self, scope_id: str, kind: SessionKind = "viewer") -> str:
+    def open(self, scope_id: str, kind: SessionKind = "viewer", host: str = "") -> str:
         now = self._clock()
         self._tokens = {token: entry for token, entry in self._tokens.items() if entry[0] > now}
         token = secrets.token_urlsafe(32)
-        self._tokens[token] = (now + ttl_of(kind), Pass(scope_id, kind))
+        self._tokens[token] = (now + ttl_of(kind), Pass(scope_id, kind, host))
         return token
 
     def session(self, token: str | None) -> Pass | None:
-        """The scope and kind a viewer token is for, or None."""
+        """What a viewer token is for, or None."""
         entry = self._tokens.get(token) if token else None
         if entry is None or entry[0] <= self._clock():
             return None
         return entry[1]
 
-    def scope_of(self, token: str | None) -> str | None:
-        """The scope a viewer token is for, or None."""
-        found = self.session(token)
-        return None if found is None else found.scope_id
+    def of_host(self, host: str) -> int:
+        """How many pages of a host's scopes are let in now."""
+        now = self._clock()
+        return sum(1 for ends, given in self._tokens.values() if ends > now and given.host == host)

@@ -29,9 +29,9 @@ import re
 import secrets
 import time
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, cast, get_args
 
 from sim_mirror.scope import ID_PATTERN
 from sim_mirror.storage.private import file_lock, read_or_create_secret, write_private
@@ -42,6 +42,12 @@ ADMIN_TOKEN_FILE = "token"
 TOKENS_FILE = "tokens.json"
 ALL_SCOPES = "*"
 LABEL_MAX = 80
+#: The file that says when hosts began to have a recordings folder each, in seconds since 1970. It is one of its own: an
+#: older SimMirror that writes the tokens again leaves out what it does not know.
+APART_FILE = "hosts-apart-since"
+#: Whether a host sees what was recorded while all hosts had one folder together: not; what was made by the time they
+#: were set apart, as one that was there then; or what an older SimMirror made, as a person said it may.
+Shared = Literal["no", "then", "given"]
 Kind = Literal["agent", "viewer", "admin", "host"]
 KINDS: tuple[Kind, ...] = ("agent", "viewer", "admin", "host")
 #: The kinds of token a host may make.
@@ -91,6 +97,9 @@ class TokenRecord:
     digest: str = ""
     #: The host token that made it; empty for one the admin made.
     host: str = ""
+    #: Of a host token: whether it sees what was recorded while all hosts had one folder. None for one that an older
+    #: SimMirror wrote, which does not say.
+    shared: Shared | None = "no"
 
     def covers(self, scope_id: str) -> bool:
         return any(_covered(entry, scope_id) for entry in self.scopes)
@@ -112,7 +121,7 @@ class TokenRecord:
         }
 
     def stored(self) -> dict[str, Any]:
-        return {**self.public(), "digest": self.digest}
+        return {**self.public(), "digest": self.digest, "shared": self.shared}
 
     @classmethod
     def read(cls, entry: object) -> TokenRecord | None:
@@ -141,6 +150,7 @@ class TokenRecord:
             when,
             cast(str, stored),
             cast(str, host),
+            cast(Shared, entry["shared"]) if entry.get("shared") in get_args(Shared) else None,
         )
 
 
@@ -169,15 +179,56 @@ class TokenStore:
         return self._admin
 
     def records(self) -> list[TokenRecord]:
+        found = self._read()
+        if found is None:
+            logger.warning("%s cannot be read; no scoped token is accepted until it is replaced", self.path)
+        return found or []
+
+    def hosts(self) -> list[TokenRecord] | None:
+        """The hosts sharing the daemon, or None when that cannot be told: the file is there and cannot be read."""
+        found = self._read()
+        return None if found is None else [record for record in found if record.kind == "host"]
+
+    def _read(self) -> list[TokenRecord] | None:
+        entries = self._entries()
+        if entries is None:
+            return None
+        # Who does not say whether it was there when hosts were set apart, was, until that is noted; then it is new.
+        unsaid: Shared = "no" if self._apart.exists() else "then"
+        read = (record for record in map(TokenRecord.read, entries) if record is not None)
+        return [record if record.shared is not None else replace(record, shared=unsaid) for record in read]
+
+    @property
+    def _apart(self) -> Path:
+        return self._folder / APART_FILE
+
+    @property
+    def apart_since(self) -> float | None:
+        """When each host sharing the daemon began to have a recordings folder of its own; None when that is not known.
+        A time that is still to come was noted by a clock that was wrong."""
+        try:
+            since = float(self._apart.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return since if since <= self._clock() else None
+
+    def set_apart(self) -> None:
+        """Note, once, that hosts have folders of their own from now on, and who was there by then. Without a token
+        nobody shares the daemon, and there is nothing to note."""
+        with file_lock(self._lock_path()):
+            if self._entries() and not self._apart.exists():
+                self._write(self.records())
+
+    def _entries(self) -> list[Any] | None:
+        """The tokens the file holds, or None when it cannot be read; none for one that is not there yet."""
         try:
             document = json.loads(self.path.read_text(encoding="utf-8"))
         except FileNotFoundError:
             return []
         except (OSError, ValueError):
-            logger.warning("%s cannot be read; no scoped token is accepted until it is replaced", self.path)
-            return []
+            return None
         entries = document.get("tokens") if isinstance(document, dict) else None
-        return [record for record in map(TokenRecord.read, entries if isinstance(entries, list) else []) if record]
+        return entries if isinstance(entries, list) else None
 
     def create(
         self,
@@ -259,6 +310,27 @@ class TokenStore:
             self._write([record for record in records if token_id not in (record.id, record.host)])
         return True
 
+    def renew(self, token_id: str) -> tuple[TokenRecord, str] | None:
+        """A new token in the place of one there is, which is accepted no more. It is the same client: the id, the
+        scopes, the folders and what was recorded stay, and so do the tokens a host made. None when there is none."""
+        token = secrets.token_urlsafe(32)
+        renewed = self._change(token_id, digest=digest(token))
+        return None if renewed is None else (renewed, token)
+
+    def show_shared(self, token_id: str) -> TokenRecord | None:
+        """Let a host see the films an older SimMirror made, while all hosts had one folder. None when there is no such
+        token."""
+        return self._change(token_id, shared="given")
+
+    def _change(self, token_id: str, **changes: Any) -> TokenRecord | None:
+        with file_lock(self._lock_path()):
+            records = {record.id: record for record in self.records()}
+            if token_id not in records:
+                return None
+            records[token_id] = replace(records[token_id], **changes)
+            self._write(list(records.values()))
+            return records[token_id]
+
     def made_by(self, host: TokenRecord) -> list[TokenRecord]:
         """The tokens a host made."""
         return [record for record in self.records() if record.host == host.id]
@@ -300,3 +372,6 @@ class TokenStore:
     def _write(self, records: list[TokenRecord]) -> None:
         document = {"tokens": [record.stored() for record in records]}
         write_private(self.path, (json.dumps(document, indent=2) + "\n").encode("utf-8"))
+        # After the tokens, which now all say whether they were there by then.
+        if not self._apart.exists():
+            write_private(self._apart, f"{self._clock()}\n".encode())

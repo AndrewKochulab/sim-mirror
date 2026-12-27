@@ -37,6 +37,7 @@ from sim_mirror.protocol import PendingConfirmation, SettingsView
 from sim_mirror.scope import Scope
 from sim_mirror.seams import (
     SETTINGS_REFUSED,
+    ConfigSource,
     Confirmations,
     Refused,
     SettingsAuthenticator,
@@ -101,12 +102,14 @@ def create_settings_router(
     store: SettingsStore,
     auth: SettingsAuthenticator,
     *,
+    config: ConfigSource | None = None,
     confirmations: Confirmations | None = None,
     daemon_scope: Scope | None = None,
     scope_param: str = SCOPE_PARAM,
 ) -> APIRouter:
     """`daemon_scope` is the scope the host reads its own settings as -- those only the whole daemon has, such as its
-    port; without one, a scope's own settings stand for them."""
+    port; without one, a scope's own settings stand for them. `config` is where the settings are read as they are
+    written, for a host whose runtime is given others in their place."""
     router = APIRouter()
 
     async def editor_for(request: Request) -> SettingsEditor:
@@ -117,10 +120,11 @@ def create_settings_router(
 
     def view(current: Runtime, editor: SettingsEditor) -> SettingsView:
         daemon = daemon_scope or editor.scope
+        written = config or current.config
         return settings_view(
             editor,
-            scoped=current.config.get(editor.scope),
-            daemon=current.config.get(daemon),
+            scoped=written.get(editor.scope),
+            daemon=written.get(daemon),
             scoped_origins=store.explain(editor.scope),
             daemon_origins=store.explain(daemon),
             copy=current.copy,

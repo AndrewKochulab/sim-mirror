@@ -97,7 +97,7 @@ const menuMarkup = (name: string, label: string) =>
 
 /** The whole view: the top, the stage with the device and what is under it, and the menus over all of it. */
 const viewMarkup = (icon: IconRenderer) => `${topMarkup(icon)}
-    <div class="smv-body">
+    <div class="smv-body" data-smv-row>
       <div class="smv-stage" data-smv-stage part="stage">
         <div class="smv-note" data-smv-note hidden></div>
         <div class="smv-room" data-smv-room>
@@ -105,7 +105,7 @@ const viewMarkup = (icon: IconRenderer) => `${topMarkup(icon)}
             <canvas class="smv-canvas" data-smv-canvas tabindex="0" aria-label="iOS Simulator screen" part="screen"></canvas>
             <div class="smv-say" data-smv-say role="status" hidden></div>
             <div class="smv-overlay" data-smv-overlay></div>
-            <div class="smv-hands" data-smv-hands aria-hidden="true"></div>
+            <div class="smv-hands" data-smv-hands aria-hidden="true"><i class="smv-part" data-smv-part hidden></i></div>
           </div>
         </div>
         <div class="smv-blank" data-smv-blank role="status" hidden></div>

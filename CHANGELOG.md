@@ -37,12 +37,24 @@ All notable changes to SimMirror are documented here. The format follows
   `--sim-mirror-font-size` says. [Under a finger](docs/embedding/web-component.md#what-stands-where).
 - A pinch that a device's connector cannot play is refused as *idb touches the screen with one finger at a time, so it
   cannot pinch or use two fingers*, without *The simulator did not take that* before it.
-- The viewer library is two scripts now: `dist/index.js` as before, and `dist/places.js`, which it loads the first time the
-  settings are opened. A bundler takes both along. A page that serves `index.js` by itself still shows and drives the
-  device; it serves `places.js` beside it to offer the settings.
+- The viewer library is two scripts now: `dist/index.js` as before, and `dist/places.js`, which it loads the first time
+  something is opened over or beside the device: the settings, where the device is, a film or a picture that was kept. A
+  bundler takes both along. A page that serves `index.js` by itself still shows, drives and records the device; it serves
+  `places.js` beside it for the settings, and to look at and save what was recorded.
+- **Hosts that share the daemon no longer share recordings.** What is recorded for a host's scopes is kept in a folder of
+  its own inside `recording.folder`, and only its own pages and agents reach it. Before, every page of the daemon listed
+  what all of them had recorded. A host that already shares the daemon goes on listing and playing the films there are,
+  and comparing with the pictures there are; one made after the update sees only its own.
+  [Recordings stay apart](docs/embedding/shared-daemon.md#what-a-host-may-do). Nothing changes for a daemon no
+  host shares, nor for an application that runs SimMirror itself.
+- Revoking a host ends the pages it opened, at once; they lasted up to twelve hours before. Its scopes let go of their
+  devices with it.
 
 ### Added
 
+- `sim-mirror token renew` puts a new token in the place of one: its client keeps its id, its recordings and the tokens it
+  made. `sim-mirror token recordings` gives a host what an earlier one recorded.
+  [Making a host](docs/embedding/shared-daemon.md#making-a-host).
 - A `code` beside each reason the server knows, and what it speaks of (`about`): in the screen socket's status, in input
   that was refused, in the scope's status, and in a refused start. `fallback_code` says the same of `fallback_reason`. An
   older client may leave them unread, and an older server does not send them.
@@ -51,6 +63,16 @@ All notable changes to SimMirror are documented here. The format follows
 - The answers about the settings carry the plain words: `said`, `hint`, `unit`, `common` and `names` at each setting,
   `said` and `under` at each section, and `tries_left` at a change that waits for its code. An older client may leave them
   unread, and the viewer shows an older daemon's settings by their names, as before.
+- **All the films and pictures kept, beside the device.** The viewer lists them together, newest first, each with a small
+  picture: look at one, save it, copy a picture, show it in the Finder, make a small copy for a pull request, or delete it
+  -- with ten seconds to take that back. What was just recorded, or photographed, is one press away.
+  [All that is kept](docs/recording.md#all-that-is-kept).
+- Record from the viewer keeps a GIF, or only a part of the screen: what is pressed next. A film that stopped by itself,
+  stutters or could not be made says so, with a way on.
+- `GET /recordings?pictures=true`, `DELETE /recordings/{id}` and its `back`, `copy` and `show`, and `around` in
+  `POST /recording`. A recording says its `kind`, `title`, who made it (`by`) and its small picture (`small`); the list
+  says what the server `offers`. Nothing that was there changed.
+- *Turn it* and *Take a picture* in the viewer's bar, on a device that can be turned or photographed.
 - A person's page can do what an agent can: turn the device, keep a picture, list, install, open and close its apps, open
   a link, read the log and the crashes in pages, save how the device is and put that back, read what is on the screen,
   and make the checks. The routes come with `create_http_router`, so a host has them without a change, and the server's

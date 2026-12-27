@@ -42,6 +42,7 @@ from sim_mirror.core.runtime import Runtime
 from sim_mirror.daemon import health
 from sim_mirror.daemon.auth import TokenAuthenticator
 from sim_mirror.daemon.confirmations import PendingChanges
+from sim_mirror.daemon.folders import HostFolders
 from sim_mirror.daemon.lease import LEASE_S, Leases
 from sim_mirror.daemon.passes import CODE_TTL_S, OneShotCodes, ViewerSessions, ttl_of
 from sim_mirror.daemon.pauses import PAUSE_MAX_S, Pauses
@@ -147,8 +148,10 @@ def build_daemon(
         mine, theirs = tokens.host_of(scope.id), tokens.host_of(other.id)
         return (mine.id if mine else None) == (theirs.id if theirs else None)
 
+    tokens.set_apart()
+    folders = HostFolders(config, tokens)
     runtime = Runtime.build(
-        config=config,
+        config=folders,
         state=state,
         memory=memory,
         policy=ConfigPolicy(config, tokens, state),
@@ -161,6 +164,7 @@ def build_daemon(
         may_share=same_host,
         clock=clock,
         platform=platform,
+        kept_beside=folders.beside,
         **extra,
     )
     return Daemon(
@@ -207,7 +211,12 @@ def create_app(daemon: Daemon, on_stopped: Callable[[], object] | None = None) -
     app.include_router(create_agent_router(source, auth), prefix=AGENT)
     if daemon.settings is not None:
         settings = create_settings_router(
-            source, daemon.settings, auth, confirmations=daemon.confirmations, daemon_scope=SERVER_SCOPE
+            source,
+            daemon.settings,
+            auth,
+            config=daemon.config,
+            confirmations=daemon.confirmations,
+            daemon_scope=SERVER_SCOPE,
         )
         app.include_router(settings, prefix=SCOPES + "/settings")
     app.include_router(create_page_router(daemon.static_dir))
@@ -261,16 +270,16 @@ def create_app(daemon: Daemon, on_stopped: Callable[[], object] | None = None) -
             scope = (await auth.person(request, scope_id)).scope
         except Refused as exc:
             raise HTTPException(exc.status, exc.message) from exc
-        ticket = daemon.codes.mint(scope.id, "embed")
+        ticket = daemon.codes.mint(scope.id, "embed", auth.host_of(scope.id))
         return ok({"url": f"/embed/{scope.id}#ticket={ticket}", "expires_in_s": CODE_TTL_S})
 
     @app.post("/api/v1/auth/exchange")
     async def exchange(body: ExchangeRequest) -> dict[str, Any]:
         """Spend a login code or an embed ticket for a viewer token for its scope, of the kind the code was for."""
-        spent = daemon.codes.redeem(body.code)
+        spent = auth.good(daemon.codes.redeem(body.code))
         if spent is None:
             raise HTTPException(401, BAD_CODE)
-        token = daemon.viewers.open(spent.scope_id, spent.kind)
+        token = daemon.viewers.open(*spent)
         return ok({"token": token, "scope": spent.scope_id, "kind": spent.kind, "expires_in_s": ttl_of(spent.kind)})
 
     async def pausing(request: Request, scope_id: str) -> Scope:
@@ -382,7 +391,7 @@ def create_app(daemon: Daemon, on_stopped: Callable[[], object] | None = None) -
         asked for with ``settings``."""
         admin(request)
         scope = named(body.scope)
-        code = daemon.codes.mint(scope.id, "settings" if body.settings else "viewer")
+        code = daemon.codes.mint(scope.id, "settings" if body.settings else "viewer", auth.host_of(scope.id))
         return ok({"code": code, "url": f"/viewer/{scope.id}#code={code}", "expires_in_s": CODE_TTL_S})
 
     @app.post(ADMIN + "/settings-confirmations")
@@ -410,17 +419,33 @@ def create_app(daemon: Daemon, on_stopped: Callable[[], object] | None = None) -
         """The ids of a token about to be revoked and of every token it made, whose leases end with it."""
         return [record.id for record in daemon.tokens.records() if token_id in (record.id, record.host)]
 
+    @app.get(ADMIN + "/tokens/{token_id}/pages")
+    async def pages_of(token_id: str, request: Request) -> dict[str, Any]:
+        """How many pages a host opened are let in now: they end with the host, not with its token."""
+        admin(request)
+        return ok({"pages": daemon.viewers.of_host(token_id)})
+
+    async def end_scopes_of(host: TokenRecord) -> None:
+        manager = daemon.runtime.manager
+        for instance in manager.instances():
+            for scope in [member for member in instance.members.values() if host.covers(member.id)]:
+                await manager.stop(scope, udid=instance.udid)
+
     @app.delete(ADMIN + "/tokens/{token_id}")
     async def revoke_token(token_id: str, request: Request) -> dict[str, Any]:
         """Revoke a token -- and, for a host token, every token that host made -- letting go of their leases and of the
-        devices they drove (`core.drivers`)."""
+        devices they drove (`core.drivers`). A host's pages end with it: their sessions are good no more, and its
+        scopes let go of their devices, which closes the screens it still shows."""
         admin(request)
         going = let_go_of_leases(token_id)
+        target = daemon.tokens.find(token_id)
         revoked = daemon.tokens.revoke(token_id)
         if revoked:
             for held_by in going:
                 daemon.leases.release_holder(held_by)
                 daemon.runtime.let_go(held_by)
+            if target is not None and target.kind == "host":
+                await end_scopes_of(target)
         return ok({"revoked": revoked})
 
     @app.get(HOST)

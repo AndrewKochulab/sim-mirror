@@ -328,6 +328,14 @@ export interface Device {
   appearance: Appearance | null
 }
 
+// A part of a device's screen: where it begins and how big it is, each a share of the screen's width or height.
+export interface RecordingPart {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
 // A recording of a device's screen under way.
 export interface RecordingState {
   id: string
@@ -337,6 +345,8 @@ export interface RecordingState {
   by: string
   // How long it may run before it stops by itself.
   max_ms: number
+  // The part of the screen that is recorded; null for all of it. An older server does not send it.
+  part: RecordingPart | null
 }
 
 // An app sharing its view hierarchy through SimMirror's debug SDK, so snapshots read what accessibility leaves out.
@@ -443,21 +453,31 @@ export interface RecordingFile {
   name: string
   // Where it is on this Mac.
   path: string
-  format: 'mp4' | 'gif'
+  format: 'mp4' | 'gif' | 'png'
   bytes: number
   width: number
   height: number
 }
 
-// A recording of a device's screen that was kept.
+// A recording of a device's screen that was kept -- or, listed only when pictures are asked for, a picture of it.
 export interface Recording {
+  // What it is asked for by: a film's is the start its files' names share, a picture's is its file's whole name.
   id: string
+  // What it is. An older server does not send it: all it lists are films.
+  kind: 'film' | 'picture'
   // The name of the device recorded.
   device: string
   // When it began, as an ISO 8601 time in UTC.
   started_at: string
-  // How long it plays.
+  // How long it plays; 0 for a picture.
   duration_ms: number
+  // What it was called when it was made; null when nothing. An older server does not send it.
+  title: string | null
+  // Who made it: an agent's title, or person; null when that is not known. An older server does not send it.
+  by: string | null
+  // The file to know it by in a list, a small picture of it; null when there is none. An older server does not send
+  // it.
+  small: string | null
   files: RecordingFile[]
   // What a person should know about it, such as touches not drawn.
   notes: string[]
@@ -477,6 +497,9 @@ export interface RecordingCapture {
   busiest_fps: number
   // The longest wait between two pictures.
   longest_gap_ms: number
+  // Whether that was too few for what moved: each picture was held until the next. An older server does not send
+  // it.
+  stutters: boolean
 }
 
 // GET a scope's recordings: those kept, newest first, the one under way on its device, and those still being
@@ -487,6 +510,9 @@ export interface RecordingList {
   // Recordings that have stopped and are still being rendered; each is in recordings once it is kept. An older
   // server does not send it.
   finishing: RecordingFinishing[]
+  // What can be done with what is kept: deleted, with a way back for a while; a film copied small enough for a pull
+  // request; a file shown in the Finder of the Mac. An older server does not send it.
+  offers: ('delete' | 'copy' | 'show')[]
 }
 
 // A recording that has stopped and is still being rendered into its files.
