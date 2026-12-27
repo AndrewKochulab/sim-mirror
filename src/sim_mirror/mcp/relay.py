@@ -423,8 +423,11 @@ class Relay:
         server_name: str = DEFAULT_SERVER_NAME,
         server_version: str = DEFAULT_SERVER_VERSION,
         progress_s: float = PROGRESS_S,
+        fields: bool = False,
     ) -> None:
         self.upstream = upstream
+        #: Whether every call asks for its answer in fields too: for a client that is a script, not an agent.
+        self.fields = fields
         self.server_name = server_name
         self.server_version = server_version
         #: How a notification reaches the client while a call runs -- `serve` points it at its locked writer; None, and
@@ -467,6 +470,8 @@ class Relay:
 
     def _call(self, params: Mapping[str, Any]) -> dict[str, Any]:
         payload = {"name": params.get("name"), "arguments": params.get("arguments") or {}}
+        if self.fields:
+            payload["fields"] = True
         answer = self._attempt(payload)
         if answer is None and self.upstream.relocate():
             answer = self._attempt(payload)
@@ -698,6 +703,7 @@ def parser() -> argparse.ArgumentParser:
     made.add_argument("--manifest-path", default=MANIFEST_PATH)
     made.add_argument("--call-path", default=CALL_PATH)
     made.add_argument("--run-dir", help="SimMirror's run folder, to follow its daemon to the port it listens on now")
+    made.add_argument("--fields", action="store_true", help="answer every call in fields too, for a script")
     made.add_argument("--ca-env", help="the variable holding the PEM certificate an HTTPS server is trusted by")
     return made
 
@@ -770,7 +776,7 @@ def main(
     serve(
         sys.stdin if stdin is None else stdin,
         sys.stdout if stdout is None else stdout,
-        Relay(upstream, server_name=args.server_name, server_version=args.server_version),
+        Relay(upstream, server_name=args.server_name, server_version=args.server_version, fields=args.fields),
     )
     return 0
 

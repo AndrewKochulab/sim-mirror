@@ -66,8 +66,9 @@ from sim_mirror.perception.orientation import Orientation
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.identifiers import PHONE_PREFIX, build_destination, kind_of
 from sim_mirror.protocol import DeviceChoice
-from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require
-from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
+from sim_mirror.tools.answers import device_fields
+from sim_mirror.tools.context import ToolContext, answer, flag_arg, make_tool, ready_device, require
+from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused
 from sim_mirror.tools.schemas import BASELINE_ACTIONS, DEVICE_ACTIONS, ROTATIONS
 
 #: How big and how good the screenshot `sim_device health` takes to see the screen is: small, as only that it comes
@@ -157,11 +158,11 @@ def choice_line(choice: DeviceChoice, chosen: bool, last_error: str | None = Non
     return " · ".join(parts)
 
 
-async def _listing(ctx: ToolContext) -> str:
+async def _listing(ctx: ToolContext) -> Result:
     try:
         listed = await ctx.manager.devices(ctx.scope)
     except SimulatorUnavailable as exc:
-        raise ToolRefused(str(exc)) from exc
+        raise ToolRefused(str(exc), "unavailable") from exc
     running = ctx.instance()
     lines = [
         choice_line(
@@ -173,7 +174,18 @@ async def _listing(ctx: ToolContext) -> str:
         for choice in listed
     ]
     lines += dict.fromkeys(why for choice in listed if (why := _agents_may_not_choose(choice["udid"], ctx)))
-    return "\n".join(lines) or "No device is available here."
+    default = ctx.manager.default_udid(ctx.scope)
+    devices = [
+        {
+            **{key: value for key, value in choice.items() if key != "agents"},
+            "in_use": running is not None and choice["udid"] == running.udid,
+            "default": choice["udid"] == default,
+            "used_by": [agent.title for agent in ctx.others_on(choice["udid"])],
+            "may_choose": _agents_may_not_choose(choice["udid"], ctx) is None,
+        }
+        for choice in listed
+    ]
+    return answer(ctx, "\n".join(lines) or "No device is available here.", {"devices": devices})
 
 
 def _who(ctx: ToolContext, udid: str, mine: DeviceInstance | None) -> tuple[str, ...]:
@@ -192,23 +204,23 @@ async def _choose(args: dict[str, Any], ctx: ToolContext) -> Result:
         raise ToolRefused("choose needs the udid of a device sim_device list shows")
     refused = _agents_may_not_choose(udid, ctx)
     if refused is not None:
-        raise ToolRefused(refused)
+        raise ToolRefused(refused, "not_allowed")
     if ctx.selections is not None and ctx.per_agent:
         return await _choose_own(udid, flag_arg(args.get("default"), "default"), ctx, ctx.selections)
     running = ctx.manager.instance(ctx.scope)
     # A device that failed is chosen again, which starts it afresh, rather than answered as in use.
     if running is not None and running.udid == udid and running.live:
-        return text("already using " + device_line(running))
+        return _using(ctx, "already using " + device_line(running), running, switched=False)
     if running is not None and running.busy:
-        raise ToolRefused(f"the device is busy: {running.busy}")
+        raise ToolRefused(f"the device is busy: {running.busy}", "busy")
     try:
         # A device a build is running on keeps running until it is done, rather than being ended under it.
         await ctx.manager.choose(ctx.scope, udid, restarting=True, stop_old=not _building(ctx, running))
     except SimulatorUnavailable as exc:
-        raise ToolRefused(str(exc)) from exc
+        raise ToolRefused(str(exc), "unavailable") from exc
     instance = await ready_device(ctx)
     await ctx.actions.announced(instance, ctx.caller, "device", f"switched to {instance.name}", _nothing())
-    return text("now using " + device_line(instance))
+    return _using(ctx, "now using " + device_line(instance), instance, switched=True)
 
 
 async def _choose_own(udid: str, default: bool, ctx: ToolContext, selections: Selections) -> Result:
@@ -218,9 +230,9 @@ async def _choose_own(udid: str, default: bool, ctx: ToolContext, selections: Se
     mine = ctx.instance()
     # A device that failed is chosen again, which starts it afresh, rather than answered as in use.
     if mine is not None and mine.udid == udid and mine.live:
-        return text("already using " + device_line(mine))
+        return _using(ctx, "already using " + device_line(mine), mine, switched=False)
     if mine is not None and mine.busy:
-        raise ToolRefused(f"the device is busy: {mine.busy}")
+        raise ToolRefused(f"the device is busy: {mine.busy}", "busy")
     alone = not selections.others(ctx.caller)
     try:
         if alone or default:
@@ -229,7 +241,7 @@ async def _choose_own(udid: str, default: bool, ctx: ToolContext, selections: Se
         else:
             await ctx.manager.vet(ctx.scope, udid)
     except SimulatorUnavailable as exc:
-        raise ToolRefused(str(exc)) from exc
+        raise ToolRefused(str(exc), "unavailable") from exc
     selections.bind(ctx.caller, udid, chosen=True)
     if mine is not None and mine.udid != ctx.manager.default_udid(ctx.scope) and _unused(ctx, mine):
         await ctx.manager.stop(ctx.scope, udid=mine.udid)
@@ -241,7 +253,12 @@ async def _choose_own(udid: str, default: bool, ctx: ToolContext, selections: Se
             f"and the {ctx.copy.scope_noun}'s own device too" if default else "for you alone; other agents keep theirs"
         )
         said += f"\n{whose}"
-    return text(said)
+    return _using(ctx, said, instance, switched=True)
+
+
+def _using(ctx: ToolContext, said: str, instance: DeviceInstance, *, switched: bool) -> Result:
+    """What a choice answers: the device the agent works on now, and whether it changed."""
+    return answer(ctx, said, {"device": device_fields(instance), "switched": switched})
 
 
 def _unused(ctx: ToolContext, instance: DeviceInstance | None) -> bool:
@@ -263,26 +280,33 @@ async def _nothing() -> None:
     return None
 
 
+#: What a stop answers in fields: whether this agent let go of a device, which, and whether that was shut down too.
+_STOPPED: dict[str, Any] = {"stopped": True, "udid": None, "shut_down": False}
+
+
 async def _stop(args: dict[str, Any], ctx: ToolContext) -> Result:
     """End this scope's session on its device; with ``shutdown``, shut a simulator nobody else uses down too."""
     shutdown = flag_arg(args.get("shutdown"), "shutdown")
     running = ctx.instance()
     if running is None:
-        return text(await _nothing_to_stop(ctx, shutdown))
+        return answer(ctx, await _nothing_to_stop(ctx, shutdown), _STOPPED | {"stopped": False})
     if running.busy:
-        raise ToolRefused(f"the device is busy: {running.busy}")
+        raise ToolRefused(f"the device is busy: {running.busy}", "busy")
     real = not ctx.manager.runs_here(running)
     others = ctx.others_on(running.udid)
     if others and ctx.selections is not None:
         # Theirs too: only this agent lets go of it.
         ctx.selections.unbind(ctx.caller)
-        return text(
+        return answer(
+            ctx,
             f"let go of {running.name}: {others[0].title} still works on it, so it keeps running. The next call that "
-            "needs a device starts yours."
+            "needs a device starts yours.",
+            _STOPPED | {"udid": running.udid},
         )
     shared = bool(running.scopes - {ctx.scope.id})
     noun = {"android": "emulator", "mac": "app"}.get(running.kind, "simulator")
-    await ctx.manager.stop(ctx.scope, shutdown_device=shutdown and not real and not shared, udid=ctx.udid)
+    off = shutdown and not real and not shared
+    await ctx.manager.stop(ctx.scope, shutdown_device=off, udid=ctx.udid)
     if real:
         kept = "a real device is never shut down by SimMirror, so it stays on"
     elif shared:
@@ -291,7 +315,8 @@ async def _stop(args: dict[str, Any], ctx: ToolContext) -> Result:
         kept = f"the {noun} is shut down"
     else:
         kept = f"the {noun} keeps running, and shutdown: true shuts it down too"
-    return text(f"stopped {running.name}: {kept}. The next call that needs the device starts it again.")
+    said = f"stopped {running.name}: {kept}. The next call that needs the device starts it again."
+    return answer(ctx, said, _STOPPED | {"udid": running.udid, "shut_down": off})
 
 
 async def _nothing_to_stop(ctx: ToolContext, shutdown: bool) -> str:
@@ -324,7 +349,7 @@ async def _nothing_to_stop(ctx: ToolContext, shutdown: bool) -> str:
 async def _restart(ctx: ToolContext) -> Result:
     running = ctx.instance()
     if running is not None and running.busy:
-        raise ToolRefused(f"the device is busy: {running.busy}")
+        raise ToolRefused(f"the device is busy: {running.busy}", "busy")
     real = (
         ctx.manager.kind(ctx.scope, ctx.udid) == "physical" if running is None else not ctx.manager.runs_here(running)
     )
@@ -333,7 +358,8 @@ async def _restart(ctx: ToolContext) -> Result:
     # Measured: after an XCUITest run a device's apps stop answering accessibility, and only a restart of the
     # device brings them back -- not a reinstall, a relaunch or waiting.
     await ctx.manager.stop(ctx.scope, shutdown_device=True, restarting=True, udid=ctx.udid)
-    return text("restarted · " + device_line(await ready_device(ctx)))
+    again = await ready_device(ctx)
+    return answer(ctx, "restarted · " + device_line(again), {"device": device_fields(again), "restarted": True})
 
 
 async def _reconnect(ctx: ToolContext) -> Result:
@@ -343,10 +369,11 @@ async def _reconnect(ctx: ToolContext) -> Result:
     try:
         again = await ctx.manager.reconnect(ctx.scope, ctx.udid)
     except SimulatorUnavailable as exc:
-        raise ToolRefused(f"could not reconnect to the device: {exc}") from exc
+        raise ToolRefused(f"could not reconnect to the device: {exc}", "unavailable") from exc
     instance = await ready_device(ctx)
     said = "reconnected: its session was started over" if again else "connected: a session was opened"
-    return text(f"{said}, and {NOT_RESTARTED} · {device_line(instance)}")
+    whole = f"{said}, and {NOT_RESTARTED} · {device_line(instance)}"
+    return answer(ctx, whole, {"device": device_fields(instance), "restarted": False})
 
 
 async def _health(ctx: ToolContext) -> Result:
@@ -373,14 +400,25 @@ async def _health(ctx: ToolContext) -> Result:
     verdict = "ready to drive" if whole else "not ready to drive: tell the person what stands in the way"
     helper = session.last_error() if session.last_error is not None else None
     last = ctx.manager.last_error(instance.udid) or helper
-    return text(
+    state = await gather(ctx.manager, ctx.actions, instance, look=False)
+    said = (
         f"verdict: {verdict}\ndevice: {instance.name} · {instance.state}"
         f"{f' · {instance.connection}' if instance.connection else ''}\n"
         f"screen: {seen}\nreading: {read}\ntouch: {touched}\n"
         f"text_reader: {ctx.actions.pixels.state(ctx.config)}\n"
         f"note: {note or 'none'}\nlast_error: {last or 'none'}\n"
-        f"state: {(await gather(ctx.manager, ctx.actions, instance, look=False)).short()}"
+        f"state: {state.short()}"
     )
+    fields = {
+        "ready": whole,
+        "device": device_fields(instance),
+        "screen": {"ok": seen.startswith("yes"), "said": seen},
+        "reading": {"ok": read.startswith("yes"), "said": read},
+        "touch": {"ok": touched == "yes", "said": touched},
+        "text_reader": ctx.actions.pixels.state(ctx.config),
+        "last_error": last or None,
+    }
+    return answer(ctx, said, fields)
 
 
 async def _reading(ctx: ToolContext, instance: DeviceInstance, session: DeviceSession) -> str:
@@ -424,7 +462,9 @@ async def _rotate(args: dict[str, Any], ctx: ToolContext) -> Result:
     if to not in ROTATIONS:
         raise ToolRefused(f"rotate takes to: one of {', '.join(ROTATIONS)}")
     if ctx.manager.kind(ctx.scope, ctx.udid) == "physical":
-        raise ToolRefused("a real device is turned in the hand: sim_device rotate turns only a simulator")
+        raise ToolRefused(
+            "a real device is turned in the hand: sim_device rotate turns only a simulator", "unsupported"
+        )
     instance = await ready_device(ctx)
     if Capability.ROTATE not in instance.capabilities:
         rebuild = (
@@ -432,11 +472,14 @@ async def _rotate(args: dict[str, Any], ctx: ToolContext) -> Result:
             if instance.connector == "native"
             else ", and only the native connector can"
         )
-        raise ToolRefused(f"the {instance.connector} connector showing this device cannot turn it{rebuild}")
+        raise ToolRefused(
+            f"the {instance.connector} connector showing this device cannot turn it{rebuild}", "unsupported"
+        )
     wanted: Orientation = "portrait_upside_down" if to == "upside_down" else to
     turned = await ctx.actions.rotate(instance, ctx.caller, wanted)
     if turned.orientation is None:
-        return text(f"turned the device to {to}\n{turned.changes}")
+        unread = {"device": device_fields(instance), "asked": to, "lies": None, "turned": False}
+        return answer(ctx, f"turned the device to {to}\n{turned.changes}", unread)
     lies = _ROTATION_NAMES.get(turned.orientation, turned.orientation)
     interface = instance.interface
     assert interface is not None, "a device read since turning has a screen"
@@ -449,7 +492,8 @@ async def _rotate(args: dict[str, Any], ctx: ToolContext) -> Result:
             "(an app that runs only upright stays portrait, and an iPhone without a Home button is never upside "
             "down). The device stays turned, so an app that can turn will"
         )
-    return text(f"{said}\n{turned.changes}")
+    fields = {"device": device_fields(instance), "asked": to, "lies": lies, "turned": turned.orientation == wanted}
+    return answer(ctx, f"{said}\n{turned.changes}", fields)
 
 
 #: How `sim_device rotate` names the way an app lies: as its ``to`` takes it.
@@ -505,18 +549,32 @@ async def _state(args: dict[str, Any], ctx: ToolContext) -> Result:
         # The agent that saved it knows the device matches it.
         baselines.told(ctx.caller, instance.udid)
         saved = ", ".join(key for key in BASELINE_KEYS if key in now.baseline())
-        return text(f"{now.text()}\nbaseline: saved ({saved}); each agent is told when the device no longer matches it")
+        said = f"{now.text()}\nbaseline: saved ({saved}); each agent is told when the device no longer matches it"
+        return answer(ctx, said, _state_fields(instance, now, now.baseline()) | {"saved": True})
     if action == "reset":
         if kept is None:
-            raise ToolRefused("this device has no baseline: sim_device state with baseline: save keeps one")
+            raise ToolRefused(
+                "this device has no baseline: sim_device state with baseline: save keeps one", "not_found"
+            )
         if instance.busy:
-            raise ToolRefused(f"the device is busy: {instance.busy}")
+            raise ToolRefused(f"the device is busy: {instance.busy}", "busy")
         done, left = await reset(ctx.manager, ctx.actions, instance, ctx.caller, kept, now)
         after = await gather(ctx.manager, ctx.actions, instance, (bundle,) if bundle else ())
-        said = [after.text(), f"baseline: put back {', '.join(done) or 'nothing: it already matched'}"]
-        said += [f"not put back: {item}" for item in left]
-        return text("\n".join(said), error=bool(left))
-    return text(f"{now.text()}\nbaseline: {_compared(now, kept)}")
+        lines = [after.text(), f"baseline: put back {', '.join(done) or 'nothing: it already matched'}"]
+        lines += [f"not put back: {item}" for item in left]
+        fields = _state_fields(instance, after, kept) | {"put_back": list(done), "not_put_back": list(left)}
+        return answer(ctx, "\n".join(lines), fields, error=bool(left))
+    return answer(ctx, f"{now.text()}\nbaseline: {_compared(now, kept)}", _state_fields(instance, now, kept))
+
+
+def _state_fields(instance: DeviceInstance, now: DeviceState, kept: dict[str, str] | None) -> dict[str, Any]:
+    """The state for a script: every key's words, the baseline kept, and how the state differs from it."""
+    return {
+        "device": device_fields(instance),
+        "state": dict(now.values),
+        "baseline": kept,
+        "drift": None if kept is None else now.drift(kept),
+    }
 
 
 def _compared(now: DeviceState, kept: dict[str, str] | None) -> str:
@@ -539,33 +597,39 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         instance = await ready_device(ctx)
         windows = instance.session.window_control if instance.session is not None else None
         if windows is None:
-            raise ToolRefused("this device has no app window selection")
+            raise ToolRefused("this device has no app window selection", "unsupported")
         if action == "window":
             target = args.get("window")
             if isinstance(target, bool) or not isinstance(target, (int, str)):
                 raise ToolRefused("window needs a window ID or unique title")
             if instance.busy:
-                raise ToolRefused(f"the device is busy: {instance.busy}")
+                raise ToolRefused(f"the device is busy: {instance.busy}", "busy")
             await windows.select_window(target)
             await ctx.manager.reconnect(ctx.scope, ctx.udid)
-            return text("selected app window; take a new snapshot for fresh refs")
+            said = "selected app window; take a new snapshot for fresh refs"
+            return answer(ctx, said, {"device": device_fields(instance), "selected": target})
         info = await windows.windows()
-        return text(
-            "\n".join(
-                f"{w['id']}: {w['title']}" + (" (selected)" if w["id"] == info["window_id"] else "")
-                for w in info["windows"]
-            )
-        )
+        lines = [
+            f"{w['id']}: {w['title']}" + (" (selected)" if w["id"] == info["window_id"] else "")
+            for w in info["windows"]
+        ]
+        listed = [
+            {"id": w["id"], "title": w["title"], "selected": w["id"] == info["window_id"]} for w in info["windows"]
+        ]
+        return answer(ctx, "\n".join(lines), {"device": device_fields(instance), "windows": listed})
     if action == "list":
-        return text(await _listing(ctx))
+        return await _listing(ctx)
     if action == "choose":
         return await _choose(args, ctx)
     if action == "stop":
         return await _stop(args, ctx)
     if action == "info":
-        return text(f"{await _info(ctx)}\n{VERSION_LINE}")
+        said = f"{await _info(ctx)}\n{VERSION_LINE}"
+        mine = ctx.instance()
+        return answer(ctx, said, {"version": __version__, "device": None if mine is None else device_fields(mine)})
     if action == "boot":
-        return text(device_line(await ready_device(ctx)))
+        instance = await ready_device(ctx)
+        return answer(ctx, device_line(instance), {"device": device_fields(instance)})
     if action == "restart":
         return await _restart(ctx)
     if action == "rotate":
@@ -590,7 +654,8 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
             instance.overrides.pop("location", None)
         else:
             instance.overrides["location"] = f"{located}: {said}"
-    return text(f"{said}\n{also}" if also else said)
+    fields = {"device": device_fields(instance), "changed": action, "did": said, "also": also or None}
+    return answer(ctx, f"{said}\n{also}" if also else said, fields)
 
 
 TOOL = make_tool("sim_device", (Capability.LIFECYCLE,), run)

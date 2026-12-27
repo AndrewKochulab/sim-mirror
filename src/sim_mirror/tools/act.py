@@ -27,6 +27,7 @@ from sim_mirror.connectors.base import Capability
 from sim_mirror.core.pressed import Pressed
 from sim_mirror.core.refusals import ObserveGuard
 from sim_mirror.core.timeline import Asked, asked, timeline
+from sim_mirror.tools.answers import acted_fields
 from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, text
 from sim_mirror.validation import Invalid
@@ -76,6 +77,8 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         "failed_step_may_have_run": acted.failed,
         "wait_met": None if args.get("wait") is None or acted.failed else not acted.unmet,
     }
+    if ctx.fields:
+        data |= acted_fields(acted)
     if acted.pressed:
         data["pressed"] = [held.to_json() for held in acted.pressed]
     result = text(answer, error=acted.failed or acted.unmet, data=data)

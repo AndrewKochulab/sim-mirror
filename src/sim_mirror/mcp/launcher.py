@@ -617,11 +617,13 @@ def session_label(given: str | None, env: Mapping[str, str]) -> str:
     return " ".join(label.split())[:LABEL_MAX]
 
 
-def relay_argv(*, labelled: bool = False) -> list[str]:
-    """The relay's flags. A labelled session's relay also sends ``X-SimMirror-Label``, from its environment."""
+def relay_argv(*, labelled: bool = False, fields: bool = False) -> list[str]:
+    """The relay's flags. A labelled session's relay also sends ``X-SimMirror-Label``, from its environment; one asked
+    for `fields` has every answer in fields too."""
     label = ["--header", f"{LABEL_HEADER}={LABEL_ENV}"] if labelled else []
     return [
         *label,
+        *(["--fields"] if fields else []),
         "--url-env",
         URL_ENV,
         "--header",
@@ -652,11 +654,13 @@ def run(
     run_dir: Path | None = None,
     locate_daemon: Callable[[], str] | None = None,
     label: str | None = None,
+    fields: bool = False,
 ) -> int:
     """Serve MCP for this scope until the client closes stdin. `label` names the session, else
     ``SIM_MIRROR_AGENT_LABEL`` does (`session_label`). With `run_dir`, a daemon is started under its start
     lock, and one a person stopped is said to be (`reviver`). With `locate_daemon` -- the daemon's URL as its run
-    folder and config say now -- the daemon is followed to another port when it is started again on one."""
+    folder and config say now -- the daemon is followed to another port when it is started again on one. With `fields`,
+    every answer carries its fields beside its text, for a client that is a script."""
     with starting(run_dir):
         ensure_daemon(client, start_daemon, retire=retire_daemon, locate=locate_daemon)
     token_label = f"sim-mirror mcp (pid {os.getpid()})"
@@ -687,7 +691,7 @@ def run(
             return watch.check() if watch is not None else None
 
         return relay.main(
-            relay_argv(labelled=bool(named)),
+            relay_argv(labelled=bool(named), fields=fields),
             env=relay_env,
             stdin=stdin,
             stdout=stdout,

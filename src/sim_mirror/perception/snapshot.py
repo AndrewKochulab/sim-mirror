@@ -45,7 +45,7 @@ from typing import Literal
 from sim_mirror.connectors.base import Screen
 from sim_mirror.perception.model import DESTRUCTIVE, PIXELS, ElementNode, Frame, ScreenTree
 from sim_mirror.perception.occlusion import KEY_ROLE, KEY_TRAIT, Cover, covers, place
-from sim_mirror.perception.orientation import Interface
+from sim_mirror.perception.orientation import PORTRAIT, Interface, Orientation
 
 LABEL_MAX = 60
 #: How much of a label or value a wait's regex is searched in. A regex runs on the loop every agent is answered on, and
@@ -167,6 +167,16 @@ class Element:
     #: made without them, and its label and value are matched instead.
     says: tuple[str, ...] = field(default=(), compare=False)
 
+    @property
+    def name(self) -> str:
+        """Its whole label, never cut as its line's is."""
+        return self.says[0] if self.label and self.says else self.label
+
+    @property
+    def holding(self) -> str | None:
+        """Its whole value, never cut; None when it has none beside its label."""
+        return self.says[-1] if self.value is not None and self.says else self.value
+
     def matches(self, match: Match) -> bool:
         """Whether its whole label or value matches."""
         said = self.says or (self.label, self.value or "")
@@ -208,6 +218,13 @@ class Snapshot:
     notes: tuple[str, ...] = ()
     #: What the screen's tree says is in front of the rest of it, as a line names each: ``tab bar``, ``keyboard``.
     covers: frozenset[str] = frozenset()
+    #: What the header says, apart: the app in front, the interface's size in points and how it lies; and how many
+    #: elements were worth a line but not listed, and whether a modal is in front.
+    app: str = ""
+    size: tuple[int, int] = (0, 0)
+    orientation: Orientation = PORTRAIT
+    unlisted: int = 0
+    modal: bool = False
 
     def text(self) -> str:
         return "\n".join([self.header, *(element.line() for element in self.elements), *self.notes])
@@ -436,6 +453,11 @@ def build(
         next_ref=next_ref,
         notes=tuple(notes),
         covers=frozenset(cover.kind for cover in found),
+        app=app,
+        size=(screen.width_pt, screen.height_pt),
+        orientation=tree.orientation,
+        unlisted=worth_a_line - len(elements),
+        modal=tree.modal is not None,
     )
 
 

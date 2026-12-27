@@ -202,6 +202,9 @@ answer = await runtime.call(Caller(scope, key="agent-7", title="Codex"), "sim_sn
 #  and for some tools "structuredContent": {...}}
 ```
 
+A program that reads the answers itself passes `fields=True`; an agent's client should not
+([answers in fields](../answers-in-fields.md)).
+
 Both answer in MCP's own shapes, promised for 3.x ([stability](../stability.md#the-python-embedding-api)). A refusal is
 an answer too: a scope that may not have the tools lists none and says why in `instructions`, and a call that cannot be
 made is a result with `isError`, never an exception. Who the caller is -- and so which agent the viewer shows at work

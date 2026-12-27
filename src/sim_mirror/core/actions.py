@@ -74,6 +74,7 @@ from sim_mirror.connectors.base import (
     one_finger_only,
 )
 from sim_mirror.core import activity, gestures, pressed
+from sim_mirror.core.codes import Code
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.core.manager import DeviceManager
 from sim_mirror.core.pressed import Held, Pressed
@@ -241,7 +242,12 @@ class NoPause:
 
 
 class ActionError(Exception):
-    """What an agent asked for that cannot be done, said so the agent knows what to do next."""
+    """What an agent asked for that cannot be done, said so the agent knows what to do next, with a code a script can
+    act on (`core.codes`)."""
+
+    def __init__(self, message: str, code: Code = "refused") -> None:
+        super().__init__(message)
+        self.code: Code = code
 
 
 #: The most context-menu items a step's line repeats.
@@ -319,6 +325,24 @@ class _Memory:
 
 
 @dataclass(frozen=True)
+class Played:
+    """One step that was tried: its number, its kind, what its line says, when it ended -- in milliseconds after the
+    call began -- and, when it could not be played, why."""
+
+    step: int
+    kind: str
+    said: str
+    at_ms: int
+    code: Code | None = None
+
+    def to_json(self) -> dict[str, Any]:
+        found: dict[str, Any] = {"step": self.step, "kind": self.kind, "ok": self.code is None, "at_ms": self.at_ms}
+        if self.code is None:
+            return {**found, "did": self.said}
+        return {**found, "refused": {"code": self.code, "message": self.said}}
+
+
+@dataclass(frozen=True)
 class Acted:
     """What a batch did: its answer, whether a step failed, and whether its wait was not met."""
 
@@ -331,13 +355,19 @@ class Acted:
     pressed: tuple[Pressed, ...] = ()
     #: When each step that was tried began, in seconds after the call began, on the actions' clock.
     marks: tuple[float, ...] = ()
+    #: Each step that was tried, in order.
+    played: tuple[Played, ...] = ()
+    #: What came of the wait after the steps; None when none was asked for, or a step failed first.
+    waited: Waited | None = None
+    #: The screen read after the steps; None when none was asked for or it could not be read.
+    after: Snapshot | None = None
 
 
 def _whole(value: Any, default: int, bounds: tuple[int, int], name: str, unit: str = "milliseconds") -> int:
     try:
         return whole(value, default, bounds, name, unit)
     except Invalid as exc:
-        raise ActionError(str(exc)) from None
+        raise ActionError(str(exc), "bad_arguments") from None
 
 
 def _where(x: float, y: float) -> str:
@@ -560,7 +590,9 @@ def _held(instance: DeviceInstance, command: dict[str, Any], held: tuple[str, ..
     if not held:
         return command
     if not _offers(instance, "modifier_input"):
-        raise ActionError(_needs_adapter(f"a {command['kind'].replace('_', ' ')} with modifier keys held"))
+        raise ActionError(
+            _needs_adapter(f"a {command['kind'].replace('_', ' ')} with modifier keys held"), "unsupported"
+        )
     return {**command, "modifiers": [gestures.CHORD_NAMES[name] for name in held]}
 
 
@@ -569,7 +601,8 @@ def _confirmed(guard: ObserveGuard | None, what: str) -> None:
     not confirm it."""
     if guard is not None and not guard.confirmed:
         raise ActionError(
-            f"{what} can change the app; agents only observe here (agent.observe). Use confirm: true to act."
+            f"{what} can change the app; agents only observe here (agent.observe). Use confirm: true to act.",
+            "not_allowed",
         )
 
 
@@ -618,7 +651,9 @@ class AgentActions:
     @staticmethod
     def _ready(instance: DeviceInstance) -> None:
         if instance.session is None or instance.screen is None:
-            raise ActionError(f"the simulator is not ready yet (it is {instance.state}); try again in a moment")
+            raise ActionError(
+                f"the simulator is not ready yet (it is {instance.state}); try again in a moment", "not_ready"
+            )
 
     @property
     def pixels(self) -> OcrReaders:
@@ -639,7 +674,8 @@ class AgentActions:
             raise ActionError(
                 "reading the screen needs a connector with an element tree, such as idb or mcpbridge, or "
                 f"perception.ocr on; this device is shown through {instance.connector}, which cannot read it. "
-                "sim_screenshot still shows the screen"
+                "sim_screenshot still shows the screen",
+                "unsupported",
             )
 
     def _screen_reader(self, instance: DeviceInstance, config: SimConfig, on_read: OnRead | None = None) -> TreeReader:
@@ -680,7 +716,8 @@ class AgentActions:
         if sink is None:
             raise ActionError(
                 f"touching the device needs a connector that takes input, such as idb; this device is shown through "
-                f"{instance.connector}, which cannot touch it"
+                f"{instance.connector}, which cannot touch it",
+                "unsupported",
             )
         return sink
 
@@ -688,7 +725,7 @@ class AgentActions:
         """Refuse a gesture on a real device while the caller's ``real_devices.wda.enabled`` is off -- asked before
         every one, from the settings as they are now, so one turned off mid-batch stops the batch there."""
         if instance.kind == "physical" and not self._config.get(caller.scope).wda_enabled:
-            raise ActionError(self._copy.wda_off())
+            raise ActionError(self._copy.wda_off(), "not_allowed")
 
     def forget(self, instance: DeviceInstance) -> None:
         """Let go of every agent's last look at a device that ended: a new session starts from the whole screen."""
@@ -726,7 +763,7 @@ class AgentActions:
         except ConnectorError as exc:
             noted = _noted(instance)
             said = f"{exc}; sim_screenshot still shows the screen" + (f"\n{noted}" if noted else "")
-            raise ActionError(said) from exc
+            raise ActionError(said, "unreadable") from exc
         instance.orientation, instance.pictured = tree.orientation, tree.screen
         if config.ocr_overlay and read_from_pixels:
             instance.text.show(read_from_pixels[-1])
@@ -917,7 +954,7 @@ class AgentActions:
         try:
             tree = await self._screen_reader(instance, config).read()
         except ConnectorError as exc:
-            raise ActionError(str(exc)) from exc
+            raise ActionError(str(exc), "unreadable") from exc
         instance.orientation, instance.pictured = tree.orientation, tree.screen
         return tree
 
@@ -937,6 +974,10 @@ class AgentActions:
         # First, where an agent reading what it can act on cannot miss why it may not be able to.
         noted = _noted(instance)
         return f"{noted}\n{said}" if noted else said
+
+    def seen(self, instance: DeviceInstance, caller: Caller) -> Snapshot | None:
+        """This agent's last look at the device's screen, as it is remembered; None before its first."""
+        return self._remembered(instance, caller).snapshot
 
     async def capture_scene(self, instance: DeviceInstance) -> dict[str, Any]:
         """Freeze a device frame for inspection without taking its input or changing a caller's snapshot."""
@@ -998,7 +1039,7 @@ class AgentActions:
         assert instance.session is not None
         width = _whole(width, 0, SCREENSHOT_WIDTH, "width", "pixels")
         if not isinstance(frames, int) or isinstance(frames, bool) or not 1 <= frames <= FRAMES_MAX:
-            raise ActionError(f"frames must be a whole number from 1 to {FRAMES_MAX}")
+            raise ActionError(f"frames must be a whole number from 1 to {FRAMES_MAX}", "bad_arguments")
         interval = _whole(interval_ms, 250, INTERVAL_MS, "interval_ms")
         region_crop = await self._crop(instance, caller, region, max_elements)
         # The region is the interface's, and the picture the device's screen: cut there, then turned upright.
@@ -1017,7 +1058,7 @@ class AgentActions:
                 )
                 shots.append(await interface.upright(shot))
         except ConnectorError as exc:
-            raise ActionError(str(exc)) from exc
+            raise ActionError(str(exc), "failed") from exc
         finally:
             self._done(instance, event_id, len(shots) == frames)
         screen = interface.screen
@@ -1037,7 +1078,7 @@ class AgentActions:
             base = await self._read(instance, caller, max_elements)
         missing = [ref for ref in refs if base.element(ref) is None]
         if missing:
-            raise ActionError(f"{', '.join(missing)} not on screen now; call sim_snapshot to see what is")
+            raise ActionError(f"{', '.join(missing)} not on screen now; call sim_snapshot to see what is", "not_found")
         config = self._config.get(instance.owner)
 
         async def read() -> dict[str, Crop | None]:
@@ -1045,7 +1086,7 @@ class AgentActions:
             try:
                 tree = await self._screen_reader(instance, config).read()
             except ConnectorError as exc:
-                raise ActionError(str(exc)) from exc
+                raise ActionError(str(exc), "failed") from exc
             now = build(tree, device=instance.runtime, screen=instance.screen, max_elements=max_elements, previous=base)
             found: dict[str, Crop | None] = {}
             for ref in refs:
@@ -1077,14 +1118,14 @@ class AgentActions:
                 element = snapshot.element(ref) if snapshot else None
                 frame = element.frame if element else None
                 if frame is None or frame.width <= 0 or frame.height <= 0:
-                    raise ActionError(f"{ref} has no visible bounds; use a rectangle in points")
+                    raise ActionError(f"{ref} has no visible bounds; use a rectangle in points", "not_found")
                 assert instance.interface is not None
                 screen = instance.interface.screen
                 left, top = max(0.0, frame.x), max(0.0, frame.y)
                 right = min(screen.width_pt, frame.x + frame.width)
                 bottom = min(screen.height_pt, frame.y + frame.height)
                 if right <= left or bottom <= top:
-                    raise ActionError(f"{ref} is outside the screen")
+                    raise ActionError(f"{ref} is outside the screen", "not_found")
                 return Crop(left, top, right - left, bottom - top)
             return Crop(max(0.0, x - REGION_HALF), max(0.0, y - REGION_HALF), REGION_HALF * 2, REGION_HALF * 2)
         if (
@@ -1094,14 +1135,16 @@ class AgentActions:
             and region["h"] > 0
         ):
             return Crop(float(region["x"]), float(region["y"]), float(region["w"]), float(region["h"]))
-        raise ActionError('region is a ref like "e4" or {"x", "y", "w", "h"} in points')
+        raise ActionError('region is a ref like "e4" or {"x", "y", "w", "h"} in points', "bad_arguments")
 
     async def area(self, instance: DeviceInstance, caller: Caller, region: Any, max_elements: int) -> Crop:
         """A part of the interface, in points, as `sim_screenshot`'s ``region`` names it: ``{"view": ref}`` for the
         element's own bounds, a ref for the square about it, or ``{"x", "y", "w", "h"}``."""
         self._ready(instance)
         if region is None:
-            raise ActionError('a region is a ref like "e4", {"view": "e4"} or {"x", "y", "w", "h"} in points')
+            raise ActionError(
+                'a region is a ref like "e4", {"view": "e4"} or {"x", "y", "w", "h"} in points', "bad_arguments"
+            )
         crop = await self._crop(instance, caller, region, max_elements)
         assert crop is not None
         return crop
@@ -1129,7 +1172,9 @@ class AgentActions:
         right = min(1.0, (on_device.x + on_device.width) / screen.width_pt)
         bottom = min(1.0, (on_device.y + on_device.height) / screen.height_pt)
         if right <= left or bottom <= top:
-            raise ActionError(f"region {region} is off the {screen.width_pt}x{screen.height_pt}pt screen")
+            raise ActionError(
+                f"region {region} is off the {screen.width_pt}x{screen.height_pt}pt screen", "bad_arguments"
+            )
         return round(left, 5), round(top, 5), round(right - left, 5), round(bottom - top, 5)
 
     # -- touching -------------------------------------------------------------------------------------------------
@@ -1162,13 +1207,15 @@ class AgentActions:
                     self._unchanged(value, seen, snapshot, element)
             if element is None:
                 digest = snapshot.digest[:4] if snapshot is not None else ""
-                raise ActionError(f"{value} is not on screen now (#{digest}); call sim_snapshot to see what is")
+                raise ActionError(
+                    f"{value} is not on screen now (#{digest}); call sim_snapshot to see what is", "not_found"
+                )
             if touch:
                 assert snapshot is not None, "an element is found in a snapshot"
                 element = await self._in_front(instance, snapshot, element)
             refused = touch_refusal(value, element) if touch else None
             if refused is not None:
-                raise ActionError(refused)
+                raise ActionError(refused, "covered")
             named = f'{value} "{element.label}"' if element.label else value
             named = f"{named} {_where(element.x, element.y)}"
             if guard is not None:
@@ -1181,7 +1228,9 @@ class AgentActions:
         screen = interface.screen
         x, y = float(value[0]), float(value[1])
         if not (0 <= x <= screen.width_pt and 0 <= y <= screen.height_pt):
-            raise ActionError(f"{_where(x, y)} is off the {screen.width_pt}x{screen.height_pt}pt screen")
+            raise ActionError(
+                f"{_where(x, y)} is off the {screen.width_pt}x{screen.height_pt}pt screen", "bad_arguments"
+            )
         named = _where(x, y)
         if guard is not None:
             named = self._observed(guard, named, await self._under(instance, caller, value, max_elements))
@@ -1199,7 +1248,8 @@ class AgentActions:
         if was.label != element.label or moved:
             raise ActionError(
                 f"{ref} changed since #{seen.digest[:4]} → #{now.digest[:4]} (now {element.line()}); call "
-                "sim_snapshot to see what is on screen, or pass allow_stale: true to touch it where it is now"
+                "sim_snapshot to see what is on screen, or pass allow_stale: true to touch it where it is now",
+                "changed",
             )
 
     @staticmethod
@@ -1272,7 +1322,7 @@ class AgentActions:
         if hit is None:
             return ""
         if not guard.confirmed:
-            raise ActionError(refusal(named, *hit))
+            raise ActionError(refusal(named, *hit), "not_allowed")
         return f', confirmed ("{hit[1]}")'
 
     async def _submitting(
@@ -1304,7 +1354,7 @@ class AgentActions:
             return self._keyboard(instance, what, guard)
         if kind in ("right_click", "hover", "scroll", "keys", "menu"):
             if Capability.INPUT_POINTER not in instance.capabilities:
-                raise ActionError(_no_pointer(instance, kind))
+                raise ActionError(_no_pointer(instance, kind), "unsupported")
             command: dict[str, Any] = {"kind": kind}
             if kind in ("right_click", "hover", "scroll"):
                 target = what["at"] if kind == "scroll" else what
@@ -1328,25 +1378,27 @@ class AgentActions:
             count = _whole(step.get("count"), 1, (1, gestures.TAPS_MAX), "count", "taps") if kind == "tap" else 1
             if instance.kind != "mac":
                 if middle:
-                    raise ActionError(_no_pointer(instance, "a middle click"))
+                    raise ActionError(_no_pointer(instance, "a middle click"), "unsupported")
                 if held:
-                    raise ActionError(_no_held_touch(instance))
+                    raise ActionError(_no_held_touch(instance), "unsupported")
             held_click = _holds(instance)
             if instance.kind == "mac" and kind == "long_press" and not held_click:
                 raise ActionError(
-                    "a held click needs in-process gesture support; accessibility cannot hold a mouse button"
+                    "a held click needs in-process gesture support; accessibility cannot hold a mouse button",
+                    "unsupported",
                 )
             if count > 1 and instance.kind == "mac" and not _offers(instance, "multi_click"):
-                raise ActionError(_needs_adapter(f"a {TIMES[count]}click"))
+                raise ActionError(_needs_adapter(f"a {TIMES[count]}click"), "unsupported")
             if count > 1 and instance.kind != "mac" and not _offers(instance, "taps_in_time", default=True):
                 raise ActionError(
                     f"a {TIMES[count]}tap through adb arrives as separate taps, too far apart to be one; set up "
-                    "scrcpy (sim-mirror android setup) to double-tap"
+                    "scrcpy (sim-mirror android setup) to double-tap",
+                    "unsupported",
                 )
             x, y, label, named = await self._target(instance, caller, what, max_elements, guard=guard)
             if instance.kind == "mac" and kind == "tap" and (middle or count > 1 or held):
                 if middle and not _offers(instance, "middle_click"):
-                    raise ActionError(_needs_adapter("a middle click"))
+                    raise ActionError(_needs_adapter("a middle click"), "unsupported")
                 command = {"kind": "middle_click" if middle else "tap", "x": x, "y": y}
                 if count > 1:
                     command["clicks"] = count
@@ -1419,9 +1471,9 @@ class AgentActions:
                 kept += self._kept(guard, f"a drag to {_where(*points[-1])}", guard.matched(end), guard.drop_refusal)
             ms = _whole(what.get("ms"), max(300, 16 * len(points)), GESTURE_MS, "ms")
             if held and instance.kind != "mac":
-                raise ActionError(_no_held_touch(instance))
+                raise ActionError(_no_held_touch(instance), "unsupported")
             if held and not _holds(instance):
-                raise ActionError(_needs_adapter("a drag with modifier keys held"))
+                raise ActionError(_needs_adapter("a drag with modifier keys held"), "unsupported")
             if instance.kind == "mac" and _holds(instance):
                 command = {"kind": "drag", "points": [[x, y] for x, y in points], "ms": ms}
                 return Gesture(
@@ -1446,7 +1498,7 @@ class AgentActions:
                 return self._chord(instance, what, held, guard)
             refused = None if what in gestures.KEYS else button_refusal(what, instance.buttons)
             if refused is not None:
-                raise ActionError(refused)
+                raise ActionError(refused, "unsupported")
             timed = gestures.key(what) if what in gestures.KEYS else gestures.button(what)
             kept = ""
             if what == "return" and guard is not None:
@@ -1468,7 +1520,7 @@ class AgentActions:
         anything plays where the device's input cannot hold a finger across a screenshot."""
         refused = pressed.refusal(self._sink(instance), instance.kind)
         if refused is not None:
-            raise ActionError(refused)
+            raise ActionError(refused, "unsupported")
         hold_ms, capture = pressed.parse(step)
         x, y, label, named = await self._target(instance, caller, what, max_elements, guard=guard)
         area = Crop(max(0.0, x - REGION_HALF / 2), max(0.0, y - REGION_HALF / 2), REGION_HALF, REGION_HALF)
@@ -1489,14 +1541,17 @@ class AgentActions:
         if Capability.INPUT_MULTITOUCH not in instance.capabilities:
             raise ActionError(
                 f"{one_finger_only(instance.connector)}; a simulator pinches through the native connector, and an "
-                "Android device through scrcpy (sim-mirror android setup)"
+                "Android device through scrcpy (sim-mirror android setup)",
+                "unsupported",
             )
         x, y, label, named = await self._target(instance, caller, what, max_elements)
         interface = instance.interface
         assert interface is not None
         start, end = pinch_spreads(x, interface.screen.width_pt, interface.screen.height_pt, float(step["scale"]))
         if start == end:
-            raise ActionError(f"{named} is too near the edge of the screen to pinch there; pinch nearer the middle")
+            raise ActionError(
+                f"{named} is too near the edge of the screen to pinch there; pinch nearer the middle", "bad_arguments"
+            )
         ms = _whole(step.get("ms"), PINCH_MS, GESTURE_MS, "ms")
         way = "apart" if end > start else "together"
         return Gesture(
@@ -1512,7 +1567,7 @@ class AgentActions:
             _confirmed(guard, f"press {written}")
         if instance.kind == "mac":
             if Capability.INPUT_POINTER not in instance.capabilities:
-                raise ActionError(_no_pointer(instance, "keys"))
+                raise ActionError(_no_pointer(instance, "keys"), "unsupported")
             return Gesture("press", f"press {written}", caption=written, command={"kind": "keys", "text": written})
         code, shifted = gestures.key_code(key) or (0, False)
         if shifted:
@@ -1523,11 +1578,11 @@ class AgentActions:
     def _keyboard(self, instance: DeviceInstance, text: str, guard: ObserveGuard | None) -> Gesture:
         """A ``keys`` step on a device with a keyboard: its chords struck one after another."""
         if Capability.INPUT_KEY not in instance.capabilities:
-            raise ActionError(_no_pointer(instance, "keys"))
+            raise ActionError(_no_pointer(instance, "keys"), "unsupported")
         try:
             struck = gestures.chords(text)
         except ValueError as exc:
-            raise ActionError(str(exc)) from None
+            raise ActionError(str(exc), "bad_arguments") from None
         _confirmed(guard, "keys")
         events: list[gestures.Timed] = []
         for index, (held, code) in enumerate(struck):
@@ -1540,7 +1595,8 @@ class AgentActions:
         """Refuse modifier keys -- Shift aside -- where the device's input cannot hold them (WebDriverAgent's)."""
         if any(modifier != "shift" for modifier in held) and not _offers(instance, "chords", default=True):
             raise ActionError(
-                "this device's input types text and cannot hold command, option or control; nothing was sent"
+                "this device's input types text and cannot hold command, option or control; nothing was sent",
+                "unsupported",
             )
 
     async def _typing(
@@ -1601,7 +1657,7 @@ class AgentActions:
         deadline = self._clock() + PERSON_WAIT_S
         while (touched := self._clock() - instance.person_touch_at < QUIET_S) or self._pause.paused(instance):
             if self._clock() >= deadline:
-                raise ActionError(PERSON_USING if touched else PAUSED)
+                raise ActionError(PERSON_USING if touched else PAUSED, "person")
             await self._sleep(PERSON_POLL_S)
 
     async def _play(
@@ -1621,7 +1677,7 @@ class AgentActions:
         self._touchable(instance, caller)
         sink = self._sink(instance)
         if self._pause.paused(instance):
-            raise ActionError(PAUSED)
+            raise ActionError(PAUSED, "person")
         event_id = self._announce(instance, caller, gesture, lead_ms)
         ok = False
         try:
@@ -1630,7 +1686,7 @@ class AgentActions:
                 await self._sleep(lead_ms / 1000)
             if gesture.command is not None:
                 if not isinstance(sink, PointerSink):
-                    raise ActionError("this session does not support window input")
+                    raise ActionError("this session does not support window input", "unsupported")
                 answer = await sink.mac_action(gesture.command)
                 ok = True
                 return _answered(answer)
@@ -1657,7 +1713,7 @@ class AgentActions:
             ok = True
             return ""
         except (ConnectorError, DeviceControlError) as exc:
-            raise ActionError(f"{gesture.summary} failed: {exc}") from exc
+            raise ActionError(f"{gesture.summary} failed: {exc}", "failed") from exc
         finally:
             self._done(instance, event_id, ok)
             # Every other agent's refs are read again before they touch: this one moved the screen under them.
@@ -1704,19 +1760,24 @@ class AgentActions:
         snapshot has them, without reading the screen again when it may have changed out of sight."""
         began = self._clock()
         deadline = began + CALL_S
-        checked = check_steps(steps)
+        try:
+            checked = check_steps(steps)
+        except ActionError as exc:
+            # A step, a target or a number that could never be played, whatever is on the screen.
+            exc.code = "bad_arguments"
+            raise
         if wait is not None:
             # As each step is, a wait that cannot be made is refused before anything plays: taps that went through, then
             # an error, would leave the agent not knowing whether to tap again.
             try:
                 parse_wait(wait)
             except Invalid as exc:
-                raise ActionError(f"no step was played: the wait is refused: {exc}") from exc
+                raise ActionError(f"no step was played: the wait is refused: {exc}", "bad_arguments") from exc
         self._ready(instance)
         self._touchable(instance, caller)
         self._sink(instance)
         if instance.busy:
-            raise ActionError(f"the device is busy: {instance.busy}")
+            raise ActionError(f"the device is busy: {instance.busy}", "busy")
         memory = self._remembered(instance, caller)
         lines: list[str] = []
         marks: list[float] = []
@@ -1724,6 +1785,11 @@ class AgentActions:
         completed_steps = 0
         failed_step = None
         shown: list[Pressed] = []
+        played: list[Played] = []
+
+        def since() -> int:
+            return round((self._clock() - began) * 1000)
+
         async with instance.input_lock:
             await self._wait_for_person(instance)
             memory.began, memory.allow_stale = began, allow_stale
@@ -1740,6 +1806,7 @@ class AgentActions:
                         said = await self._play(instance, caller, gesture, lead_ms if cursor else 0, shown)
                     except ActionError as exc:
                         lines.append(f"error step {number}: {exc}")
+                        played.append(Played(number, kind, str(exc), since(), exc.code))
                         failed = True
                         failed_step = number
                         break
@@ -1750,7 +1817,9 @@ class AgentActions:
                         # A ref in a later step is where the screen now has it: a step can open a keyboard over it, or
                         # take it away, and a ref touched where it was would touch whatever is there now.
                         memory.stale = True
-                    lines.append(f"ok {gesture.summary} +{round((self._clock() - began) * 1000)}ms{said}")
+                    done = since()
+                    lines.append(f"ok {gesture.summary} +{done}ms{said}")
+                    played.append(Played(number, kind, f"{gesture.summary}{said}", done))
                     completed_steps += 1
                     if gesture.held is not None and shown:
                         shown[-1].step = number
@@ -1762,12 +1831,12 @@ class AgentActions:
         # The steps above have been played by now: a screen that cannot be read afterwards is said after them, never
         # instead of them -- an agent told only the error would think nothing happened, and repeat a tap. The wait and
         # the read after it only look, so another agent's steps may play meanwhile.
-        unmet = False
+        waited: Waited | None = None
+        after: Snapshot | None = None
         if wait is not None and not failed:
             self._tell_working(caller, ongoing=True, said=activity.of_wait(wait))
             waited = await self._wait(instance, caller, wait, max_elements, until=deadline)
             lines.append(waited.line)
-            unmet = not waited.met
         if snapshot != "none" and instance.session is not None:
             try:
                 after = await self._read(instance, caller, max_elements)
@@ -1778,11 +1847,14 @@ class AgentActions:
         return Acted(
             "\n".join(lines),
             failed=failed,
-            unmet=unmet,
+            unmet=waited is not None and not waited.met,
             completed_steps=completed_steps,
             failed_step=failed_step,
             pressed=tuple(shown),
             marks=tuple(marks),
+            played=tuple(played),
+            waited=waited,
+            after=after,
         )
 
     async def rotate(
@@ -1799,10 +1871,11 @@ class AgentActions:
         if rotator is None:
             raise ActionError(
                 f"turning the device needs the native connector; this device is shown through {instance.connector}, "
-                "which cannot turn it"
+                "which cannot turn it",
+                "unsupported",
             )
         if instance.busy:
-            raise ActionError(f"the device is busy: {instance.busy}")
+            raise ActionError(f"the device is busy: {instance.busy}", "busy")
         async with instance.input_lock:
             await self._wait_for_person(instance)
             before = self._remembered(instance, caller).snapshot
@@ -1814,7 +1887,7 @@ class AgentActions:
                 )
                 instance.turned = orientation
             except (ConnectorError, DeviceControlError) as exc:
-                raise ActionError(str(exc)) from exc
+                raise ActionError(str(exc), "failed") from exc
             # Every agent's last look is in the points of the interface as it lay: each reads again before a ref.
             for (udid, _agent), memory in self._memory.items():
                 memory.stale = memory.stale or udid == instance.udid
@@ -1845,7 +1918,7 @@ class AgentActions:
         try:
             parse_wait(spec)
         except Invalid as exc:
-            raise ActionError(f"the wait is refused: {exc}") from exc
+            raise ActionError(f"the wait is refused: {exc}", "bad_arguments") from exc
         self._ready(instance)
         return await self._wait(instance, caller, spec, max_elements)
 

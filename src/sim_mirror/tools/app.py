@@ -22,8 +22,9 @@ from sim_mirror.connectors.base import Capability
 from sim_mirror.core.control import AppControl, LogReader
 from sim_mirror.core.instance import DeviceInstance
 from sim_mirror.protocol import DeviceKind
-from sim_mirror.tools.context import ToolContext, flag_arg, make_tool, ready_device, require, whole_arg
-from sim_mirror.tools.results import Result, ToolRefused, text
+from sim_mirror.tools.answers import device_fields
+from sim_mirror.tools.context import ToolContext, answer, flag_arg, make_tool, ready_device, require, whole_arg
+from sim_mirror.tools.results import Result, ToolRefused
 from sim_mirror.tools.schemas import LAUNCH_ARGS_MAX, LOG_LINES, LOG_SINCE_S
 
 URL_MAX = 2000
@@ -76,7 +77,7 @@ def _url(value: object) -> str:
     if match is None:
         raise ToolRefused(f"url must be a URL with a scheme, at most {URL_MAX} characters")
     if match.group(1).lower() in REFUSED_SCHEMES:
-        raise ToolRefused(f"{match.group(1)}: URLs are not opened on the device")
+        raise ToolRefused(f"{match.group(1)}: URLs are not opened on the device", "not_allowed")
     return match.string
 
 
@@ -97,14 +98,14 @@ def installable(value: object, roots: tuple[Path, ...], kind: DeviceKind = "simu
         raise ToolRefused(f"path must be the absolute path of {what}")
     real = Path(value).resolve()
     if not _built(real, kind):
-        raise ToolRefused(f"{value} is not {what}")
+        raise ToolRefused(f"{value} is not {what}", "not_found")
     if not any(real.is_relative_to(root.resolve()) for root in roots):
         places = ", ".join(str(root) for root in roots) or "no folder here"
-        raise ToolRefused(f"only an app built inside {places} can be installed")
+        raise ToolRefused(f"only an app built inside {places} can be installed", "not_allowed")
     return real
 
 
-async def _logs(args: dict[str, Any], instance: DeviceInstance, control: LogReader) -> str:
+async def _logs(args: dict[str, Any], instance: DeviceInstance, control: LogReader) -> tuple[str, list[str]]:
     since = whole_arg(args.get("since_s"), 60, LOG_SINCE_S, "since_s")
     lines = whole_arg(args.get("lines"), 50, LOG_LINES, "lines")
     wanted = args.get("filter")
@@ -113,14 +114,15 @@ async def _logs(args: dict[str, Any], instance: DeviceInstance, control: LogRead
     bundle = _bundle(args["bundle_id"]) if args.get("bundle_id") is not None else None
     shown = await control.logs(instance.udid, since_s=since, bundle_id=bundle)
     rows = [row for row in shown if not wanted or wanted.casefold() in row.casefold()]
-    return "\n".join(rows[-lines:]) if rows else f"no log lines in the last {since}s"
+    kept = rows[-lines:]
+    return "\n".join(kept) if kept else f"no log lines in the last {since}s", kept
 
 
-async def _info(args: dict[str, Any], instance: DeviceInstance, control: AppControl, ctx: ToolContext) -> str:
+async def _info(args: dict[str, Any], instance: DeviceInstance, control: AppControl, ctx: ToolContext) -> Result:
     bundle = _bundle(args.get("bundle_id"))
     app = await control.app_info(instance.udid, bundle)
     if app is None:
-        return f"{bundle} is not installed on {instance.name}"
+        return _did(ctx, instance, f"{bundle} is not installed on {instance.name}", bundle_id=bundle, installed=False)
     lines = [" · ".join(part for part in (bundle, f"{app.name} {app.version}".strip(), app.location) if part)]
     mark = stamp_of(app.info) if app.info is not None else None
     if app.info is None and instance.kind == "android":
@@ -137,7 +139,23 @@ async def _info(args: dict[str, Any], instance: DeviceInstance, control: AppCont
         if ctx.builds is not None and ctx.folder is not None and ctx.config.build_tools and ctx.shells_allowed:
             folder, notes = working_folder(args, ctx, ctx.folder)
             lines += [*notes, compared(mark, await ctx.builds.source_of(folder), folder)]
-    return "\n".join(lines)
+    return _did(
+        ctx,
+        instance,
+        "\n".join(lines),
+        bundle_id=bundle,
+        installed=True,
+        name=app.name,
+        version=app.version,
+        location=app.location,
+        commit=None if mark is None else mark.commit,
+        dirty=None if mark is None else mark.dirty,
+    )
+
+
+def _did(ctx: ToolContext, instance: DeviceInstance, said: str, **fields: Any) -> Result:
+    """An answer about an app on a device."""
+    return answer(ctx, said, {"device": device_fields(instance), **fields})
 
 
 async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
@@ -154,11 +172,9 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         launching = control.launch(instance.udid, bundle, launch_args, terminate_running=relaunch)
         pid = await ctx.actions.announced(instance, ctx.caller, "app", f"{verb} {bundle}", launching)
         if pid is not None and not relaunch and instance.launched.get(bundle) == pid:
-            if instance.kind == "mac":
-                return text(f"{bundle} was already running (pid {pid}); relaunch: true starts it fresh")
-            return text(
-                f"{bundle} was already running (pid {pid}) and is in front again; relaunch: true starts it fresh"
-            )
+            again = "" if instance.kind == "mac" else " and is in front again"
+            said = f"{bundle} was already running (pid {pid}){again}; relaunch: true starts it fresh"
+            return _did(ctx, instance, said, bundle_id=bundle, pid=pid, already_running=True)
         if instance.kind == "mac":
             # A window, SDK listing and helper all belong to one process lifetime. Close them before returning,
             # rather than waiting for the old helper's process watcher to notice a relaunch.
@@ -166,7 +182,8 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
             instance = await ready_device(ctx)
         if pid is not None:
             instance.launched[bundle] = pid
-        return text(f"{verb}ed {bundle}" + (f" (pid {pid})" if pid else ""))
+        said = f"{verb}ed {bundle}" + (f" (pid {pid})" if pid else "")
+        return _did(ctx, instance, said, bundle_id=bundle, pid=pid, already_running=False)
     if action == "terminate":
         bundle = _bundle(args.get("bundle_id"))
         ending = control.terminate(instance.udid, bundle)
@@ -174,19 +191,21 @@ async def run(args: dict[str, Any], ctx: ToolContext) -> Result:
         instance.launched.pop(bundle, None)
         if instance.kind == "mac":
             await ctx.manager.let_go(instance.udid)
-        return text(f"terminated {bundle}" if ended else f"{bundle} was not running")
+        said = f"terminated {bundle}" if ended else f"{bundle} was not running"
+        return _did(ctx, instance, said, bundle_id=bundle, was_running=bool(ended))
     if action == "install":
         app = installable(args.get("path"), ctx.roots, instance.kind)
         installing = control.install(instance.udid, str(app))
         await ctx.actions.announced(instance, ctx.caller, "app", f"install {app.name}", installing)
-        return text(f"installed {app.name}")
+        return _did(ctx, instance, f"installed {app.name}", installed=app.name)
     if action == "open_url":
         url = _url(args.get("url"))
         await ctx.actions.announced(instance, ctx.caller, "app", f"open {url}", control.openurl(instance.udid, url))
-        return text(f"opened {url}")
+        return _did(ctx, instance, f"opened {url}", url=url)
     if action == "info":
-        return text(await _info(args, instance, control, ctx))
-    return text(await _logs(args, instance, control))
+        return await _info(args, instance, control, ctx)
+    said, rows = await _logs(args, instance, control)
+    return _did(ctx, instance, said, lines=rows)
 
 
 TOOL = make_tool("sim_app", (Capability.APP_LAUNCH,), run)

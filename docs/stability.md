@@ -62,6 +62,9 @@ its `baseline`; `timeline` on `sim_act` and `sim_motion`; the `press` step's `ho
 list `sim_act` answers with, `sim_screenshot`'s `press` and `hold_ms`, `sim_motion`'s `{"ref": ...}` tracks, `app`,
 the `no_layout_shift`, `jank_pct`, `max_frame_ms` and `max_long_task_ms` checks, and the report's `timings`.
 
+[Answers in fields](answers-in-fields.md) are covered from the release that adds them: the fields and what they mean,
+and the codes of a refusal. A field or a code may be added; the sentence beside a code may be worded anew.
+
 Since 3.9 a device belongs to the agent connection that chose it, not to every agent of its scope
 (`device.selection = "agent"`): `sim_device choose` moves the agent that calls it, and every agent's other calls act
 on its own device. An agent alone in its scope sees what it saw before, and `device.selection = "scope"` gives every

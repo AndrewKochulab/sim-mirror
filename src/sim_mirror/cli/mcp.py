@@ -32,6 +32,11 @@ def register(commands: Any) -> None:
         "--label",
         help="name this session for viewers and other agents, such as a ticket (default: SIM_MIRROR_AGENT_LABEL)",
     )
+    command.add_argument(
+        "--fields",
+        action="store_true",
+        help="answer every call in fields too (structuredContent), for a client that is a script rather than an agent",
+    )
     command.set_defaults(handler=run)
 
 
@@ -54,6 +59,7 @@ def run(args: argparse.Namespace, ctx: CliContext) -> int:
             run_dir=use.state.run_dir(),
             locate_daemon=use.daemon_url,
             label=args.label,
+            fields=args.fields,
         )
     finally:
         if side is not None:
