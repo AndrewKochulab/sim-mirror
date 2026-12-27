@@ -21,6 +21,7 @@ helper/.swiftpm/
 /.swiftpm/
 xcuserdata/
 *.xcresult
+*.profraw
 
 # Node
 node_modules/
