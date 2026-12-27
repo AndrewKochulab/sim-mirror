@@ -102,6 +102,9 @@ fps = 30
 quality = 75
 max_width = 900
 
+[viewer]
+appearance = "auto"
+
 [agent]
 tools = true
 cursor = true
@@ -872,6 +875,19 @@ The widest a streamed frame is, in pixels.
 - Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
 - Environment: `SIM_MIRROR_STREAM_MAX_WIDTH`
 - Key in a host's flat settings: `stream_max_width`
+
+## `[viewer]`
+
+### `viewer.appearance`
+
+Whether the viewer is drawn dark or light. `auto` is as the system is, and changes with it. A colour that a page sets around the viewer (`--sim-mirror-surface` and the others) wins over both.
+
+- Default: `auto`
+- Allowed: one of `auto`, `dark`, `light`
+- Takes effect: at once
+- Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
+- Environment: `SIM_MIRROR_VIEWER_APPEARANCE`
+- Key in a host's flat settings: `viewer_appearance`
 
 ## `[agent]`
 

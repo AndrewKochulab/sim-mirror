@@ -13,6 +13,7 @@
  * those without the socket noticing, so a device is never reconnected to be moved.
  */
 import { createAgentCursor } from './agent-cursor'
+import { APPEARANCE_PATH, createAppearance } from './appearance'
 import { canDecodeH264 } from './h264-stream'
 import { lucideSvg, type IconRenderer } from './icons'
 import { createLayers } from './popover'
@@ -104,6 +105,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
   el.innerHTML = barMarkup(icon) + STAGE
   host.appendChild(el)
   adoptStyles(el)
+  const look = createAppearance(el)
 
   const q = <T extends Element>(selector: string) => el.querySelector<T>(selector)!
   const canvas = q<HTMLCanvasElement>('[data-smv-canvas]')
@@ -135,6 +137,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
     transport: options.transport, screen, cursor, text, status, unitsOf, frames: options.frames,
     canDecodeH264: options.canDecodeH264 ?? (() => canDecodeH264()),
     wanted: () => active && !destroyed,
+    onStarted: (started) => look.choose(started.viewer?.appearance),
     onHello: (hello) => {
       status.setMode(hello)
       controls.applyHello(hello)
@@ -163,6 +166,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
     status, input, icon, layers,
     placement: () => placement, onPlace: options.onPlace, pageHref: options.pageHref, onClose: options.onClose,
     device: options.device, onDevice: options.onDevice,
+    onSettings: (view) => look.choose(view.settings.find((setting) => setting.path === APPEARANCE_PATH)?.value),
   })
   controls.paintPlacement()
 
@@ -201,6 +205,7 @@ export function createViewer(host: HTMLElement | ShadowRoot, options: ViewerOpti
       stream.cancelReconnect()
       input.destroy()
       controls.destroy()
+      look.destroy()
       cursor.destroy()
       text.destroy()
       screen.destroy()

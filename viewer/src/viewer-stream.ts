@@ -17,7 +17,7 @@ import { createH264Sink, type H264Sink } from './h264-decoder'
 import {
   CLOSE_BAD_MESSAGE, CLOSE_FORBIDDEN, CLOSE_RESTARTING, CLOSE_STOPPED, CLOSE_UNSUPPORTED, PROTOCOL_VERSION, TAG_H264,
   TAG_JPEG, type Capability, type ClientHello, type ClientInput, type Device, type DeviceState, type Encoding,
-  type ServerHello, type Size,
+  type ServerHello, type Size, type Started,
 } from './protocol.generated'
 import type { FrameObserver, ScreenCanvas } from './screen-canvas'
 import { readDevice, sentence, type Offer, type StatusView } from './status-view'
@@ -56,6 +56,8 @@ export interface StreamOptions {
   wanted(): boolean
   /** The screen's shape, for drawing frames in its units. */
   unitsOf(): Size
+  /** The server said how the scope stands and gave a ticket for its screen. */
+  onStarted(started: Started): void
   onHello(hello: ServerHello): void
   /** Something a host may want to know about changed: the device, the hello, the connection. */
   onChange(): void
@@ -238,6 +240,7 @@ export function createViewerStream(options: StreamOptions): ViewerStream {
       const started = await transport.start()
       // Closed or put away while the start was asked for: nothing is painted and no timer starts on a view that is gone.
       if (!options.wanted()) throw new Error('the simulator view was closed')
+      options.onStarted(started)
       applyDevice(started.device)
       // Told nothing of the device yet: still starting until the socket's first status says how it stands.
       if (!started.device) starting()

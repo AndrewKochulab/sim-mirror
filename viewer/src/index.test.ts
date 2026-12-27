@@ -12,8 +12,7 @@ describe('the package', () => {
     expect(viewer.ELEMENT_NAME).toBe('sim-mirror')
     expect(viewer.ICON_NAMES.length).toBeGreaterThan(0)
     expect(typeof viewer.lucideSvg).toBe('function')
-    // Tests load CSS as empty text (vitest's css off); the builds inline styles.css itself.
-    expect(typeof viewer.VIEWER_CSS).toBe('string')
+    expect(viewer.VIEWER_CSS).toContain('--sim-mirror-surface')
     expect(viewer.PROTOCOL_VERSION).toBe(1)
     expect(viewer.CLOSE_RESTARTING).toBe(4412)
   })

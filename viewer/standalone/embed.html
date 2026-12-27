@@ -5,11 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="referrer" content="no-referrer" />
     <title>SimMirror</title>
+    <link rel="stylesheet" href="../fonts/fonts.css" />
     <style>
-      html, body { height: 100%; margin: 0; background: transparent; color: #f5f5f7;
-                   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
+      /* The colours are the viewer's own (src/styles/values.css), for what stands here before it is drawn. */
+      :root { --words: #a2a5af; }
+      @media (prefers-color-scheme: light) { :root { --words: #39455b; } }
+      html, body { height: 100%; margin: 0; background: transparent; color: var(--words);
+                   font-family: "Geist", -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif; }
       #sim-mirror-app { height: 100%; }
-      .smv-page-note { margin: 0; padding: 16px; text-align: center; color: #a1a1a6; }
+      .smv-page-note { margin: 0; padding: 16px; font-size: 13.5px; text-align: center; }
     </style>
   </head>
   <body>

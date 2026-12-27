@@ -6,8 +6,24 @@ All notable changes to SimMirror are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The viewer looks different where a page sets no colours of its own.** It is dark or light as the system is, its
+  accent is violet in the dark and blue in the light, its corners are 10 px, its letters are Geist where the page has
+  them, and an agent's pointer is amber. Before, it was always dark, with a blue accent (`#0a84ff`). Every
+  `--sim-mirror-*` property keeps its name and its meaning, and what a page sets still wins. To keep the look of before,
+  set the values listed in
+  [The look of 3.14](docs/embedding/web-component.md#the-look-of-314).
+
 ### Added
 
+- `viewer.appearance`: `auto` (the default), `dark` or `light`. The viewer changes at once, without a new connection.
+- More of the look can be set from a page: `--sim-mirror-ground`, `lift`, `hover`, `field`, `border-subtle`,
+  `border-strong`, `text-quiet`, `text-off`, `accent-text`, `focus`, `shadow`, `font-mono`, `font-size-small`,
+  `weight-medium`, `weight-strong`, `ease`, `ease-settle` and `ease-sheet`. One a page does not set follows the nearest
+  of those it does.
+- `@andrewkochulab/sim-mirror/fonts.css`, for a page that wants the viewer's letters. The viewer never loads a font by
+  itself; the daemon's own pages do.
 - The format of a walkthrough: a YAML file with steps and what must be seen, which people and programs can both write.
   `protocol/flows/` has its words and a JSON schema for editors, and `sim_mirror.flows` reads one, with a line for
   every fault, and writes one back without touching what did not change. Nothing plays them yet. PyYAML is now a

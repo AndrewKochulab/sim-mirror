@@ -575,13 +575,14 @@ VIEWER = {
     ),
     "viewer.test.ts": 'part="ignored"',
     # A property named by a template, `var(--sim-mirror-${name})`, leaves an empty name behind: not one of them.
-    "styles.css": ":host { --sim-mirror-accent: blue; color: var(--sim-mirror-text); }\n.x { w: var(--sim-mirror-); }",
+    "styles/values.css": ":host { --sim-mirror-accent: blue; }\n.x { w: var(--sim-mirror-); }",
+    "styles/frame.css": ".x { color: var(--sim-mirror-text); }",
 }
 
 
 def _viewer(tmp_path: Path, **changes: str) -> Any:
     folder = tmp_path / "src"
-    folder.mkdir(exist_ok=True)
+    (folder / "styles").mkdir(parents=True, exist_ok=True)
     for name, text in (VIEWER | changes).items():
         (folder / name).write_text(text)
     return surface.describe_viewer(folder)
@@ -632,7 +633,7 @@ def test_the_viewer_keeps_its_element_exports_and_what_a_page_gives_and_reads(tm
                 "export interface ViewHandle {\n  connected?(): boolean\n  encoding?: string\n}\n"
                 '`<div part="stage"></div>`'
             ),
-            "styles.css": ":host { --sim-mirror-accent: blue; }",
+            "styles/frame.css": ".x { color: red; }",
         },
     )
     assert surface.viewer_breaks(promised, broken) == [

@@ -1,0 +1,63 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The viewer as a whole, and the buttons used all over it. */
+
+:host {
+  display: block;
+  height: 100%;
+}
+
+.smv {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--smv-text);
+  background: var(--smv-surface);
+  font-family: var(--smv-font);
+  font-size: var(--smv-font-size);
+}
+
+.smv [hidden] {
+  display: none !important;
+}
+
+.smv-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--smv-radius);
+  color: var(--smv-text-muted);
+  background: none;
+  cursor: pointer;
+}
+
+.smv-icon:hover {
+  color: var(--smv-text);
+  background: var(--smv-hover);
+}
+
+.smv-icon[aria-pressed="true"] {
+  color: var(--smv-text);
+  background: var(--smv-lift);
+}
+
+.smv-icon svg {
+  width: 16px;
+  height: 16px;
+}
+
+.smv-btn {
+  padding: var(--smv-space-2) var(--smv-space-4);
+  border: 1px solid var(--smv-border);
+  border-radius: var(--smv-radius);
+  color: var(--smv-text);
+  background: var(--smv-lift);
+  font: inherit;
+  cursor: pointer;
+}

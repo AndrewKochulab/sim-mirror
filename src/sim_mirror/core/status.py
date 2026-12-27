@@ -39,6 +39,7 @@ def scope_status(
         "device": None if instance is None else instance.describe(now),
         "stream": {"encoding": config.stream_encoding, "fps": config.stream_fps},
         "cursor": {"enabled": config.agent_cursor, "lead_ms": config.cursor_lead_ms},
+        "viewer": {"appearance": config.viewer_appearance},
         "connector": connector,
         "capabilities": capability_names(capabilities),
         "fallback_reason": fallback,
