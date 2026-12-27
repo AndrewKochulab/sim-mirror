@@ -22,6 +22,10 @@ A host that lets a page change its settings mounts `create_settings_router` with
 `SettingsAuthenticator` and, for the settings a page may not change alone, `Confirmations`. One that keeps its own
 settings screens mounts none of it.
 
+`FlowPlayer` plays a walkthrough -- a file `read_walkthrough` reads and `write_walkthrough` writes -- on a `FlowDriver`:
+one a host writes for whatever it can look at and touch. `FlowThing`, `FlowLook`, `FlowDeed`, `FlowJudged` and
+`FlowTrouble` are what the two say to each other; `sim_mirror.testing.flows.FakeDriver` is one to test with.
+
 A host can also run no SimMirror of its own and share the local daemon with other hosts instead: `DaemonHost`, with a
 host token for its namespaces, answering `AgentAccess` for its agents and raising `DaemonRefused` or
 `DaemonUnavailable`.
@@ -38,6 +42,11 @@ from sim_mirror.config.provenance import SettingOrigin
 from sim_mirror.core.devices import JsonDeviceMemory
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.runtime import Runtime
+from sim_mirror.flows.driver import FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble
+from sim_mirror.flows.model import Walkthrough, WalkthroughFault
+from sim_mirror.flows.player import FlowEvent, FlowPlayer, FlowResult
+from sim_mirror.flows.read import read_walkthrough
+from sim_mirror.flows.write import write_walkthrough
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.hosting import AgentAccess, DaemonHost, DaemonRefused
 from sim_mirror.mcp.launcher import DaemonUnavailable
@@ -52,6 +61,7 @@ from sim_mirror.seams import (
     ConfigSource,
     Confirmations,
     DeviceMemory,
+    FlowDriver,
     FrameTimingSource,
     HeldDevice,
     InputPause,
@@ -82,6 +92,15 @@ __all__ = [
     "DaemonRefused",
     "DaemonUnavailable",
     "DeviceMemory",
+    "FlowDeed",
+    "FlowDriver",
+    "FlowEvent",
+    "FlowJudged",
+    "FlowLook",
+    "FlowPlayer",
+    "FlowResult",
+    "FlowThing",
+    "FlowTrouble",
     "FrameTimingSource",
     "HeldDevice",
     "HostCopy",
@@ -102,6 +121,8 @@ __all__ = [
     "SimulatorUnavailable",
     "StateStore",
     "UsageProbe",
+    "Walkthrough",
+    "WalkthroughFault",
     "analyse_motion",
     "claims_dir",
     "compare_images",
@@ -109,5 +130,7 @@ __all__ = [
     "create_http_router",
     "create_settings_router",
     "create_socket_router",
+    "read_walkthrough",
     "relay_command",
+    "write_walkthrough",
 ]

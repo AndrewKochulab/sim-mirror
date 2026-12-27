@@ -28,6 +28,9 @@
 - [Visual checks](visual-checks.md) -- `sim_matrix`: one screen across orientations, text sizes, appearances and
   devices; `sim_compare` and `sim-mirror compare`: a screen against its baseline or a design, in a session or in CI
 
+- [Walkthroughs](walkthroughs.md) -- a file with steps and what must be seen, played with no AI by a program that brings
+  its own driver
+
 ## Change its settings
 
 - [Step timeline](step-timeline.md) -- `timeline: true` on `sim_act` and `sim_motion`: the log lines, crashes and

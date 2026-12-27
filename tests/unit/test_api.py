@@ -11,7 +11,9 @@ this surface. A host that has to reach past `api` to do the ordinary thing has f
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -29,6 +31,15 @@ SURFACE = {
     "DaemonRefused",
     "DaemonUnavailable",
     "DeviceMemory",
+    "FlowDeed",
+    "FlowDriver",
+    "FlowEvent",
+    "FlowJudged",
+    "FlowLook",
+    "FlowPlayer",
+    "FlowResult",
+    "FlowThing",
+    "FlowTrouble",
     "FrameTimingSource",
     "HeldDevice",
     "HostCopy",
@@ -49,6 +60,8 @@ SURFACE = {
     "SimulatorUnavailable",
     "StateStore",
     "UsageProbe",
+    "Walkthrough",
+    "WalkthroughFault",
     "analyse_motion",
     "claims_dir",
     "compare_images",
@@ -56,7 +69,9 @@ SURFACE = {
     "create_http_router",
     "create_settings_router",
     "create_socket_router",
+    "read_walkthrough",
     "relay_command",
+    "write_walkthrough",
 }
 
 
@@ -84,3 +99,65 @@ def test_a_host_can_do_the_ordinary_things_without_reaching_past_it(tmp_path: Pa
 
     # The folder every host on the Mac shares, so two of them never drive one device.
     assert api.claims_dir({"SIM_MIRROR_CLAIMS_DIR": str(tmp_path / "claims")}) == tmp_path / "claims"
+
+
+class Shell:
+    """A host's own target, which is nothing SimMirror knows: a shell with one line of output and one key."""
+
+    can = frozenset({"type", "keys", "env"})
+
+    def __init__(self) -> None:
+        self.typed, self.shown, self.closed = "", "ready", False
+
+    async def open(self, walkthrough: api.Walkthrough, values: Mapping[str, str]) -> None:
+        self.shown = f"ready for {walkthrough.name}"
+
+    async def look(self, host: Mapping[str, Any]) -> api.FlowLook:
+        return api.FlowLook((api.FlowThing("text", self.shown),))
+
+    async def do(self, deed: api.FlowDeed) -> None:
+        if deed.verb == "type":
+            self.typed = deed.words
+        elif self.typed == "exit":
+            raise api.FlowTrouble("the shell ended", "gone")
+        else:
+            self.shown = self.typed
+
+    async def check(self, rule: str, host: Mapping[str, Any]) -> api.FlowJudged:
+        return api.FlowJudged(host["env"] == "HOME", "only HOME is set")
+
+    async def settled(self) -> bool:
+        return True
+
+    async def relaunch(self) -> None: ...
+
+    async def picture(self) -> bytes | None: ...
+
+    async def log(self) -> Sequence[str]:
+        return ()
+
+    async def close(self) -> None:
+        self.closed = True
+
+
+async def test_a_host_plays_a_walkthrough_on_a_driver_of_its_own() -> None:
+    text = """
+name: Echo
+steps:
+  - see: ready for Echo
+  - type: hello {n}
+  - keys: Enter
+    see: hello 7
+  - env: HOME
+"""
+    walkthrough = api.read_walkthrough(text, host=["env"])
+    assert api.read_walkthrough(api.write_walkthrough(walkthrough, host=["env"]), host=["env"]).steps
+    shell = Shell()
+    driver: api.FlowDriver = shell
+    result: api.FlowResult = await api.FlowPlayer(driver, number=lambda: "7").run(walkthrough)
+    assert (result.outcome, result.why, shell.closed) == ("passed", "", True)
+    gone = api.read_walkthrough("name: Leave\nsteps:\n  - type: exit\n  - keys: Enter\n")
+    events: list[api.FlowEvent] = [event async for event in api.FlowPlayer(driver).play(gone)]
+    assert events[-1].result is not None and events[-1].result.outcome == "not_judged"
+    with pytest.raises(api.WalkthroughFault, match="Line 2"):
+        api.read_walkthrough("name: x\nsteps: [{ jump: high }]")
