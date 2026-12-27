@@ -125,7 +125,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
   let fields: Field[] = []
 
   // -- The parts that stay while what is in them changes.
-  const box = element('div', 'smv-settings-box')
+  const box = element('div', 'smv-settings-box smv-sheet')
   const nav = element('nav', 'smv-settings-nav')
   const title = element('strong', '', 'Settings')
   title.id = `${uid}-title`
@@ -175,7 +175,7 @@ export function createSettingsPanel(options: SettingsPanelOptions): SettingsPane
   foot.append(status, element('span', 'smv-spacer'), where, undo, save)
   main.append(head, body, codeBox, foot)
   box.append(nav, main)
-  const menu = element('div', 'smv-picker')
+  const menu = element('div', 'smv-picker smv-sheet')
   menu.setAttribute('role', 'menu')
   menu.hidden = true
   panel.setAttribute('aria-modal', 'true')

@@ -212,52 +212,6 @@
   outline-offset: -2px;
 }
 
-/* -- As a column beside a page: the same buttons, closer to each other. */
-.smv[data-room="narrow"] .smv-press {
-  min-width: 0;
-  padding: 0 8px;
-}
-
-.smv[data-room="narrow"] .smv-press.smv-size {
-  padding: 0 3px;
-}
-
-.smv[data-room="narrow"] .smv-group:not([hidden]):has(> :not([hidden])) ~ .smv-group {
-  margin-left: 3px;
-  padding-left: 4px;
-}
-
-/* -- On a phone the foot stands above the device, and the bar is as large as a finger. */
-.smv[data-room="phone"] .smv-foot {
-  order: -1;
-  height: 34px;
-  padding: 0 16px;
-  border-top: 0;
-  border-bottom: 1px solid var(--smv-border-subtle);
-}
-
-.smv[data-room="phone"] .smv-bar {
-  bottom: 40px;
-}
-
-.smv[data-room="phone"] .smv-press {
-  min-width: 42px;
-  height: 46px;
-  padding: 0 10px;
-}
-
-.smv[data-room="phone"] .smv-press.smv-size {
-  min-width: 26px;
-  padding: 0 4px;
-}
-
-/* A larger place to press than what is drawn. */
-.smv[data-touch] :is(.smv-mode, .smv-zoom)::after {
-  content: "";
-  position: absolute;
-  inset: -10px -4px;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .smv-press { transition: none; }
   .smv-press:active:not(:disabled) { transform: none; }

@@ -113,19 +113,6 @@
 
 .smv-note .smv-note-close { align-self: flex-start; }
 
-/* Without room beside them, the buttons stand under the words. */
-.smv:not([data-room="wide"]) .smv-note {
-  flex-wrap: wrap;
-  width: auto;
-  max-width: none;
-  margin: 10px 10px 0;
-}
-
-.smv:not([data-room="wide"]) .smv-note > p { flex-basis: calc(100% - 70px); }
-.smv:not([data-room="wide"]) .smv-note:has(> .smv-ways):has(> .smv-note-close) > .smv-ways { order: 1; }
-.smv:not([data-room="wide"]) .smv-note > .smv-ways { flex: 1 1 100%; }
-.smv:not([data-room="wide"]) .smv-note .smv-btn { flex: 1; }
-
 /* -- On the device's screen, while it shows nothing: the screen is dark, whatever the view's own look, and what stands on
    it is as large as the rest of the device is drawn. */
 .smv-say {

@@ -5,12 +5,15 @@
  * keys, Home, End and the first letter of a row; a dialog (`menu: false`) leaves those keys to its own fields.
  *
  * A menu stands at the button that opened it: under it, or above it from the lower half of the view, with the left edges
- * equal -- the right ones where it would otherwise leave the view, which it never does.
+ * equal -- the right ones where it would otherwise leave the view, which it never does. On a phone it is a sheet at the
+ * foot of the view, as a dialog is there, and is drawn down to close it (`sheet.ts`).
  *
  * While any one is open its `Layers` say so, and the screen's input holds back (`viewer-input.ts`): a key typed into an
  * open menu, or the press that closes it, is the person talking to the menu, not to the device. Escape is heard in the
  * capture phase on the viewer's root, before the screen's own handler, which keeps every key it sees from the page.
  */
+
+import { createSheet } from './sheet'
 
 /** Why an open popover closed. Escape, and a row chosen, give focus back to the button that opened it; the others leave it
  * where the person put it. */
@@ -189,6 +192,7 @@ export function createPopover(
     if (!path.includes(panel) && !path.includes(toggle) && !path.includes(from)) close('outside')
   }
 
+  const sheet = createSheet({ root, panel, close: () => close('escape') })
   root.addEventListener('keydown', onKey, true)
   doc.addEventListener('pointerdown', onPress)
   doc.defaultView?.addEventListener('resize', place)
@@ -202,6 +206,7 @@ export function createPopover(
     close,
     focusItem,
     destroy() {
+      sheet.destroy()
       root.removeEventListener('keydown', onKey, true)
       doc.removeEventListener('pointerdown', onPress)
       doc.defaultView?.removeEventListener('resize', place)

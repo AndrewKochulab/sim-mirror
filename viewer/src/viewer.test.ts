@@ -325,6 +325,72 @@ describe('createViewer', () => {
     expect(socket().sent).toHaveLength(6)
   })
 
+  it('pinches with the two fingers of a touch screen, whose first is then no press of its own', async () => {
+    vi.useFakeTimers(INPUT_CLOCK)
+    const { canvas } = await live()
+    const capture = vi.fn()
+    canvas.setPointerCapture = capture
+    const finger = (type: string, x: number, y: number, id: number) => {
+      const event = pointer(type, x, y, { id })
+      Object.defineProperty(event, 'pointerType', { value: 'touch' })
+      canvas.dispatchEvent(event)
+      return event.defaultPrevented
+    }
+    const two = (phase: string, a: number[], b: number[]) =>
+      ({ type: 'multi_touch', phase, fingers: [{ nx: a[0], ny: a[1] }, { nx: b[0], ny: b[1] }] })
+    finger('pointerdown', 201, 437, 1)
+    finger('pointermove', 100.5, 437, 1)
+    finger('pointermove', 80.4, 437, 1)
+    // Beside the screen it is no finger on it.
+    finger('pointerdown', 500, 437, 2)
+    expect(finger('pointerdown', 301.5, 437, 2)).toBe(true)
+    expect(capture).toHaveBeenLastCalledWith(2)
+    // Neither a third finger nor Safari's own word for the pinch adds to it.
+    finger('pointerdown', 40.2, 87.4, 3)
+    const gesture = Object.assign(new Event('gesturestart', { cancelable: true }), { clientX: 201, clientY: 437 })
+    canvas.dispatchEvent(gesture)
+    canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: -50, ctrlKey: true }))
+    expect(gesture.defaultPrevented).toBe(true)
+    vi.advanceTimersByTime(MOVE_MS)
+    finger('pointermove', 40.2, 437, 1)
+    finger('pointerup', 301.5, 437, 2)
+    // The finger that is left does nothing until it lifts; the next begins anew.
+    finger('pointermove', 201, 437, 1)
+    finger('pointerup', 201, 437, 1)
+    finger('pointerdown', 201, 437, 1)
+    expect(socket().sent).toEqual([
+      { type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 },
+      { type: 'touch', phase: 'move', nx: 0.25, ny: 0.5 },
+      { type: 'touch', phase: 'move', nx: 0.2, ny: 0.5 },
+      { type: 'touch', phase: 'cancel', nx: 0.2, ny: 0.5 },
+      two('down', [0.2, 0.5], [0.75, 0.5]), two('move', [0.1, 0.5], [0.75, 0.5]), two('up', [0.1, 0.5], [0.75, 0.5]),
+      { type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 },
+    ])
+  })
+
+  it('forgets the two fingers when the connection ends', async () => {
+    const { canvas } = await live()
+    canvas.dispatchEvent(pointer('pointerdown', 201, 437))
+    canvas.dispatchEvent(Object.assign(pointer('pointerdown', 301.5, 437, { id: 2 }), { pointerType: 'touch' }))
+    expect(socket().sent.map((message) => (message as { type: string }).type)).toEqual(['touch', 'touch', 'multi_touch'])
+    socket().end(1006)
+    canvas.dispatchEvent(pointer('pointerup', 201, 437))
+    canvas.dispatchEvent(pointer('pointerup', 301.5, 437, { id: 2 }))
+    expect(socket().sent).toHaveLength(3)
+  })
+
+  it('goes on with the first finger where the device takes only one, and says so', async () => {
+    const hello = { ...HELLO, capabilities: FULL.filter((capability) => capability !== 'input_multitouch') }
+    const { canvas, $ } = await live({}, hello)
+    canvas.dispatchEvent(pointer('pointerdown', 201, 437))
+    const other = pointer('pointerdown', 301.5, 437, { id: 2 })
+    Object.defineProperty(other, 'pointerType', { value: 'touch' })
+    canvas.dispatchEvent(other)
+    canvas.dispatchEvent(pointer('pointerup', 201, 437))
+    expect($<HTMLElement>('[data-smv-note]').textContent).toBe(NO_PINCH)
+    expect(socket().sent).toEqual([{ type: 'touch', phase: 'down', nx: 0.5, ny: 0.5 }, { type: 'touch', phase: 'up', nx: 0.5, ny: 0.5 }])
+  })
+
   it('says a device that takes one finger at a time cannot be pinched, and sends nothing for it', async () => {
     vi.useFakeTimers(INPUT_CLOCK)
     const hello = { ...HELLO, capabilities: FULL.filter((capability) => capability !== 'input_multitouch') }

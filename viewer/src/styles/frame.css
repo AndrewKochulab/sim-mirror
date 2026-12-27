@@ -330,30 +330,6 @@
   50% { opacity: 0.35; }
 }
 
-.smv[data-room="narrow"] .smv-top {
-  padding: 0 4px 0 12px;
-}
-
-/* -- On a phone: everything a finger presses is 44 px. */
-.smv[data-room="phone"] .smv-top {
-  height: 52px;
-  padding: 0 12px;
-}
-
-.smv[data-room="phone"] .smv-one {
-  height: 44px;
-  margin-left: 0;
-  font-size: 16px;
-}
-
-.smv[data-room="phone"] .smv-icon {
-  width: 44px;
-  height: 44px;
-}
-
-.smv[data-touch] .smv-top .smv-icon { width: 44px; height: 44px; }
-.smv[data-touch] .smv-opened .smv-icon { width: 32px; height: 32px; }
-
 @media (prefers-reduced-motion: reduce) {
   .smv-dot[data-dot],
   .smv-rec::before { animation: none; }

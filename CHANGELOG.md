@@ -29,6 +29,10 @@ All notable changes to SimMirror are documented here. The format follows
   device needs is said there by itself, before anybody asks, and is set up in a dialog that can be closed while it goes
   on. A page opened with a link that was used, a daemon that stopped and another program on its port say so in the viewer
   as well. [What the viewer says](docs/what-the-viewer-says.md).
+- **On a phone and an iPad the viewer is made for a finger.** Each button is at least 44 px to press; a menu, a dialog and
+  the settings are sheets at the foot of a phone, drawn down to close; two fingers on the screen pinch the device, where
+  they moved one finger before, and never make the page larger; and a field's text is 16 px, or as large as
+  `--sim-mirror-font-size` says. [Under a finger](docs/embedding/web-component.md#what-stands-where).
 - A pinch that a device's connector cannot play is refused as *idb touches the screen with one finger at a time, so it
   cannot pinch or use two fingers*, without *The simulator did not take that* before it.
 - The viewer library is two scripts now: `dist/index.js` as before, and `dist/places.js`, which it loads the first time the

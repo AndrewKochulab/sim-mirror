@@ -20,7 +20,7 @@
  */
 import { TEXT_MAX_CHARS, type Capability, type ClientInput, type KeyName } from './protocol.generated'
 import type { ScreenCanvas } from './screen-canvas'
-import { createPinchTouch } from './pinch-touch'
+import { createPinchTouch, type At, type Two } from './pinch-touch'
 import { createWheelTouch } from './wheel-touch'
 
 /** The keys that reach the device by name, from `KeyboardEvent.key` to what the protocol calls them. */
@@ -69,6 +69,10 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
   }
   /** The pointer a touch is following; one finger at a time. */
   let finger: number | null = null
+  /** Where that finger is. */
+  let where = { nx: 0, ny: 0 }
+  /** Two fingers on a touch screen, by their pointers: they pinch. */
+  let pair: Map<number, At> | null = null
   let move: { nx: number; ny: number } | null = null
   /** A macOS app's wheel, waiting to be sent. */
   let wheel: { nx: number; ny: number; dy: number; dx: number } | null = null
@@ -125,6 +129,20 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
   /** Whether Safari's gesture events are saying the pinch under way: a wheel then says nothing more of it. */
   let gesturing = false
 
+  const spanOf = (two: Map<number, At>) => [...two.values()] as unknown as Two
+
+  /** A second finger on a touch screen: the first was never a press of its own, and the two pinch from where they are. */
+  function second(event: PointerEvent, at: At): void {
+    event.preventDefault()
+    if (!allows('input_multitouch')) return void onRefused?.(NO_PINCH)
+    if (typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId)
+    if (move) flushPointer()
+    pair = new Map([[finger!, where], [event.pointerId, at]])
+    finger = null
+    send({ type: 'touch', phase: 'cancel', ...where })
+    pinch.put(spanOf(pair))
+  }
+
   canvas.addEventListener('pointerdown', (event) => {
     if (event.button === 2 && !blocked() && allows('input_pointer')) {
       const at = screen.point(event)
@@ -132,9 +150,13 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
       event.preventDefault()
       return
     }
-    if (finger !== null || event.button !== 0 || blocked() || !allows('input_touch')) return
+    if (pair || event.button !== 0 || blocked() || !allows('input_touch')) return
     const at = screen.point(event)
     if (!at.inside) return
+    if (finger !== null) {
+      if (event.pointerType === 'touch') second(event, at)
+      return
+    }
     event.preventDefault()
     // Fingers the wheel or a pinch put down lift first: one gesture at a time.
     touchWheel.lift()
@@ -142,9 +164,15 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
     finger = event.pointerId
     if (typeof canvas.setPointerCapture === 'function') canvas.setPointerCapture(event.pointerId)
     canvas.focus()
-    deliver({ type: 'touch', phase: 'down', nx: share(at.nx), ny: share(at.ny) })
+    where = { nx: share(at.nx), ny: share(at.ny) }
+    deliver({ type: 'touch', phase: 'down', ...where })
   })
   canvas.addEventListener('pointermove', (event) => {
+    if (pair?.has(event.pointerId)) {
+      pair.set(event.pointerId, screen.point(event))
+      pinch.spread(spanOf(pair))
+      return
+    }
     if (finger === null && !blocked() && allows('input_pointer')) {
       const at = screen.point(event)
       if (at.inside) { hover = { nx: share(at.nx), ny: share(at.ny) }; schedule() }
@@ -152,10 +180,16 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
     }
     if (event.pointerId !== finger) return
     const at = screen.point(event)
-    move = { nx: share(at.nx), ny: share(at.ny) }
+    move = where = { nx: share(at.nx), ny: share(at.ny) }
     schedule()
   })
   const lift = (phase: 'up' | 'cancel') => (event: PointerEvent) => {
+    if (pair?.has(event.pointerId)) {
+      // One of two lifts: the pinch is over, and the other is no finger of its own.
+      pair = null
+      pinch.end()
+      return
+    }
     if (event.pointerId !== finger) return
     // A move still waiting is where the finger went before it lifted: it goes first.
     if (move) flushPointer()
@@ -175,7 +209,7 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
     if (event.ctrlKey) {
       // A pinch: never a zoom of the page over the screen, and two fingers on a device that takes them.
       if (at.inside || pinch.active) event.preventDefault()
-      if (gesturing || finger !== null || !allows('input_touch') || allows('input_pointer')) return
+      if (gesturing || pair || finger !== null || !allows('input_touch') || allows('input_pointer')) return
       touchWheel.lift()
       pinch.wheel(event, at)
       return
@@ -208,7 +242,7 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
     const at = over(event)
     if (at !== null && !at.inside) return
     event.preventDefault()
-    if (at === null || blocked() || finger !== null || !allows('input_touch') || allows('input_pointer')) return
+    if (at === null || blocked() || pair || finger !== null || !allows('input_touch') || allows('input_pointer')) return
     touchWheel.lift()
     gesturing = true
     pinch.start(at)
@@ -262,6 +296,7 @@ export function attachInput({ canvas, screen, send, allows, blocked, onUnsent, o
     flushTyped,
     releaseFinger() {
       finger = null
+      pair = null
       gesturing = false
       touchWheel.release()
       pinch.release()

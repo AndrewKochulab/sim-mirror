@@ -60,7 +60,7 @@ export function createDialog({ root, icon, layers, onClose }: DialogOptions): Di
   function draw({ title, help, body = '', buttons: next }: DialogContent): void {
     if (!popover.isOpen) return
     buttons = next
-    const markup = `<div class="smv-dialog-box"><h2 id="${id}">${escapeHTML(title)}</h2>`
+    const markup = `<div class="smv-dialog-box smv-sheet"><h2 id="${id}">${escapeHTML(title)}</h2>`
       + `<button type="button" class="smv-icon smv-dialog-cross" data-smv-dialog-close title="Close" aria-label="Close">${icon('close')}</button>`
       + `${help ? `<p>${escapeHTML(help)}</p>` : ''}${body}<div class="smv-dialog-ways">`
       + next.map(({ label, main, off }, at) =>

@@ -149,4 +149,26 @@ describe('a trackpad pinch as two fingers on the screen', () => {
     expect(pinch.active).toBe(false)
     pinch.destroy()
   })
+
+  it('moves the two fingers of a touch screen where they are, each at its own place', () => {
+    const { pinch, sent, onUnsent } = made()
+    const two = (phase: string, a: number[], b: number[]) =>
+      ({ type: 'multi_touch', phase, fingers: [{ nx: a[0], ny: a[1] }, { nx: b[0], ny: b[1] }] })
+    const at = (a: number[], b: number[]) => [{ nx: a[0], ny: a[1] }, { nx: b[0], ny: b[1] }] as const
+    // There is nothing to spread before two went down.
+    pinch.spread(at([0, 0], [1, 1]))
+    pinch.put(at([0.4, 0.5], [0.6, 0.52]))
+    pinch.scale(3)
+    pinch.spread(at([0.3, 0.4], [0.7, 0.6]))
+    vi.advanceTimersByTime(MOVE_MS)
+    // One that slides off the screen stays at its edge.
+    pinch.spread(at([-0.2, 0.31234], [0.8, 1.4]))
+    pinch.end()
+    expect(sent).toEqual([
+      two('down', [0.4, 0.5], [0.6, 0.52]), two('move', [0.3, 0.4], [0.7, 0.6]), two('move', [0, 0.3123], [0.8, 1]),
+      two('up', [0, 0.3123], [0.8, 1]),
+    ])
+    expect(pinch.active).toBe(false)
+    expect(onUnsent).not.toHaveBeenCalled()
+  })
 })
