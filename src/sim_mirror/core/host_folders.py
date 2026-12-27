@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Where a host that shares the daemon keeps its recordings, inside the person's recordings folder, and whether a path
-is in one of these: nobody but that host's own agents may name a file there."""
+is in what somebody else keeps, which no agent may name."""
 
 from __future__ import annotations
 
@@ -26,14 +26,24 @@ def host_named(folder: Path) -> tuple[str, str] | None:
     return (found[1], found[2]) if found else None
 
 
-def in_another_hosts(path: Path, own: Path) -> bool:
-    """Whether a path with every link followed is in a host's folder that is not `own`. Compared without regard to
+def in_a_hosts(path: Path, but: Path | None = None) -> bool:
+    """Whether a path with every link followed is in the folder of a host, other than `but`. Compared without regard to
     case, as a Mac's disk names files."""
-    parts, mine = _folded(path), _folded(own)
+    parts, mine = _folded(path), _folded(but) if but is not None else ()
     return any(
         name == HOSTS and _NAMED.match(host) and parts[: at + 2] != mine
         for at, (name, host) in enumerate(pairwise(parts))
     )
+
+
+def kept_for_others(path: Path, own: Path) -> bool:
+    """Whether a path with every link followed is in the recordings of somebody else than whose folder is `own`: another
+    host's, or, for a host, the person's folder that its own is in."""
+    if in_a_hosts(path, own):
+        return True
+    parts, mine = _folded(path), _folded(own)
+    persons = mine[:-2] if host_named(own) is not None and mine[-2] == HOSTS else None
+    return persons is not None and parts[: len(persons)] == persons and parts[: len(mine)] != mine
 
 
 def _folded(path: Path) -> tuple[str, ...]:

@@ -419,6 +419,12 @@ def create_app(daemon: Daemon, on_stopped: Callable[[], object] | None = None) -
         """The ids of a token about to be revoked and of every token it made, whose leases end with it."""
         return [record.id for record in daemon.tokens.records() if token_id in (record.id, record.host)]
 
+    @app.get(ADMIN + "/tokens/{token_id}/pages")
+    async def pages_of(token_id: str, request: Request) -> dict[str, Any]:
+        """How many pages a host opened are let in now: they end with the host, not with its token."""
+        admin(request)
+        return ok({"pages": daemon.viewers.of_host(token_id)})
+
     async def end_scopes_of(host: TokenRecord) -> None:
         manager = daemon.runtime.manager
         for instance in manager.instances():

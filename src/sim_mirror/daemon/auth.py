@@ -170,6 +170,9 @@ class TokenAuthenticator:
             raise Refused(401, AUTHENTICATION_REQUIRED)
         if record is None or record.kind == "agent" or not record.covers(scope.id):
             raise Refused(403, NOT_FOR_SCOPE)
+        # What a host made is good for the host's scopes, and for nobody's while the host is not there.
+        if record.host and record.host != self.host_of(scope.id):
+            raise Refused(403, NOT_FOR_SCOPE)
         return Person(scope)
 
     async def agent(self, request: Request) -> Caller:
