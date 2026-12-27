@@ -13,6 +13,7 @@
 - [Cursor](clients/cursor.md)
 - [Any other MCP client](clients/other-mcp.md)
 - [Agent skills](clients/skills.md) -- workflows, portable installation and updates
+- [Answers in fields](answers-in-fields.md) -- every tool's answer for a script to read, and the code of a refusal
 
 ## Use it with a real device or Android, and record
 

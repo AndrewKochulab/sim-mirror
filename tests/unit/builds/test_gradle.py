@@ -26,6 +26,7 @@ from sim_mirror.build.gradle import (
 from sim_mirror.build.runner import Build, BuildRefused, Runner
 from sim_mirror.build.source import Source
 from sim_mirror.build.stamp import APK_STAMP, apk_stamp
+from sim_mirror.build.xcresult import BuildSummary, SuiteSummary
 from sim_mirror.platform.adb import AdbError
 from sim_mirror.platform.java import Jdk
 from sim_mirror.platform.process import CANNOT_RUN
@@ -198,6 +199,7 @@ async def test_a_build_assembles_the_variant_with_the_jdk_and_sdk_and_reads_the_
     assert said[0] == "build ok · app (debug) · 0s · 0 errors, 0 warnings" and said[-1] == f"log {build.log}"
     assert build.app == rig.folder / "app/build/outputs/apk/debug/app-debug.apk" and build.bundle_id == EXAMPLE_PACKAGE
     assert build.log.read_text().startswith(f"source {rig.folder}")
+    assert isinstance(build.found, BuildSummary) and build.found.succeeded and build.found.errors == ()
 
 
 async def test_a_build_that_does_not_compile_answers_with_its_errors(rig: Rig) -> None:
@@ -210,6 +212,7 @@ async def test_a_build_that_does_not_compile_answers_with_its_errors(rig: Rig) -
         "error app/src/main/kotlin/dev/simmirror/example/MainActivity.kt:21:26 Initializer type mismatch: expected "
         "'Int', actual 'String'.",
     ]
+    assert isinstance(build.found, BuildSummary) and [issue.line for issue in build.found.errors] == [21]
     # A log that is gone says nothing but that Gradle failed.
     build.log.unlink()
     assert await rig.toolchain.results(build) == [
@@ -288,6 +291,7 @@ async def test_a_failing_test_is_placed_in_the_project_and_retried(rig: Rig) -> 
         "test FAILED · app (debug) · 1 passed, 1 failed, 0 skipped · 0s",
         f"fail {EXAMPLE_TEST}/addsAnItem app/src/androidTest/kotlin/MainActivityTest.kt:30 once (failed 2 times)",
     ]
+    assert isinstance(build.found, SuiteSummary) and [failure.attempts for failure in build.found.failures] == [2]
     assert sorted(path.name for path in build.bundle.iterdir()) == ["attempt-1", "attempt-2"]
 
 
@@ -316,9 +320,11 @@ async def test_tests_that_did_not_build_answer_with_the_compile_errors(rig: Rig)
         "test FAILED · app (debug) · the tests did not build · 0s · 1 error, 0 warnings",
         "error /x/MainActivityTest.kt:3:1 Unresolved reference 'onView'.",
     ]
+    assert isinstance(build.found, BuildSummary), "no test ran: what is wrong is the build"
     rig.gradle.then(Play())
     build, said = await rig.answer("test")
     assert build.state == "succeeded" and said[0] == "test ok · app (debug) · 0 passed, 0 failed, 0 skipped · 0s"
+    assert isinstance(build.found, SuiteSummary) and build.found.passed_count == 0
 
 
 async def test_results_an_earlier_run_left_are_not_read_as_this_ones(rig: Rig) -> None:

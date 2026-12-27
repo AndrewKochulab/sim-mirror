@@ -4,7 +4,8 @@
 Answered the way the relay reads them -- the manifest's ``tools`` and ``instructions``, and a call's MCP result -- not
 in the person routes' envelope. Who is calling is the host's `Authenticator` to answer (a scoped agent token, or a
 host's own session credential); its scope is the device it may touch. Whether the scope's agents may use their tools
-is read again on every request (`Runtime.refusal`), and a call's body is bounded.
+is read again on every request (`Runtime.refusal`), and a call's body is bounded. A call that says ``"fields": true``
+beside its name and arguments is answered in fields too (`Runtime.call`).
 """
 
 from __future__ import annotations
@@ -49,6 +50,6 @@ def create_agent_router(runtime: RuntimeSource, auth: Authenticator) -> APIRoute
             body = None
         if not isinstance(body, dict):
             return text(f"a call is a JSON object of at most {BODY_MAX // 1024} KB", error=True)
-        return await current.call(caller, body.get("name"), body.get("arguments"))
+        return await current.call(caller, body.get("name"), body.get("arguments"), fields=body.get("fields") is True)
 
     return router

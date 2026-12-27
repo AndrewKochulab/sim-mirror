@@ -53,6 +53,7 @@ from sim_mirror.core.manager import DeviceManager, SimulatorUnavailable
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.identifiers import is_device_udid
 from sim_mirror.protocol import DeviceKind
+from sim_mirror.tools.answers import build_fields
 from sim_mirror.tools.context import Tool, ToolContext, flag_arg, make_tool, ready_device, whole_arg
 from sim_mirror.tools.results import Result, ToolRefused, text
 from sim_mirror.tools.schemas import (
@@ -69,13 +70,13 @@ NEEDS = (Capability.LIFECYCLE, Capability.APP_INSTALL, Capability.APP_LAUNCH)
 def _builds(ctx: ToolContext) -> tuple[BuildRunner, Path]:
     """The build runner and the build folder -- or why this scope builds nothing now."""
     if not ctx.config.build_tools:
-        raise ToolRefused(ctx.copy.build_tools_off())
+        raise ToolRefused(ctx.copy.build_tools_off(), "not_allowed")
     if not ctx.shells_allowed:
-        raise ToolRefused(ctx.copy.shells_not_allowed())
+        raise ToolRefused(ctx.copy.shells_not_allowed(), "not_allowed")
     if ctx.builds is None:
-        raise ToolRefused("The build runner is not running.")
+        raise ToolRefused("The build runner is not running.", "unavailable")
     if ctx.folder is None:
-        raise ToolRefused(ctx.copy.no_build_folder())
+        raise ToolRefused(ctx.copy.no_build_folder(), "not_allowed")
     return ctx.builds, ctx.folder
 
 
@@ -91,7 +92,7 @@ def _named_folder(value: object, home: Path) -> Path:
             "folder of another checkout of its repository, such as a git worktree"
         )
     if not chosen.is_dir():
-        raise ToolRefused(f"{chosen} is not a folder")
+        raise ToolRefused(f"{chosen} is not a folder", "not_found")
     return chosen
 
 
@@ -151,7 +152,8 @@ async def _derived(
             await asyncio.to_thread(mark, derived, top)
         except OSError as exc:
             raise ToolRefused(
-                f"could not make {derived}, the DerivedData folder of {top}: {exc.strerror or exc}"
+                f"could not make {derived}, the DerivedData folder of {top}: {exc.strerror or exc}",
+                "failed",
             ) from exc
     return derived
 
@@ -262,7 +264,7 @@ async def _elsewhere(
     try:
         listed = await ctx.manager.devices(ctx.scope)
     except SimulatorUnavailable as exc:
-        raise ToolRefused(str(exc)) from exc
+        raise ToolRefused(str(exc), "unavailable") from exc
     toolchain = runner.toolchain(own_kind)
     # Gradle runs tests only on a device that is running: one it can reach through adb.
     choices = [
@@ -279,21 +281,22 @@ async def _elsewhere(
     device = "device" if choice["kind"] == "android" else "simulator"
     running = ctx.manager.running(udid)
     if running is not None and ctx.scope.id not in running.scopes:
-        raise BuildRefused(f"{named} is another {noun}'s {device} here; name one nobody is using")
+        raise BuildRefused(f"{named} is another {noun}'s {device} here; name one nobody is using", "held")
     # One of this scope's devices is free to use once the agent working on it has gone quiet.
     working = ctx.others_on(udid)
     if working:
         quiet = ctx.selections_quiet(working[0])
         raise BuildRefused(
-            f"{named} is the {device} {working[0].title} works on (last call {quiet} s ago); name one nobody is using"
+            f"{named} is the {device} {working[0].title} works on (last call {quiet} s ago); name one nobody is using",
+            "held",
         )
     if running is not None and running.busy:
-        raise BuildRefused(f"{named} is busy: {running.busy}; name another {device}")
+        raise BuildRefused(f"{named} is busy: {running.busy}; name another {device}", "busy")
     if any(build.udid == udid and build.scope.id != ctx.scope.id for build in runner.runs()):
-        raise BuildRefused(f"another {noun}'s tests are running on {named}; name another {device}")
+        raise BuildRefused(f"another {noun}'s tests are running on {named}; name another {device}", "held")
     claim = await ctx.manager.holder(udid)
     if claim is not None:
-        raise BuildRefused(ctx.copy.claimed_of_kind(claim.owner, claim.pid, choice["kind"]))
+        raise BuildRefused(ctx.copy.claimed_of_kind(claim.owner, claim.pid, choice["kind"]), "held")
     return udid, named, choice["kind"]
 
 
@@ -310,7 +313,7 @@ async def _run(args: dict[str, Any], ctx: ToolContext, kind: str) -> Result:
     runner, home = _builds(ctx)
     wait_s = whole_arg(args.get("wait_s"), BUILD_WAIT_S, BUILD_WAIT_BOUNDS, "wait_s")
     if args.get("build_id") is not None:
-        return await _result(runner, ctx.scope.id, args["build_id"], wait_s)
+        return await _result(runner, ctx, args["build_id"], wait_s)
     folder, notes = working_folder(args, ctx, home)
     config = ctx.settings_for(folder) if ctx.settings_for is not None and folder != home else ctx.config
     if kind == "build" and args.get("destination") is not None:
@@ -371,16 +374,18 @@ async def _run(args: dict[str, Any], ctx: ToolContext, kind: str) -> Result:
     if held:
         assert target is not None
         _keep_busy(ctx.manager, target, build)
-    return await _result(runner, ctx.scope.id, build.id, wait_s, notes)
+    return await _result(runner, ctx, build.id, wait_s, notes)
 
 
 async def _result(
-    runner: BuildRunner, scope_id: str, build_id: object, wait_s: float, notes: Sequence[str] = ()
+    runner: BuildRunner, ctx: ToolContext, build_id: object, wait_s: float, notes: Sequence[str] = ()
 ) -> Result:
-    answer, data = await runner.report(scope_id, build_id, wait_s)
+    answer, data = await runner.report(ctx.scope.id, build_id, wait_s)
     failed = data["state"] != "running" and (
         data["state"] != "succeeded" or (data["kind"] == "build" and not data["launched"])
     )
+    if ctx.fields:
+        data |= build_fields(runner.known(data["build_id"])) | {"notes": list(notes)}
     return text("\n".join([*notes, answer]), error=failed, data=data)
 
 

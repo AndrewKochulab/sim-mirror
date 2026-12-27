@@ -26,6 +26,10 @@ All notable changes to SimMirror are documented here. The format follows
 - In the viewer: more than one device open at once; where a device believes it is -- a place, a way, or none -- from the
   bar; what is copied on this computer pasted into the device; a device drawn larger than the room; a mark where a
   finger pressed, swept or pinched; and the arrow keys through the tabs, the bar and each menu.
+- Every agent tool can answer in fields beside its text, for a script: `sim-mirror mcp --fields`, `"fields": true` over
+  HTTP, or `runtime.call(..., fields=True)`. A screen with its elements, each step played, what a build or a test run
+  found, and for a refusal a code that stays when its words change. Nobody who does not ask sees a difference
+  ([answers in fields](docs/answers-in-fields.md)).
 - `viewer.appearance`: `auto` (the default), `dark` or `light`. The viewer changes at once, without a new connection.
 - More of the look can be set from a page: `--sim-mirror-ground`, `lift`, `hover`, `field`, `border-subtle`,
   `border-strong`, `text-quiet`, `text-off`, `accent-text`, `focus`, `shadow`, `font-mono`, `font-size-small`,
