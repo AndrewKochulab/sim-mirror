@@ -265,9 +265,8 @@ export function createRecordingControl(options: RecordingControlOptions): Record
     const target = (event.target as HTMLElement).closest<HTMLElement>('[data-smv-size]')
     if (!target) return
     size = target.dataset.smvSize as RecordingSize
-    menu.close('api')
     paint()
-    sizeToggle.focus()
+    menu.close('chosen')
   }
   button.addEventListener('click', onButton)
   sizeToggle.addEventListener('click', onToggle)

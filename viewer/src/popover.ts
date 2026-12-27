@@ -12,8 +12,9 @@
  * capture phase on the viewer's root, before the screen's own handler, which keeps every key it sees from the page.
  */
 
-/** Why an open popover closed. Escape gives focus back to the toggle; the others leave it where the person put it. */
-export type DismissReason = 'escape' | 'outside' | 'tab' | 'toggle' | 'api'
+/** Why an open popover closed. Escape, and a row chosen, give focus back to the button that opened it; the others leave it
+ * where the person put it. */
+export type DismissReason = 'escape' | 'chosen' | 'outside' | 'tab' | 'toggle' | 'api'
 
 /** What is open over the screen right now. */
 export interface Layers {
@@ -145,7 +146,7 @@ export function createPopover(
     panel.hidden = true
     from.setAttribute('aria-expanded', 'false')
     layers.remove(popover)
-    if (reason === 'escape') from.focus()
+    if (reason === 'escape' || reason === 'chosen') from.focus()
     onClose?.(reason)
   }
 

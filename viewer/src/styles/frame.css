@@ -317,6 +317,15 @@
   font-weight: var(--smv-weight-strong);
 }
 
+/* What the agent does is said once: at its pointer while that is there, and to assistive technology here. */
+.smv:has(.ac:not([hidden]) .ac-pointer:not([hidden])) .smv-agent-activity {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 @keyframes smv-beat {
   50% { opacity: 0.35; }
 }

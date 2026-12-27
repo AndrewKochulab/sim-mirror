@@ -43,6 +43,7 @@ export interface OpenDevices {
   pick(udid: string): Promise<void>
   /** Show the device open as this one: by UDID, or -- with null -- the scope's own. */
   show(pin: string | null): Promise<void>
+  /** Close one of several: the last one stays. */
   close(pin: string | null): void
   /** Make this device the scope's own: the views following the scope's own come to it, and its agents working on the old
    * one with them. */
@@ -56,6 +57,15 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
   let pinned: string | null = use ? options.device ?? null : null
   let own: string | null = null
   let all: OpenDevice[] = [opened(pinned, null)]
+  let listed: readonly DeviceChoice[] = []
+  /** The device last on the screen, while the view goes to another: it says nothing of the one it goes to. */
+  let left: Device | null = null
+
+  /** What the list of devices says of one that was not seen yet. */
+  function described(device: OpenDevice, udid: string | null): OpenDevice {
+    const choice = listed.find((one) => one.udid === udid)
+    return choice ? { ...device, udid, name: choice.name, kind: choice.kind } : device
+  }
 
   const at = (pin: string | null) => all.findIndex((device) => device.pin === pin)
 
@@ -72,6 +82,7 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
   }
 
   async function connect(): Promise<void> {
+    left = stream.device
     stream.close()
     status.say('Switching devices…')
     await stream.connect()
@@ -80,7 +91,7 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
   async function show(pin: string | null): Promise<void> {
     const here = stream.device?.udid
     if (pin !== null && pin === pinned && pin === here) return
-    if (at(pin) < 0) all = [...all, opened(pin, null)]
+    if (at(pin) < 0) all = [...all, described(opened(pin, null), pin)]
     pinned = pin
     onChange()
     await use!(pin)
@@ -91,6 +102,8 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
   }
 
   function stands(device: Device | null): void {
+    // A tab of one device says nothing of another, whatever the server answers it with.
+    if (device && (device === left || (pinned !== null && device.udid !== pinned))) return onChange()
     if (device) {
       // One that is open twice -- the scope's own, and by itself -- stays as the one shown.
       all = all.filter((other) => other.pin === pinned || other.udid !== device.udid)
@@ -120,16 +133,14 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
       const listing = transport.devices()
       // Which device is the scope's own, for a view that can show another: an older server does not say.
       const standing = use ? transport.status().catch(() => null) : null
-      const choices = await listing
+      listed = await listing
       own = (await standing)?.default_udid ?? null
       all = all.map((device) => {
         // One that follows the scope's own while another is shown is whichever that now is.
-        const udid = device.pin === null && pinned !== null ? own ?? device.udid : device.udid
-        const choice = choices.find((one) => one.udid === udid)
-        return choice ? { ...device, udid, name: choice.name, kind: choice.kind } : device
+        return described(device, device.pin === null && pinned !== null ? own ?? device.udid : device.udid)
       })
       onChange()
-      return choices
+      return [...listed]
     },
     async pick(udid) {
       if (use) return show((all.find((device) => device.udid === udid && device.pin !== pinned) ?? { pin: udid }).pin)
@@ -139,7 +150,6 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
     show,
     close(pin) {
       const from = at(pin)
-      if (from < 0 || all.length === 1) return
       all = all.filter((device) => device.pin !== pin)
       if (pin === pinned) void show(all[Math.min(from, all.length - 1)].pin)
       else onChange()

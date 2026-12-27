@@ -145,7 +145,9 @@ export function createControls(options: ControlsOptions): Controls {
   const picker = createPopover({
     root: el, toggle: button('devices'), panel: menus.picker, layers, onClose: () => { menus.picker.innerHTML = '' },
   })
-  const more = createPopover({ root: el, toggle: button('more'), panel: menus.more, layers })
+  const more = createPopover({
+    root: el, toggle: button('more'), panel: menus.more, layers, onClose: () => { menus.more.innerHTML = '' },
+  })
 
   /** Fill the open list of devices, or say why there is none. */
   async function list(): Promise<void> {
@@ -238,8 +240,12 @@ export function createControls(options: ControlsOptions): Controls {
       more.place()
       more.focusItem('first')
     },
-    settings: (from) => void settings?.toggle(from),
+    settings(from) {
+      picker.close('toggle')
+      void settings?.toggle(from)
+    },
     mode() {
+      picker.close('toggle')
       const kind = stream.device?.kind
       if (kind !== undefined && kind !== 'simulator' && touchSetup) void touchSetup.open()
       // Where what would let the device be touched is set.
@@ -262,9 +268,9 @@ export function createControls(options: ControlsOptions): Controls {
     const { smv: action, smvUdid: udid } = target.dataset
     // What a row behind the dots opens stands at the dots, which are still there when the row is not.
     const behind = menus.more.contains(target)
-    if (behind) more.close('api')
+    if (behind) more.close('chosen')
     if (udid !== undefined) {
-      picker.close('api')
+      picker.close('chosen')
       void open.pick(udid)
     } else if (action !== undefined && PRESSED.has(action)) {
       stream.send({ type: 'button', name: action as PanelButton })
@@ -284,7 +290,7 @@ export function createControls(options: ControlsOptions): Controls {
       ...state,
       buttons: pressable(state).more,
       menus: { display: display?.offered ?? false, where: where?.offered ?? false, settings: settings !== null },
-      turn: calls.turn !== undefined && button('turn').hidden,
+      turn: calls.turn !== undefined && button('turn').hasAttribute('hidden'),
       clipboard: typeof navigator.clipboard?.readText === 'function',
       tab: open.many ? { pinned: open.pinned, own: open.own } : null,
       place: placement === 'page' || !options.onPlace ? null : placement === 'dock' ? 'window' : 'dock',

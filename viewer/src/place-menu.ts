@@ -63,7 +63,7 @@ export function createPlaceMenu(options: PlaceMenuOptions): PlaceMenu {
   }
 
   async function choose(id: string): Promise<void> {
-    menu.close('api')
+    menu.close('chosen')
     try {
       note.sayText(await options.changeDevice(changeOf(id)))
       chosen = id
@@ -80,8 +80,9 @@ export function createPlaceMenu(options: PlaceMenuOptions): PlaceMenu {
     menu.focusItem('checked')
   }
   const onPanel = (event: Event) => {
-    const target = (event.target as HTMLElement).closest<HTMLElement>('[data-smv-where]')
-    if (target) void choose(target.dataset.smvWhere!)
+    // Beside every row it is the menu itself, which names no place.
+    const id = (event.target as HTMLElement).closest<HTMLElement>('[data-smv-where]')!.dataset.smvWhere
+    if (id) void choose(id)
   }
   panel.addEventListener('click', onPanel)
 

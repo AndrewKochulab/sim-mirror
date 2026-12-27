@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeSocket } from '../test-support/fake-socket'
 import { settingsView } from '../test-support/settings'
 import {
-  CLOCK, DEVICE, FULL, HELLO, VIEW_ONLY, flush, live, said, setup, socket,
+  CLOCK, DEVICE, FULL, HELLO, VIEW_ONLY, behind, flush, heads, live, said, setup, socket,
 } from '../test-support/viewer-harness'
 import { TEXT_SIZES, createDisplayMenu } from './display-menu'
 import { createNote } from './note'
@@ -58,38 +58,34 @@ describe('the picker', () => {
     $<HTMLButtonElement>('[data-smv="devices"]').click()
     await flush()
     const picker = $<HTMLElement>('[data-smv-picker]')
-    expect([...picker.querySelectorAll('.smv-picker-group')].map((group) => group.textContent))
-      .toEqual(['Simulators', 'iPhones and iPads'])
+    expect(heads(picker)).toEqual(['Devices on this Mac', 'Simulators', 'iPhone and iPad'])
     const rows = [...picker.querySelectorAll<HTMLButtonElement>('[data-smv-udid]')]
     expect(rows.map((row) => row.querySelector('span')!.textContent)).toEqual([
-      'iOS 26.5', 'iOS 26.3 · iPhone 14 Pro · USB', 'iOS 27.0 · Wi-Fi · Locked', 'iPadOS 18 · Not connected · Not connected',
+      'iOS 26.5', 'iOS 26.3 · iPhone 14 Pro, USB', 'iOS 27.0, Wi-Fi, Locked', 'iPadOS 18, Not connected',
     ])
     expect(rows[3].getAttribute('aria-disabled')).toBe('true')
-    expect(rows[3].title).toBe('Not connected')
-    expect(picker.querySelector('[data-smv="shutdown"]')).not.toBeNull()
     rows[3].click()
     await flush()
     expect(transport.choose).not.toHaveBeenCalled()
     expect(picker.hidden).toBe(false)
   })
 
-  it('lists one kind without a heading, and a real device is let go -- never shut down', async () => {
+  it('lists only the kinds there are, and a real device is let go -- never shut down', async () => {
     const phones = choices.filter((choice) => choice.kind === 'physical')
-    const { $, transport } = await live({ transport: { devices: vi.fn(async () => phones) } })
+    const { $, view, transport } = await live({ transport: { devices: vi.fn(async () => phones) } })
     socket().message({ type: 'status', ...PHONE })
     $<HTMLButtonElement>('[data-smv="devices"]').click()
     await flush()
-    const picker = $<HTMLElement>('[data-smv-picker]')
-    expect(picker.querySelector('.smv-picker-group')).toBeNull()
-    expect(picker.querySelector('[data-smv="shutdown"]')).toBeNull()
-    $<HTMLButtonElement>('[data-smv="stop"]').click()
+    expect(heads($<HTMLElement>('[data-smv-picker]'))).toEqual(['Devices on this Mac', 'iPhone and iPad'])
+    expect(behind(view, 'shutdown')).toBeNull()
+    behind(view, 'stop')!.click()
     expect(transport.stop).toHaveBeenCalledWith(false)
   })
 
   it('says a real device is let go as it was', async () => {
-    const { $, view } = await live()
+    const { view } = await live()
     socket().message({ type: 'status', ...PHONE })
-    $<HTMLButtonElement>('[data-smv="stop"]').click()
+    behind(view, 'stop')!.click()
     expect(said(view)).toContain('The device is let go, as it was.')
   })
 })
@@ -97,13 +93,14 @@ describe('the picker', () => {
 describe('a real device in the bar', () => {
   it('is named a real device, with how it is connected, and a stopped one is a device', async () => {
     const { $, view } = await live()
-    const kind = $<HTMLElement>('[data-smv-kind]')
-    expect(kind.hidden).toBe(true)
+    const what = $<HTMLElement>('[data-smv-what]')
+    expect(what.textContent).toBe(`${DEVICE.runtime}, simulator`)
     socket().message({ type: 'status', ...PHONE })
-    expect(kind.hidden).toBe(false)
-    expect(kind.textContent).toBe('Real device · USB')
+    expect(what.textContent).toBe(`${PHONE.runtime}, on USB`)
     socket().message({ type: 'status', ...PHONE, connection: 'network' })
-    expect(kind.textContent).toBe('Real device · Wi-Fi')
+    expect(what.textContent).toBe(`${PHONE.runtime}, on Wi-Fi`)
+    socket().message({ type: 'status', ...PHONE, connection: null })
+    expect(what.textContent).toBe(`${PHONE.runtime}, not connected`)
     socket().message({ type: 'status', ...PHONE, state: 'failed', reason: null })
     expect(said(view)).toContain('The device could not start.')
     socket().message({ type: 'status', ...PHONE, state: 'stalled', reason: null })
@@ -111,10 +108,8 @@ describe('a real device in the bar', () => {
     socket().message({ type: 'status', ...PHONE, state: 'stopped' })
     expect(said(view)).toContain('The device is stopped.')
     expect($<HTMLButtonElement>('[data-smv-empty] [data-smv="start"]').textContent).toBe('Show the device')
-    expect($<HTMLButtonElement>('[data-smv="stop"]').title).toBe('Let the device go')
     socket().message({ type: 'status', ...DEVICE, state: 'stopped' })
     expect($<HTMLButtonElement>('[data-smv-empty] [data-smv="start"]').textContent).toBe('Start the simulator')
-    expect($<HTMLButtonElement>('[data-smv="stop"]').title).toBe('Let the simulator go')
   })
 
   it('opens the settings where what would let it be touched is set, from the view-only badge', async () => {
@@ -188,11 +183,12 @@ describe('recording', () => {
     const panel = $<HTMLElement>('[data-smv-record-size]')
     const row = (id: string) => panel.querySelector<HTMLButtonElement>(`[data-smv-size="${id}"]`)!
     expect(toggle.hidden).toBe(false)
-    expect([toggle.getAttribute('aria-label'), toggle.textContent]).toEqual(['Recording size: Full size', ''])
+    expect([toggle.getAttribute('aria-label'), toggle.textContent]).toEqual(['How it is recorded', ''])
     toggle.click()
     expect([panel.hidden, toggle.getAttribute('aria-expanded')]).toEqual([false, 'true'])
     expect([...panel.querySelectorAll('[role="menuitemradio"]')].map((item) => item.textContent)).toEqual([
-      'Full sizeAs the settings say', 'For a pull requestMP4, 450 wide', 'BothFull size, and a copy for a pull request',
+      'As the settings sayMP4, the size of the screen', 'For a pull requestMP4, 450 wide',
+      'BothThe whole one, and a small copy',
     ])
     expect(row('full').getAttribute('aria-checked')).toBe('true')
     expect(panel.ownerDocument.activeElement).toBe(row('full'))
@@ -202,8 +198,8 @@ describe('recording', () => {
     panel.click()
     expect(panel.hidden).toBe(false)
     row('both').click()
-    expect([panel.hidden, toggle.textContent, toggle.title]).toEqual([true, '+PR', 'Recording size: Both'])
-    expect(button.title).toBe('Record the screen, with a copy for a pull request')
+    expect([panel.hidden, toggle.textContent, toggle.title]).toEqual([true, '+PR', 'How it is recorded: both'])
+    expect(button.title).toBe('Record: both')
     expect(panel.ownerDocument.activeElement).toBe(toggle)
     button.click()
     await flush()
@@ -225,7 +221,7 @@ describe('recording', () => {
     toggle.click()
     expect(panel.ownerDocument.activeElement).toBe(row('both'))
     row('pr').click()
-    expect([toggle.textContent, button.title]).toEqual(['PR', 'Record the screen for a pull request'])
+    expect([toggle.textContent, button.title]).toEqual(['PR', 'Record: for a pull request'])
     button.click()
     await flush()
     expect(calls.startRecording).toHaveBeenLastCalledWith(undefined, { preset: 'pr' })
@@ -300,15 +296,15 @@ describe('recording', () => {
     const button = $<HTMLButtonElement>('[data-smv="record"]')
     const clock = $<HTMLElement>('[data-smv-rec]')
     expect(button.hidden).toBe(false)
-    expect(button.title).toBe('Record the screen')
+    expect(button.title).toBe('Record: as the settings say')
     button.click()
     await flush()
     expect(calls.startRecording).toHaveBeenCalledOnce()
     expect(button.getAttribute('aria-pressed')).toBe('true')
-    expect(button.title).toBe('Stop recording (started by person)')
-    expect(clock.textContent).toBe('REC 0:00')
+    expect(button.title).toBe('Stop recording, which person started')
+    expect(clock.textContent).toBe('0:00')
     vi.advanceTimersByTime(72_000)
-    expect(clock.textContent).toBe('REC 1:12')
+    expect(clock.textContent).toBe('1:12')
     button.click()
     await flush()
     const note = $<HTMLElement>('[data-smv-note]')
@@ -340,7 +336,7 @@ describe('recording', () => {
     const button = $<HTMLButtonElement>('[data-smv="record"]')
     const note = $<HTMLElement>('[data-smv-note]')
     socket().message({ type: 'status', ...DEVICE, recording: { ...UNDER_WAY, by: 'Claude · notes' } })
-    expect(button.title).toBe('Stop recording (started by Claude · notes)')
+    expect(button.title).toBe('Stop recording, which Claude · notes started')
     socket().message({ type: 'status', ...DEVICE, recording: { ...UNDER_WAY, by: 'Claude · notes' } })
     button.click()
     await flush()
@@ -426,8 +422,7 @@ describe('the Display menu', () => {
     expect(simulator.toggle.hidden).toBe(false)
     expect(simulator.row('motion')).toBeNull()
     expect([...simulator.panel.querySelectorAll('[data-smv-display]')].map((row) => row.textContent))
-      .toEqual(['Demo status bar', 'Larger text', 'Smaller text', 'Increase contrast'])
-    expect(simulator.panel.textContent).toContain('Text: large')
+      .toEqual(['Demo status bar', 'Larger textNow large', 'Smaller text', 'More contrast'])
     simulator.toggle.click()
     expect(simulator.panel.hidden).toBe(true)
   })
@@ -442,16 +437,18 @@ describe('the Display menu', () => {
     await flush()
     expect(calls.changeDevice).toHaveBeenLastCalledWith({ action: 'status_bar', preset: 'clear' })
     for (let step = 0; step < TEXT_SIZES.length; step++) {
-      row('larger')?.click()
+      row('larger')!.click()
       await flush()
     }
-    expect(row('larger')).toBeNull()
-    expect(panel.textContent).toContain('Text: extra extra extra large')
+    // The largest there is: the row stays, for whoever walks there, and says why it does nothing.
+    expect(row('larger')!.getAttribute('aria-disabled')).toBe('true')
+    expect(panel.textContent).toContain('Now extra extra extra large')
+    expect(calls.changeDevice).toHaveBeenCalledTimes(2 + TEXT_SIZES.length - 1 - TEXT_SIZES.indexOf('large'))
     for (let step = 0; step < TEXT_SIZES.length; step++) {
-      row('smaller')?.click()
+      row('smaller')!.click()
       await flush()
     }
-    expect(row('smaller')).toBeNull()
+    expect(row('smaller')!.getAttribute('aria-disabled')).toBe('true')
     expect(calls.changeDevice).toHaveBeenLastCalledWith({ action: 'text_size', size: 'extra-small' })
     row('contrast')!.click()
     await flush()
@@ -502,8 +499,10 @@ describe('the Display menu, on its own', () => {
     document.body.append(root)
     const changeDevice = vi.fn(async () => 'done')
     const made = createDisplayMenu({
-      root, toggle, panel, layers: createLayers(), note: createNote(noteEl, lucideSvg), changeDevice,
+      root, toggle, panel, layers: createLayers(), note: createNote(noteEl, lucideSvg), icon: lucideSvg,
+      changeDevice,
     })
+    toggle.addEventListener('click', () => made.open())
     return { made, toggle, panel, changeDevice }
   }
 
@@ -518,7 +517,7 @@ describe('the Display menu, on its own', () => {
       .toEqual(['larger', 'smaller', 'contrast', 'motion'])
     panel.append(stale)
     stale.click()
-    panel.querySelector<HTMLElement>('.smv-picker-note')!.click()
+    panel.querySelector<HTMLElement>('.smv-menu-head')!.click()
     await flush()
     expect(changeDevice).not.toHaveBeenCalled()
     made.destroy()

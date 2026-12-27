@@ -4,11 +4,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { FakeSocket } from '../test-support/fake-socket'
-import { CLOCK, DEVICE, flush, hear, live, setup, socket, started } from '../test-support/viewer-harness'
+import { CLOCK, DEVICE, behind, flush, hear, live, setup, socket, started } from '../test-support/viewer-harness'
 import { createHttpTransport } from './http-transport'
 import { CLOSE_RESTARTING, type DeviceChoice } from './protocol.generated'
 import { createViewer } from './viewer'
-import { pickerMarkup } from './viewer-controls'
+import { pickerMarkup } from './device-picker'
+import { lucideSvg } from './icons'
 import { RECONNECT_MS } from './viewer-stream'
 
 const SECOND = { ...DEVICE, udid: 'U2', name: 'iPhone Air' }
@@ -47,10 +48,10 @@ describe('the picker of a view that can show any device', () => {
     const { view, transport, $ } = await live({ transport: own, onDevice })
     const first = socket()
     await open($)
-    const picker = $('[data-smv-picker]')
-    expect(picker.querySelector('.smv-picker-group')!.textContent).toBe('Show in this tab')
-    expect(picker.querySelector('[data-smv="use-for-project"]')).toBeNull()
-    expect(picker.querySelector('[data-smv="follow"]')).toBeNull()
+    $<HTMLButtonElement>('[data-smv="devices"]').click()
+    expect(behind(view, 'use-for-project')).toBeNull()
+    expect(behind(view, 'follow')).toBeNull()
+    await open($)
     view.el.querySelector<HTMLButtonElement>('[data-smv-udid="U2"]')!.click()
     await flush()
     expect(own.use).toHaveBeenCalledWith('U2')
@@ -88,8 +89,8 @@ describe('the picker of a view that can show any device', () => {
     await open($)
     const picker = $('[data-smv-picker]')
     expect(picker.querySelector('[aria-checked="true"]')!.getAttribute('data-smv-udid')).toBe('U2')
-    expect(picker.querySelector('[data-smv="follow"]')!.textContent).toBe('Follow the project')
-    picker.querySelector<HTMLButtonElement>('[data-smv="use-for-project"]')!.click()
+    expect(behind(view, 'follow')!.textContent).toBe('Follow the projectShow the device it uses')
+    behind(view, 'use-for-project')!.click()
     await flush()
     expect(merged.choose).toHaveBeenCalledWith('U2')
     // The device it shows is the project's own now: following the project, it stays on its screen.
@@ -107,7 +108,7 @@ describe('the picker of a view that can show any device', () => {
     hear(undefined, SECOND)
     const first = socket()
     await open($)
-    $('[data-smv-picker]').querySelector<HTMLButtonElement>('[data-smv="follow"]')!.click()
+    behind(view, 'follow')!.click()
     await flush()
     expect([transport.use.mock.lastCall, onDevice.mock.lastCall]).toEqual([[null], [null]])
     expect(first.closed).toBe(true)
@@ -121,15 +122,13 @@ describe('the picker of a view that can show any device', () => {
     const own = { ...tabs(), status, choose }
     const { view, $ } = await live({ transport: own })
     for (const said of ['That simulator does not exist on this Mac.', 'That device could not be used.']) {
-      await open($)
-      $('[data-smv-picker]').querySelector<HTMLButtonElement>('[data-smv="use-for-project"]')!.click()
+      behind(view, 'use-for-project')!.click()
       await flush()
       expect($('[data-smv-note]').textContent).toContain(said)
     }
     expect(choose).toHaveBeenCalledWith('U1')
     choose.mockResolvedValueOnce(undefined)
-    await open($)
-    $('[data-smv-picker]').querySelector<HTMLButtonElement>('[data-smv="use-for-project"]')!.click()
+    behind(view, 'use-for-project')!.click()
     await flush()
     expect(choose).toHaveBeenCalledTimes(3)
     // A view following the project has nothing to follow again, and is told nothing.
@@ -144,15 +143,15 @@ describe('the picker of a view that can show any device', () => {
     await flush()
     hear(undefined, SECOND)
     await open($)
-    $('[data-smv-picker]').querySelector<HTMLButtonElement>('[data-smv="follow"]')!.click()
+    behind(view, 'follow')!.click()
     await flush()
     expect(transport.start).toHaveBeenCalledTimes(2)
   })
 
   it('picks the scope’s own device through a transport that cannot show another, as it always did', async () => {
     const { view, transport, $ } = await live({ device: 'U2' })
+    expect([behind(view, 'follow'), behind(view, 'use-for-project')]).toEqual([null, null])
     await open($)
-    expect($('[data-smv-picker]').querySelector('.smv-picker-group')).toBeNull()
     view.el.querySelector<HTMLButtonElement>('[data-smv-udid="U2"]')!.click()
     await flush()
     expect(transport.choose).toHaveBeenCalledWith('U2')
@@ -166,15 +165,13 @@ describe('the picker of a view that can show any device', () => {
     }) as DeviceChoice
     const markup = pickerMarkup([
       choice('U1', [{ key: 'a', title: 'Codex' }, { key: 'b', title: 'Claude <Code>' }]), choice('U2', []), choice('U3'),
-    ], DEVICE, { pinned: null, own: 'U1' })
+    ], DEVICE, lucideSvg)
     const rows = new DOMParser().parseFromString(markup, 'text/html').querySelectorAll('[data-smv-udid]')
     expect([...rows].map((row) => row.querySelector('span')!.textContent)).toEqual([
-      'iOS 26.5 · used by Codex, Claude <Code>', 'iOS 26.5', 'iOS 26.5',
+      'iOS 26.5, Codex works on it, Claude <Code> works on it', 'iOS 26.5', 'iOS 26.5',
     ])
-    expect(pickerMarkup([], DEVICE, { pinned: 'U1', own: 'U1' }))
-      .toBe('<p class="smv-picker-note">No simulators or devices on this Mac.</p>'
-        + '<button type="button" role="menuitem" data-smv="follow">Follow the project</button>'
-        + '<button type="button" role="menuitem" data-smv="shutdown">Shut down this device</button>')
+    expect(new DOMParser().parseFromString(pickerMarkup([], DEVICE, lucideSvg), 'text/html').body.textContent)
+      .toBe('No simulators or devices on this Mac.Look again')
   })
 })
 

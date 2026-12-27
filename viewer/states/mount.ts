@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Draw one state into an element, with the viewer's own code, and press what it says was pressed. */
+import { createHand } from '../src/hand'
 import { createViewer, type ViewHandle } from '../src/viewer'
 import { createStandIn, StandInSocket, type StandIn } from './stand-in'
 import { SIZES, type Form, type Look, type State } from './state'
@@ -18,18 +19,18 @@ const LOOK_AGAIN_MS = 10
 
 const wait = (ms: number) => new Promise<void>((done) => { setTimeout(done, ms) })
 
-/** The button called this, where a person could press it. */
-function named(root: ParentNode, name: string): HTMLElement | undefined {
+/** The button called one of these, where a person could press it. */
+function named(root: ParentNode, names: readonly string[]): HTMLElement | undefined {
   return [...root.querySelectorAll<HTMLElement>('button, a[href], [role^="menuitem"]')].find((one) => {
     if (one.closest('[hidden]')) return false
-    const words = one.getAttribute('aria-label') ?? one.firstChild?.textContent ?? ''
-    return words.trim() === name
+    const words = one.querySelector('strong')?.textContent ?? one.textContent ?? ''
+    return names.some((name) => [one.title, one.getAttribute('aria-label'), words.trim()].includes(name))
   })
 }
 
-async function press(root: ParentNode, name: string): Promise<void> {
+async function press(root: ParentNode, names: readonly string[]): Promise<void> {
   for (let waited = 0; waited <= PATIENCE_MS; waited += LOOK_AGAIN_MS) {
-    const button = named(root, name)
+    const button = named(root, names)
     if (button) {
       button.focus()
       button.click()
@@ -37,7 +38,7 @@ async function press(root: ParentNode, name: string): Promise<void> {
     }
     await wait(LOOK_AGAIN_MS)
   }
-  throw new Error(`nothing here is called “${name}”`)
+  throw new Error(`nothing here is called “${names.join('” or “')}”`)
 }
 
 export function mount(host: HTMLElement, state: State, { look, form }: { look: Look; form: Form }): Mounted {
@@ -55,13 +56,20 @@ export function mount(host: HTMLElement, state: State, { look, form }: { look: L
     canDecodeH264: () => false,
   })
   view.setActive(true)
+  const hand = createHand(view.el.querySelector<HTMLElement>('[data-smv-hands]')!)
   return {
     view,
     server,
     stands: (async () => {
       await wait(0)
-      for (const name of state.press ?? []) await press(view.el, name)
+      for (const name of state.press ?? []) await press(view.el, [name].flat())
+      // Pressed with a pointer, nothing would have the keyboard's mark round it.
+      if (state.press) (document.activeElement as HTMLElement | null)?.blur()
+      for (const message of state.hand ?? []) hand.sent(message)
     })(),
-    destroy: () => view.destroy(),
+    destroy() {
+      hand.destroy()
+      view.destroy()
+    },
   }
 }

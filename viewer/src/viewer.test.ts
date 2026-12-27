@@ -18,7 +18,7 @@ vi.mock('./h264-decoder', () => ({
 
 import { FakeSocket } from '../test-support/fake-socket'
 import {
-  CLOCK, DEVICE, FULL, HELLO, INPUT_CLOCK, RECT, VIEW_ONLY, flush, frame, hear, live, pointer, said, setup, socket,
+  CLOCK, DEVICE, FULL, HELLO, INPUT_CLOCK, RECT, VIEW_ONLY, behind, flush, frame, hear, live, pointer, said, setup, socket,
   started,
 } from '../test-support/viewer-harness'
 import { ACTIVE_MS, ONGOING_MS, THINK_AFTER_MS } from './agent-cursor'
@@ -86,7 +86,7 @@ describe('createViewer', () => {
     expect(transport.start).toHaveBeenCalledOnce()
     expect(transport.socketUrl).toHaveBeenCalledWith('tk')
     expect(socket().binaryType).toBe('arraybuffer')
-    expect($('[data-smv-name]').textContent).toBe('iPhone 17 Pro · iOS 26.5')
+    expect($('[data-smv-name]').textContent).toBe('iPhone 17 Pro')
     expect($<HTMLElement>('[data-smv-state]').dataset.state).toBe('booting')
     expect($('[data-smv-state]').textContent).toBe('Starting')
     expect(said(view)).toBe('Starting iPhone 17 Pro… 2s')
@@ -161,7 +161,7 @@ describe('createViewer', () => {
     await flush()
     hear(HELLO, { ...DEVICE, kind: 'physical', connection: 'usb' })
     expect(pill()).toBe('Ready')
-    $<HTMLButtonElement>('[data-smv="stop"]').click()
+    behind(view, 'stop')!.click()
     // Let go: the pill no longer says "Ready" over a screen that is gone.
     expect(pill()).toBe('Stopped')
     expect(view.device?.state).toBe('stopped')
@@ -435,7 +435,7 @@ describe('createViewer', () => {
     const appearance = $<HTMLButtonElement>('[data-smv="appearance"]')
     appearance.click()
     expect(appearance.getAttribute('aria-pressed')).toBe('true')
-    expect(appearance.title).toBe('Light appearance')
+    expect(appearance.title).toBe('Make it light')
     expect(appearance.querySelector('svg[data-icon="sun"]')).not.toBeNull()
     appearance.click()
     expect(appearance.getAttribute('aria-pressed')).toBe('false')
@@ -455,7 +455,7 @@ describe('createViewer', () => {
     const appearance = $<HTMLButtonElement>('[data-smv="appearance"]')
     // A dark device: the button offered "Dark appearance", and its first click asked for dark again.
     socket().message({ type: 'status', ...DEVICE, appearance: 'dark' })
-    expect([appearance.getAttribute('aria-pressed'), appearance.title]).toEqual(['true', 'Light appearance'])
+    expect([appearance.getAttribute('aria-pressed'), appearance.title]).toEqual(['true', 'Make it light'])
     appearance.click()
     expect(socket().sent).toEqual([{ type: 'appearance', mode: 'light' }])
     // Another viewer or an agent made it dark again.
@@ -493,7 +493,8 @@ describe('createViewer', () => {
     expect($<HTMLButtonElement>('[data-smv="home"]').hidden).toBe(true)
     expect($<HTMLButtonElement>('[data-smv="lock"]').hidden).toBe(true)
     expect($<HTMLButtonElement>('[data-smv="appearance"]').hidden).toBe(false)
-    expect($<HTMLButtonElement>('[data-smv="devices"]').hidden).toBe(false)
+    expect($<HTMLButtonElement>('[data-smv="which"]').disabled).toBe(false)
+    expect($<HTMLElement>('[data-smv-look-only]').hidden).toBe(false)
     canvas.dispatchEvent(pointer('pointerdown', 201, 437))
     canvas.dispatchEvent(new WheelEvent('wheel', { clientX: 201, clientY: 437, deltaY: 30, cancelable: true }))
     canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', cancelable: true }))
@@ -538,7 +539,7 @@ describe('createViewer', () => {
 
   it('closes the picker on Escape without the device hearing it, and gives focus back to its button', async () => {
     const { view, canvas, $ } = await live()
-    const button = $<HTMLButtonElement>('[data-smv="devices"]')
+    const button = $<HTMLButtonElement>('[data-smv="which"]')
     const escape = () => {
       const event = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
       canvas.dispatchEvent(event)
@@ -583,7 +584,7 @@ describe('createViewer', () => {
     plain.view.destroy()
     const settings = vi.fn(async () => settingsView())
     const changeSettings = vi.fn(async () => settingsView())
-    const { view, $, canvas } = await live({ transport: { settings, changeSettings } })
+    const { view, $, canvas } = await live({ placement: 'page', transport: { settings, changeSettings } })
     const gear = $<HTMLButtonElement>('[data-smv="settings"]')
     const panel = $<HTMLElement>('[data-smv-settings]')
     expect([gear.hidden, gear.getAttribute('aria-haspopup')]).toEqual([false, 'dialog'])
@@ -623,7 +624,7 @@ describe('createViewer', () => {
     $<HTMLButtonElement>('[data-smv="devices"]').click()
     expect(await open()).toBe('The devices could not be listed.')
     $<HTMLButtonElement>('[data-smv="devices"]').click()
-    expect(await open()).toBe('No simulators or devices on this Mac.Shut down this device')
+    expect(await open()).toBe('No simulators or devices on this Mac.Look again')
     $<HTMLButtonElement>('[data-smv="devices"]').click()
 
     $<HTMLButtonElement>('[data-smv="devices"]').click()
@@ -658,7 +659,7 @@ describe('createViewer', () => {
   it('lets the device go, or shuts it down, and starts again on request', async () => {
     const stop = vi.fn().mockRejectedValueOnce(new Error('gone')).mockResolvedValue(true)
     const { view, transport, $ } = await live({ transport: { stop } })
-    $<HTMLButtonElement>('[data-smv="stop"]').click()
+    behind(view, 'stop')!.click()
     await flush()
     expect(stop).toHaveBeenLastCalledWith(false)
     expect(socket().closed).toBe(true)
@@ -667,9 +668,7 @@ describe('createViewer', () => {
     await flush()
     expect(transport.start).toHaveBeenCalledTimes(2)
     socket().open()
-    $<HTMLButtonElement>('[data-smv="devices"]').click()
-    await flush()
-    $<HTMLButtonElement>('[data-smv="shutdown"]').click()
+    behind(view, 'shutdown')!.click()
     expect(stop).toHaveBeenLastCalledWith(true)
     expect(said(view)).toContain('The device is shut down.')
   })
@@ -683,13 +682,13 @@ describe('createViewer', () => {
     expect(pill()).toBe('Stopped')
     // Refused here is Failed, not Stopped: the device may be running. A reason is a sentence before "Reconnecting…".
     const ends: Array<[number, string, string, boolean, string]> = [
-      [CLOSE_FORBIDDEN, 'Turned off in its settings', 'Turned off in its settings', true, 'Failed'],
-      [CLOSE_FORBIDDEN, '', 'The simulator is off here.', true, 'Failed'],
-      [CLOSE_UNSUPPORTED, 'protocol version 2 is not supported', 'protocol version 2 is not supported', true, 'Failed'],
-      [CLOSE_BAD_MESSAGE, '', 'This viewer and the server do not speak the same protocol.', true, 'Failed'],
-      [1014, 'companion gone', "The simulator's screen closed: companion gone. Reconnecting…", false, 'Reconnecting'],
-      [1014, 'BAD_TICKET!', "The simulator's screen closed: BAD_TICKET! Reconnecting…", false, 'Reconnecting'],
-      [1006, '', 'The connection to the simulator ended. Reconnecting…', false, 'Reconnecting'],
+      [CLOSE_FORBIDDEN, 'Turned off in its settings', 'Turned off in its settings', true, 'Could not start'],
+      [CLOSE_FORBIDDEN, '', 'The simulator is off here.', true, 'Could not start'],
+      [CLOSE_UNSUPPORTED, 'protocol version 2 is not supported', 'protocol version 2 is not supported', true, 'Could not start'],
+      [CLOSE_BAD_MESSAGE, '', 'This viewer and the server do not speak the same protocol.', true, 'Could not start'],
+      [1014, 'companion gone', "The simulator's screen closed: companion gone. Reconnecting…", false, 'Connecting again'],
+      [1014, 'BAD_TICKET!', "The simulator's screen closed: BAD_TICKET! Reconnecting…", false, 'Connecting again'],
+      [1006, '', 'The connection to the simulator ended. Reconnecting…', false, 'Connecting again'],
     ]
     for (const [code, reason, message, retry, state] of ends) {
       view.el.querySelector<HTMLButtonElement>('[data-smv="start"]')?.click()
@@ -711,7 +710,7 @@ describe('createViewer', () => {
     const pill = () => $<HTMLElement>('[data-smv-state]').textContent
     socket().end(1006, '')
     expect(said(view)).toBe('The connection to the simulator ended. Reconnecting…')
-    expect(pill()).toBe('Reconnecting')
+    expect(pill()).toBe('Connecting again')
     vi.advanceTimersByTime(RECONNECT_MS[0] - 1)
     await flush()
     expect(transport.start).toHaveBeenCalledTimes(1)
@@ -732,7 +731,7 @@ describe('createViewer', () => {
     expect(said(view)).toContain('The connection to the simulator ended.')
     expect($('[data-smv="start"]').textContent).toBe('Try again')
     // Out of attempts, the device could not be reached: that is a failure, not a stop.
-    expect(pill()).toBe('Failed')
+    expect(pill()).toBe('Could not start')
     // A device that had failed is not reconnected to by itself, and stays failed with its own reason.
     $<HTMLButtonElement>('[data-smv="start"]').click()
     await flush()
@@ -740,7 +739,7 @@ describe('createViewer', () => {
     socket().end(1006, '')
     expect($('[data-smv="start"]').textContent).toBe('Try again')
     expect(said(view)).toBe('Boot timed outTry again')
-    expect(pill()).toBe('Failed')
+    expect(pill()).toBe('Could not start')
     // One that stopped stays stopped.
     $<HTMLButtonElement>('[data-smv="start"]').click()
     await flush()
@@ -762,7 +761,7 @@ describe('createViewer', () => {
     socket().end(CLOSE_RESTARTING, 'the simulator is restarting')
     expect(said(view)).toBe('The simulator is restarting. Reconnecting…')
     expect(view.el.querySelector('[data-smv="start"]')).toBeNull()
-    expect($<HTMLElement>('[data-smv-state]').textContent).toBe('Reconnecting')
+    expect($<HTMLElement>('[data-smv-state]').textContent).toBe('Connecting again')
     vi.advanceTimersByTime(RECONNECT_MS[0])
     await flush()
     expect(transport.start).toHaveBeenCalledTimes(starts + 1)
@@ -832,7 +831,7 @@ describe('createViewer', () => {
     expect(start).toHaveBeenCalledTimes(1 + RECONNECT_MS.length)
     expect(said(view)).toContain('Failed to fetch')
     expect($('[data-smv="start"]').textContent).toBe('Try again')
-    expect($<HTMLElement>('[data-smv-state]').textContent).toBe('Failed')
+    expect($<HTMLElement>('[data-smv-state]').textContent).toBe('Could not start')
     socket().end(1006, '')
     view.setActive(false)
     view.destroy()
@@ -845,7 +844,7 @@ describe('createViewer', () => {
     view.setActive(true)
     await flush()
     expect(said(view)).toContain('The iOS Simulator is off for this project.')
-    expect($<HTMLElement>('[data-smv-state]').textContent).toBe('Failed')
+    expect($<HTMLElement>('[data-smv-state]').textContent).toBe('Could not start')
     $<HTMLButtonElement>('[data-smv="start"]').click()
     await flush()
     expect(said(view)).toContain('The simulator could not start.')
@@ -980,31 +979,32 @@ describe('createViewer', () => {
 
   it('offers to undock, dock and open a page as its placement allows, and closes on request', () => {
     const { view, options, $ } = setup()
-    const place = $<HTMLButtonElement>('[data-smv="place"]')
-    const page = $<HTMLAnchorElement>('[data-smv-page]')
     expect(view.el.dataset.placement).toBe('dock')
-    expect(place.title).toBe('Undock into a window')
-    expect(place.querySelector('svg[data-icon="undock"]')).not.toBeNull()
-    expect(page.hidden).toBe(false)
-    expect(page.getAttribute('href')).toBe('/viewer/tp-1')
-    place.click()
+    const undock = behind(view, 'place')!
+    expect(undock.textContent).toBe('Into a window of its own')
+    expect(undock.querySelector('svg[data-icon="undock"]')).not.toBeNull()
+    const page = $<HTMLAnchorElement>('[data-smv-page]')
+    expect([page.getAttribute('href'), page.target, page.textContent]).toEqual(['/viewer/tp-1', '_blank', 'On a page of its own'])
+    undock.click()
     expect(options.onPlace).toHaveBeenLastCalledWith('window')
+    // Back at the dots, which are still there when the row is not.
+    expect([$<HTMLElement>('[data-smv-more]').hidden, document.activeElement]).toEqual([true, $('[data-smv="more"]')])
     view.setPlacement('window')
-    expect(place.title).toBe('Dock beside the page')
-    expect(place.querySelector('svg[data-icon="dock"]')).not.toBeNull()
-    place.click()
+    const dock = behind(view, 'place')!
+    expect(dock.textContent).toBe('Back beside the page')
+    expect(dock.querySelector('svg[data-icon="dock"]')).not.toBeNull()
+    dock.click()
     expect(options.onPlace).toHaveBeenLastCalledWith('dock')
     view.setPlacement('page')
-    expect(place.hidden).toBe(true)
-    expect(page.hidden).toBe(true)
+    expect(behind(view, 'place')).toBeNull()
+    expect($('[data-smv-page]')).toBeNull()
     $<HTMLButtonElement>('[data-smv="close"]').click()
     expect(options.onClose).toHaveBeenCalled()
 
     const bare = setup({ onPlace: undefined, pageHref: undefined, onClose: undefined, onState: undefined })
-    expect(bare.$<HTMLButtonElement>('[data-smv="place"]').hidden).toBe(true)
-    expect(bare.$<HTMLAnchorElement>('[data-smv-page]').hidden).toBe(true)
+    expect(behind(bare.view, 'place')).toBeNull()
+    expect(bare.$('[data-smv-page]')).toBeNull()
     expect(bare.$<HTMLButtonElement>('[data-smv="close"]').hidden).toBe(true)
-    bare.$<HTMLButtonElement>('[data-smv="place"]').click()
     bare.$<HTMLButtonElement>('[data-smv="close"]').click()
     bare.view.setActive(true)
   })
@@ -1117,7 +1117,7 @@ describe('H.264 frames', () => {
     await flush()
     socket().open()
     h264()
-    $<HTMLButtonElement>('[data-smv="stop"]').click()
+    behind(view, 'stop')!.click()
     expect(decoding.sinks[1].close).toHaveBeenCalledOnce()
 
     $<HTMLButtonElement>('[data-smv="start"]').click()

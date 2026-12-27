@@ -17,11 +17,11 @@ function reached(choice: DeviceChoice): string {
 
 function choiceRow(choice: DeviceChoice, current: string | undefined): Row {
   const agents = (choice.agents ?? []).map((agent) => `${agent.title} works on it`)
-  // What stands in its way says how it is connected too.
-  const said = choice.detail ? [choice.runtime, choice.detail] : [choice.runtime, reached(choice), ...agents]
+  // What stands in its way may be that it is not connected: said once.
+  const said = new Set([choice.runtime, reached(choice), choice.detail, ...agents])
   return {
     label: choice.name,
-    detail: said.filter(Boolean).join(', '),
+    detail: [...said].filter(Boolean).join(', '),
     icon: choice.kind === 'mac' ? 'window' : /\biPad\b|\bTab(let)?\b/.test(choice.name) ? 'tablet' : 'devices',
     checked: choice.udid === current,
     off: choice.usable === false,

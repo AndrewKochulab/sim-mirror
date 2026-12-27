@@ -91,6 +91,7 @@ export function createStage({ stage, frame, note, room, onScale }: StageOptions)
     },
     setBigger(on) {
       bigger = on
+      said = 0
       fit()
     },
     fit,
