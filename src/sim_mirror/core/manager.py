@@ -61,7 +61,8 @@ import contextlib
 import logging
 import time
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from typing import Literal
 
 from sim_mirror.config.model import SimConfig
 from sim_mirror.connectors.base import (
@@ -77,9 +78,10 @@ from sim_mirror.connectors.registry import Selection
 from sim_mirror.core.availability import Availability, Verdict
 from sim_mirror.core.backends import BOOT_TIMEOUT_S as BOOT_TIMEOUT_S
 from sim_mirror.core.backends import DeviceBackend, SimulatorBackend
+from sim_mirror.core.codes import Code
 from sim_mirror.core.control import DeviceControl
 from sim_mirror.core.device_changes import ChangeJournal, Changes, FrontApp, Left, undo
-from sim_mirror.core.devices import DeviceDirectory, DeviceRef, NoDevice
+from sim_mirror.core.devices import DeviceDirectory, DeviceRef, NobodyChose, NoDevice
 from sim_mirror.core.frames import FrameHub, StreamSettings
 from sim_mirror.core.instance import FAILED, READY, STALLED, STOPPED, Closer, DeviceInstance
 from sim_mirror.core.signing import SigningTeams
@@ -126,6 +128,10 @@ SESSION_ENDED_NOTE = (
 )
 
 
+#: How many devices a refusal for want of a chosen one names.
+NAMED_TO_CHOOSE = 12
+
+
 #: A connector a device may be attached with, and what it reported; None when it was not probed this time.
 Choice = tuple[Connector, ConnectorReport | None]
 
@@ -133,9 +139,17 @@ Choice = tuple[Connector, ConnectorReport | None]
 class SimulatorUnavailable(Exception):
     """Why a simulator could not be had, with the HTTP status it means."""
 
+    code: Code = "unavailable"
+
     def __init__(self, message: str, status: int = 409) -> None:
         super().__init__(message)
         self.status = status
+
+
+class DeviceUnchosen(SimulatorUnavailable):
+    """Nobody chose a device for the scope, and none is made or started unasked (``device.unchosen``)."""
+
+    code: Code = "not_chosen"
 
 
 def _anyone(scope: Scope, other: Scope) -> bool:
@@ -371,10 +385,15 @@ class DeviceManager:
 
     # -- a device's life -------------------------------------------------------------------------------------------
 
-    async def ensure(self, scope: Scope, udid: str | None = None) -> DeviceInstance:
+    async def ensure(
+        self, scope: Scope, udid: str | None = None, *, unchosen: Literal["make", "ask"] | None = None
+    ) -> DeviceInstance:
         """The scope's device: running, or being brought up. Refuses with a reason and a status. With `udid`, that
         device -- one an agent of the scope chose -- brought up for the scope beside its default; the default itself
         when it is that one.
+
+        A scope nobody chose a device for is given one, or refused with `DeviceUnchosen` -- as `unchosen` says, else
+        ``device.unchosen``.
 
         The kind of the device comes first -- the one the scope runs, else the one it remembers -- since that decides
         which connectors can reach it."""
@@ -383,16 +402,29 @@ class DeviceManager:
         if verdict.reason or verdict.selection is None or verdict.connector is None:
             raise SimulatorUnavailable(verdict.reason or "No connector can reach a simulator here.")
         backend = self.backend(kind)
-        async with self._lock:
-            if udid is None or self._is_default(scope, udid, verdict.config):
-                held = await self._held(scope, verdict.config, verdict.selection, verdict.connector, backend)
-            else:
-                held = await self._held_named(
-                    scope, udid, verdict.config, verdict.selection, verdict.connector, backend
-                )
+        config = verdict.config if unchosen is None else replace(verdict.config, device_unchosen=unchosen)
+        try:
+            async with self._lock:
+                if udid is None or self._is_default(scope, udid, config):
+                    held = await self._held(scope, config, verdict.selection, verdict.connector, backend)
+                else:
+                    held = await self._held_named(scope, udid, config, verdict.selection, verdict.connector, backend)
+        except NobodyChose as exc:
+            raise await self._unchosen(scope) from exc
         instance, running = held
         # Once the manager's lock is let go: starting a session over waits on this device alone.
         return await self._revived(instance) if running else instance
+
+    async def _unchosen(self, scope: Scope) -> DeviceUnchosen:
+        """The refusal of a call for want of a chosen device: how to choose one, and which there are -- those running
+        first, and none that cannot be used now."""
+        listed = [choice for choice in await self.devices(scope) if choice["usable"]]
+        listed.sort(key=lambda choice: choice["state"] != "Booted")
+        named = [
+            f"{choice['name']} · {choice['runtime']} · {choice['state']} · udid {choice['udid']}"
+            for choice in listed[:NAMED_TO_CHOOSE]
+        ]
+        return DeviceUnchosen(self._copy.device_unchosen(named, more=len(listed) - len(named)))
 
     def _is_default(self, scope: Scope, udid: str, config: SimConfig) -> bool:
         """Whether this device is the scope's own: the one it runs, else -- running none -- the one it remembers."""
@@ -419,8 +451,14 @@ class DeviceManager:
                 booted.add(current.udid)
             holders[current.udid] = self._leased(current, scope)
             await self._end(current, shutdown=False)
+        remembered = self._remembered(scope, config)
+        if remembered is None and config.device_unchosen == "ask":
+            # Whatever its kind: a backend with none remembered takes the first there is.
+            raise NobodyChose("no device is chosen")
         try:
-            ref = await backend.resolve(scope, self._remembered(scope, config), config)
+            ref = await backend.resolve(scope, remembered, config)
+        except NobodyChose:
+            raise
         except NoDevice as exc:
             raise SimulatorUnavailable(str(exc), exc.status) from exc
         except DeviceControlError as exc:

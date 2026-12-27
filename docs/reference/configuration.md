@@ -52,6 +52,7 @@ typing = "auto"
 restore_changes = "real_devices"
 selection = "agent"
 agent_default = "scope"
+unchosen = "make"
 exclusive = "all"
 status_bar = "off"
 
@@ -461,6 +462,17 @@ The device an agent that has chosen none is given, under `device.selection = "ag
 - Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
 - Environment: `SIM_MIRROR_DEVICE_AGENT_DEFAULT`
 - Key in a host's flat settings: `agent_default`
+
+### `device.unchosen`
+
+What a call that needs a device does while nobody has chosen one. `make`: the scope is given one, a new simulator or an emulator there is, and it is started. `ask`: nothing is made or started; the call is refused and names the devices to choose from. A device chosen or used before is remembered and needs no new choice.
+
+- Default: `make`
+- Allowed: one of `make`, `ask`
+- Takes effect: at once
+- Set for: the whole daemon, or one scope in its `[scopes."<scope id>"]` table
+- Environment: `SIM_MIRROR_DEVICE_UNCHOSEN`
+- Key in a host's flat settings: `device_unchosen`
 
 ### `device.exclusive`
 

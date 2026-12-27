@@ -628,9 +628,11 @@ class Runtime:
 
     async def _settle(self, caller: Caller) -> list[str]:
         """Give an agent that works on no device yet one nobody uses, when ``device.agent_default`` says ``free`` and
-        another live agent works on its scope's own: what to tell it, when it was given one."""
+        another live agent works on its scope's own: what to tell it, when it was given one. Never while a device is
+        only chosen (``device.unchosen = "ask"``)."""
         scope = caller.scope
-        if self.config.get(scope).agent_default != "free":
+        config = self.config.get(scope)
+        if config.agent_default != "free" or config.device_unchosen == "ask":
             return []
         default = self.manager.default_udid(scope)
         working = self.selections.on(default, besides=caller.key) if default is not None else []

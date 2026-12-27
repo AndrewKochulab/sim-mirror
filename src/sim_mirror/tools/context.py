@@ -174,7 +174,7 @@ async def ready_device(ctx: ToolContext, udid: str | None = None) -> DeviceInsta
     try:
         instance = await ctx.manager.ensure(ctx.scope, udid if udid is not None else ctx.udid)
     except SimulatorUnavailable as exc:
-        raise ToolRefused(str(exc), "unavailable") from exc
+        raise ToolRefused(str(exc), exc.code) from exc
     if udid is None and ctx.selections is not None and ctx.per_agent:
         ctx.selections.bind(ctx.caller, instance.udid)
     waited, limit = 0.0, READY_WAIT_S
