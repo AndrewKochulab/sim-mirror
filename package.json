@@ -1,0 +1,40 @@
+{
+  "name": "@andrewkochulab/sim-mirror",
+  "version": "3.14.0",
+  "description": "The SimMirror viewer: a live iOS Simulator, iPhone, Android or macOS app screen, a person's touches and keys, and an agent's cursor, as a web component or a function.",
+  "license": "Apache-2.0",
+  "author": "Andrew Kochulab",
+  "homepage": "https://github.com/AndrewKochulab/sim-mirror#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AndrewKochulab/sim-mirror.git",
+    "directory": "viewer"
+  },
+  "bugs": "https://github.com/AndrewKochulab/sim-mirror/issues",
+  "keywords": [
+    "ios-simulator",
+    "simulator",
+    "screen-mirroring",
+    "web-component",
+    "mcp",
+    "agent-cursor"
+  ],
+  "type": "module",
+  "files": [
+    "dist",
+    "fonts"
+  ],
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./fonts.css": "./fonts/fonts.css"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
