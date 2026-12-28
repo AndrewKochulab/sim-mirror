@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import dataclasses
+import time
 from pathlib import Path
 from typing import Any
 
@@ -254,3 +255,11 @@ async def test_what_is_asked_wrongly_is_refused(tmp_path: Path) -> None:
     for more in ({"tags": "smoke"}, {"tags": [1]}, {"seed": -1}, {"retry": 9}, {"film": 1}, {"confirm": "yes"}):
         assert (await agent.refused("run", path="walkthroughs", **more))[0] == "bad_arguments", more
     assert (await agent.refused("play"))[0] == "bad_arguments"
+
+
+def test_a_file_of_empty_lines_is_looked_at_at_once() -> None:
+    """Whoever writes over a file asks what it is, and nobody else is answered meanwhile."""
+    began = time.monotonic()
+    assert flow._OWN.search("steps:\n" + "\n" * 100_000 + "x") is None
+    assert time.monotonic() - began < 2
+    assert flow._OWN.search("steps:\n\n  - press: { button: Save }\n")

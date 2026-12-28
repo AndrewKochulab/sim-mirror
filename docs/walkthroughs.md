@@ -247,11 +247,11 @@ What cannot be read is not judged, and never counts as kept.
 
 ### A file is not a person
 
-On a real device, and in a macOS app, a file opens web addresses, `http:` and `https:`, and no other link: one can call,
-write to somebody, pay, run a shortcut or install an app, and nobody can list all that do. The walkthrough is not judged,
-unless whoever plays it names that kind of link: `--open-links notes`, `open_links: [notes]` in `sim_flow`, or
-`DeviceDriver(..., open_links=["notes"])`. So an app's own links need its name once. A yes to Android's `intent:` is one to
-all of them. On a simulator every link is opened.
+On a real device a file opens web addresses, `http:` and `https:`, and no other link: one can call, write to somebody,
+pay, run a shortcut or install an app, and nobody can list all that do. The walkthrough is not judged, unless whoever
+plays it names that kind of link: `--open-links notes`, `open_links: [notes]` in `sim_flow`, or
+`DeviceDriver(..., open_links=["notes"])`. So an app's own links need its name once. On a simulator they need none. An
+`intent:` link is opened nowhere, named or not, and a macOS app opens no link yet.
 
 ## What a file needs
 

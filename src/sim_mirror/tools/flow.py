@@ -42,7 +42,7 @@ SHOWN, LISTED = 25, 200
 _STEPS = re.compile(r"^steps\s*:", re.M)
 #: What only a walkthrough's step does. Other files with steps have `use`, `type` and `open` too.
 _OWN = re.compile(
-    r"(?:^\s*-\s+|[\[,]\s*)(?:\{\s*)?(?:press|hold|hover|scroll_to|drag|swipe|relaunch|see|gone)\s*(?::|$)", re.M
+    r"(?:^[ \t]*-[ \t]+|[\[,]\s*)(?:\{\s*)?(?:press|hold|hover|scroll_to|drag|swipe|relaunch|see|gone)\s*(?::|$)", re.M
 )
 
 
