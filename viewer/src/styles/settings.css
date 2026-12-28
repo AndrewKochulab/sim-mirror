@@ -422,7 +422,7 @@
    gives one about twenty letters, which on a phone leaves the setting's words no room. */
 .smv-number-value {
   display: inline-grid;
-  min-width: 86px;
+  min-width: 94px;
 }
 
 .smv-number-value::after {
@@ -489,8 +489,8 @@
   align-items: center;
   gap: 6px;
   max-width: 380px;
-  margin: 12vh auto 0;
-  padding: 34px 20px;
+  margin: 0 auto;
+  padding: 31px 20px;
   text-align: center;
 }
 
@@ -504,6 +504,7 @@
 
 .smv-settings-none strong {
   font-size: 15px;
+  font-weight: var(--smv-weight-medium);
 }
 
 .smv-settings-none p {
@@ -517,25 +518,26 @@
 }
 
 /* -- While they are read: each word and each control as a bar in its own place, so nothing moves when they come. */
-.smv-settings :is([data-reading] .smv-setting :is(label, i, code, .smv-setting-fixed, .smv-choice, .smv-number, .smv-switch, .smv-text), .smv-settings-pages[data-reading] i, .smv-settings-body[data-reading] .smv-setting:not(:has(label)) strong) {
+.smv-settings :is([data-reading] .smv-setting :is(label, i, code, .smv-setting-fixed, .smv-choice b, .smv-number, .smv-switch, .smv-text), .smv-settings-pages[data-reading] i, .smv-settings-body[data-reading] .smv-setting:not(:has(label)) strong) {
   --shine: color-mix(in oklab, var(--smv-text) 9%, transparent);
-  border-radius: 5px;
   color: transparent;
   background: linear-gradient(100deg, transparent 34%, var(--shine) 50%, transparent 66%) 170% 0 / 60% 100% no-repeat, var(--shine);
   animation: smv-fade 160ms ease-out 120ms both, smv-shine 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-.smv-settings [data-reading] .smv-setting :is(label, i, code) {
+/* A word's bar is as high as its letters. */
+.smv-settings :is([data-reading] .smv-setting :is(label, strong, i, code, b, .smv-setting-fixed), .smv-settings-pages[data-reading] i) {
   justify-self: start;
+  clip-path: inset(calc(50% - 0.36em) 0 round 5px);
 }
 
-.smv-settings [data-reading] .smv-setting :is(.smv-choice, .smv-number, .smv-switch, .smv-text) > * {
-  visibility: hidden;
-}
-
-.smv-settings [data-reading] .smv-setting u,
+.smv-settings [data-reading] .smv-setting :is(.smv-number > *, .smv-switch > *, .smv-choice svg, u),
 .smv-settings [data-reading] .smv-setting strong::after {
   visibility: hidden;
+}
+
+.smv-settings [data-reading] .smv-text::placeholder {
+  color: transparent;
 }
 
 /* Nobody knows the words yet. */
@@ -743,11 +745,6 @@
 
 .smv[data-touch] .smv-switch[aria-checked="true"] i {
   transform: translateX(20px);
-}
-
-.smv[data-touch][data-room="phone"] .smv-settings-main > header {
-  align-items: center;
-  padding-block: 8px;
 }
 
 .smv[data-touch][data-room="phone"] .smv-settings-main > header .smv-icon {

@@ -73,16 +73,17 @@
 .smv-note .smv-btn {
   flex: none;
   min-height: 32px;
-  padding-block: 0;
+  padding: 0 13px;
   white-space: nowrap;
 }
 
 .smv-note .smv-note-close { align-self: flex-start; }
 
 /* -- On the device's screen, while it shows nothing: the screen is dark, whatever the view's own look, and what stands on
-   it is as large as the rest of the device is drawn, and a little larger than an app's own words. */
+   it is as large as the rest of the device is drawn. A phone's or a tablet's words are a quarter larger than an app's
+   own, so they are read; a Mac's are not. */
 .smv-say {
-  --s: calc(1.18 * var(--smv-scale, 1));
+  --s: calc(1.26 * var(--smv-scale, 1));
   position: absolute;
   inset: var(--edge);
   display: grid;
@@ -146,8 +147,10 @@
   margin-top: calc(16px * var(--s));
 }
 
+[data-shape="mac"] > .smv-say { --s: var(--smv-scale, 1); }
+
 .smv-say .smv-btn {
-  min-height: max(22px, calc(30px * var(--s)));
+  min-height: max(22px, calc(28px * var(--s)));
   padding: 0 calc(12px * var(--s));
   font-size: max(11px, calc(13px * var(--s)));
 }
@@ -165,7 +168,7 @@
 }
 
 /* -- On the empty stage. The one tab there would name no device either. */
-.smv:has(.smv-stage[data-blank]) .smv-opened:only-child { display: none; }
+.smv:has(.smv-stage[data-blank]) .smv-open:has(> :only-child) { display: none; }
 
 .smv-blank {
   display: grid;

@@ -137,6 +137,24 @@ describe('the rules', () => {
     expect(shown()).toEqual([true, true])
   })
 
+  it('draw a word that is read as a bar as high as its letters, and no words of a field with it', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div class="smv"><div class="smv-settings"><div data-reading><div class="smv-setting"><label></label>'
+      + '<input class="smv-text"><span class="smv-number"><b></b></span></div></div></div></div>'
+    const [word, field, number, inside] = ['label', '.smv-text', '.smv-number', 'b'].map((one) => view.querySelector(one)!)
+    expect(valueOf(word, 'clip-path')).toContain('0.36em')
+    expect([field, number].map((one) => valueOf(one, 'clip-path'))).toEqual(['', ''])
+    expect(valueOf(field, 'color', '::placeholder')).toBe('transparent')
+    expect(valueOf(inside, 'visibility')).toBe('hidden')
+  })
+
+  it('draw a phone’s words larger than an app’s own, and a Mac’s as they are', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div data-shape="phone"><div class="smv-say"></div></div><div data-shape="mac"><div class="smv-say"></div></div>'
+    expect([...view.querySelectorAll('.smv-say')].map((one) => valueOf(one, '--s').replaceAll(' ', '')))
+      .toEqual(['calc(1.26*var(--smv-scale,1))', 'var(--smv-scale,1)'])
+  })
+
   it('are ordered as a browser orders them', () => {
     const order = ['*', 'a', ':where(.b c)', 'a::after', '.b', '.b a', '.b .c', '.b:not(.c, a) d', '.b[c="d"]:is(e, .f:hover)']
     expect(order.map(weightOf)).toEqual([0, 1, 0, 2, 1000, 1001, 2000, 2001, 4000])
