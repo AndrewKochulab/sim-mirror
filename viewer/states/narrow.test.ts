@@ -107,6 +107,54 @@ describe('the rules', () => {
     }
   })
 
+  it('keep as much room for a number as its field takes: both have letters of one size', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div class="smv" data-touch><div class="smv-settings"><span class="smv-number-value"><input></span></div></div>'
+    const [box, input] = ['.smv-number-value', 'input'].map((one) => valueOf(view.querySelector(one)!, 'font-size'))
+    expect(box).toBe(input)
+  })
+
+  it('stand a note’s cross behind its buttons, in their row under the words', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div class="smv" data-room="phone"><div class="smv-note"><p></p><span class="smv-ways"></span>'
+      + '<button class="smv-note-close"></button></div></div>'
+    const [words, ways, cross] = ['p', '.smv-ways', '.smv-note-close'].map((one) => view.querySelector(one)!)
+    expect(valueOf(words, 'flex-basis')).toBe('calc(100% - 40px)')
+    expect(['order', 'flex-grow', 'flex-shrink'].map((name) => valueOf(ways, name))).toEqual(['', '0', '1'])
+    expect(valueOf(cross, 'align-self')).toBe('center')
+    // Without buttons it stands beside the words.
+    ways.remove()
+    expect(valueOf(words, 'flex-basis')).toBe('0%')
+  })
+
+  it('leave only the dots in the bar while the screen shows words', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div class="smv-stage"><div class="smv-say"></div><div class="smv-bar"><div class="smv-group"><i></i></div>'
+      + '<div class="smv-group"><i></i></div></div></div>'
+    const shown = () => [...view.querySelectorAll('.smv-group')].map((one) => valueOf(one, 'display') !== 'none')
+    expect(shown()).toEqual([false, true])
+    view.querySelector<HTMLElement>('.smv-say')!.hidden = true
+    expect(shown()).toEqual([true, true])
+  })
+
+  it('draw a word that is read as a bar as high as its letters, and no words of a field with it', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div class="smv"><div class="smv-settings"><div data-reading><div class="smv-setting"><label></label>'
+      + '<input class="smv-text"><span class="smv-number"><b></b></span></div></div></div></div>'
+    const [word, field, number, inside] = ['label', '.smv-text', '.smv-number', 'b'].map((one) => view.querySelector(one)!)
+    expect(valueOf(word, 'clip-path')).toContain('0.36em')
+    expect([field, number].map((one) => valueOf(one, 'clip-path'))).toEqual(['', ''])
+    expect(valueOf(field, 'color', '::placeholder')).toBe('transparent')
+    expect(valueOf(inside, 'visibility')).toBe('hidden')
+  })
+
+  it('draw a phone’s words larger than an app’s own, and a Mac’s as they are', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div data-shape="phone"><div class="smv-say"></div></div><div data-shape="mac"><div class="smv-say"></div></div>'
+    expect([...view.querySelectorAll('.smv-say')].map((one) => valueOf(one, '--s').replaceAll(' ', '')))
+      .toEqual(['calc(1.26*var(--smv-scale,1))', 'var(--smv-scale,1)'])
+  })
+
   it('are ordered as a browser orders them', () => {
     const order = ['*', 'a', ':where(.b c)', 'a::after', '.b', '.b a', '.b .c', '.b:not(.c, a) d', '.b[c="d"]:is(e, .f:hover)']
     expect(order.map(weightOf)).toEqual([0, 1, 0, 2, 1000, 1001, 2000, 2001, 4000])

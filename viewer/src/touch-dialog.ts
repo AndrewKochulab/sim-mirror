@@ -59,6 +59,6 @@ export function touchDialog({ setup, device, asked, icon, setUp }: TouchDialogSt
     help: android ? 'SimMirror gets scrcpy, checks it, and starts it on the phone. Nothing stays there.'
       : 'Once for each phone. SimMirror builds a small helper, signed by you. It is only reached over the cable, and removed with one command.',
     body: team + last,
-    buttons: [{ label: 'Not now' }, { label: asked ? 'One moment' : failed ? 'Try again' : 'Set it up', main: true, off: asked, press: setUp }],
+    buttons: [{ label: 'Cancel' }, { label: asked ? 'One moment' : failed ? 'Try again' : 'Set it up', main: true, off: asked, press: setUp }],
   }
 }

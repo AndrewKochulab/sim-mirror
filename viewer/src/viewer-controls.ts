@@ -14,14 +14,14 @@
  */
 import { createBar, pressable, BAR_BUTTONS, type BarState, type HandCalls } from './bar'
 import { isReal } from './device-kind'
-import { pickerMarkup } from './device-picker'
+import { DEVICES, pickerMarkup } from './device-picker'
 import { createDisplayMenu, type DisplayMenu } from './display-menu'
 import { escapeHTML } from './escape'
 import type { Foot } from './foot'
 import type { HostAction, SavedFile } from './host'
 import type { IconRenderer } from './icons'
 import { loadPlaces, NOT_LOADED } from './load-places'
-import { groupsMarkup } from './menu'
+import { groupsMarkup, headMarkup } from './menu'
 import { moreRows } from './more-menu'
 import { createNote } from './note'
 import { createOpenDevices } from './open-devices'
@@ -227,7 +227,7 @@ export function createControls(options: ControlsOptions): Controls {
 
   /** Fill the open list of devices, or say why there is none. */
   async function list(): Promise<void> {
-    menus.picker.innerHTML = '<p class="smv-picker-note">Looking for devices…</p>'
+    menus.picker.innerHTML = `${headMarkup(DEVICES)}<p class="smv-picker-note">Looking for devices…</p>`
     picker.place()
     let choices: DeviceChoice[]
     try {
@@ -254,7 +254,11 @@ export function createControls(options: ControlsOptions): Controls {
 
   function letGo(shutdown: boolean): void {
     input.flushTyped()
-    stream.end(shutdown ? said.stopped(stream.device) : said.letGo(stream.device))
+    const words = shutdown ? said.stopped(stream.device) : said.letGo(stream.device)
+    stream.end(words)
+    if (!shutdown) {
+      toast.tell({ title: `${words.title}. ${words.more!.slice(0, -1)}`, way: { label: 'Show it again', press: () => stream.restart() } })
+    }
     void transport.stop(shutdown).catch(() => undefined)
   }
 

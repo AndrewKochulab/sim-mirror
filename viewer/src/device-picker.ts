@@ -29,6 +29,9 @@ function choiceRow(choice: DeviceChoice, current: string | undefined): Row {
   }
 }
 
+/** What the list is of. */
+export const DEVICES = 'Devices on this Mac'
+
 export function pickerMarkup(choices: readonly DeviceChoice[], current: Device | null, icon: IconRenderer): string {
   const groups: Array<[label: string, rows: DeviceChoice[]]> = [
     // An older server says no kind: its choices are simulators.
@@ -40,7 +43,7 @@ export function pickerMarkup(choices: readonly DeviceChoice[], current: Device |
   const again = rowMarkup({ label: 'Look again', icon: 'refresh', data: { smv: 'look-again' } }, icon)
   const listed = groups.filter(([, rows]) => rows.length)
   if (!listed.length) return `<p class="smv-picker-note">No simulators or devices on this Mac.</p>${LINE}${again}`
-  return headMarkup('Devices on this Mac')
+  return headMarkup(DEVICES)
     + listed.map(([label, rows]) => headMarkup(label)
       + rows.map((choice) => rowMarkup(choiceRow(choice, current?.udid), icon)).join('')).join('')
     + LINE + again

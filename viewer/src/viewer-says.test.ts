@@ -43,6 +43,8 @@ describe('a start that is refused', () => {
     const { view, $ } = await refused(refusal('locked'))
     expect(said(view)).toBe('The phone is locked | Unlock it. SimMirror never types a passcode. | Look again')
     expect($('[data-smv-state]').textContent).toBe('Locked')
+    // It waits for a person, which is no failure.
+    expect($<HTMLElement>('[data-smv-state]').dataset.state).toBe('stopped')
     expect($('[data-smv-say] strong').getAttribute('title')).toBe('as it says')
     expect($('[data-smv-stage]').hasAttribute('data-blank')).toBe(false)
     // There is no screen yet, and the device stands there as one of its kind.
@@ -63,6 +65,7 @@ describe('a start that is refused', () => {
     none.view.destroy()
     const some = await refused(new Error('No simulator.'))
     expect(said(some.view)).toBe('It could not start | No simulator. | Try again')
+    expect(some.$<HTMLElement>('[data-smv-state]').dataset.state).toBe('failed')
     some.view.destroy()
     const silent = await refused(new Error(''), { devices: vi.fn().mockRejectedValue(new Error('gone')) })
     expect(said(silent.view)).toBe('It could not start | The simulator could not start. | Try again')
@@ -153,6 +156,21 @@ describe('a way on', () => {
     await flush()
     expect(transport.stop).toHaveBeenCalledWith(true)
     expect([transport.start.mock.calls.length, noted(view)]).toEqual([2, ''])
+  })
+
+  it('takes a device back that was let go, from the words that say so', async () => {
+    const start = vi.fn(async () => started())
+    const { view, $ } = await live({ transport: { start } })
+    behind(view, 'stop')!.click()
+    const toast = $('.smv-toast')
+    expect(toast.textContent).toBe('Let go. It keeps running for next timeShow it again')
+    toast.querySelector('button')!.click()
+    await flush()
+    expect(start).toHaveBeenCalledTimes(2)
+    // One shut down is not let go.
+    await flush()
+    behind(view, 'shutdown')?.click()
+    expect(toast.textContent).toBe('')
   })
 
   it('shows the device again after nobody looked', async () => {

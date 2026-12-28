@@ -34,9 +34,9 @@
   margin: 10px 10px 0;
 }
 
-.smv:not([data-room="wide"]) .smv-note > p { flex-basis: calc(100% - 70px); }
-.smv:not([data-room="wide"]) .smv-note:has(> .smv-ways):has(> .smv-note-close) > .smv-ways { order: 1; }
-.smv:not([data-room="wide"]) .smv-note > .smv-ways { flex: 1 1 100%; }
+.smv:not([data-room="wide"]) .smv-note:has(> .smv-ways) > p { flex-basis: calc(100% - 40px); }
+.smv:not([data-room="wide"]) .smv-note > .smv-ways { flex-shrink: 1; }
+.smv:not([data-room="wide"]) .smv-note > .smv-ways ~ .smv-note-close { align-self: center; }
 
 /* -- A phone: the foot stands above the device, and what is pressed is large and near the hand. */
 .smv[data-room="phone"] .smv-top {
@@ -63,7 +63,7 @@
 .smv[data-room="phone"] .smv-foot {
   order: -1;
   height: 44px;
-  padding: 0 16px;
+  padding: 0 18px;
   border-top: 0;
   border-bottom: 1px solid var(--smv-border-subtle);
 }
@@ -83,7 +83,7 @@
 }
 
 .smv[data-room="phone"] .smv-press.smv-size {
-  min-width: 32px;
+  min-width: 26px;
   padding: 0 4px;
 }
 

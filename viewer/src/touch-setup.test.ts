@@ -50,7 +50,7 @@ describe('the dialog', () => {
   it('says what is made, who signs it and what went wrong last time, as words and never as markup', () => {
     const offer = shown({})
     expect([offer.content.title, offer.el.textContent]).toEqual(['Set up touch', 'Signed byThe team of your projectTESTTEAM01'])
-    expect(offer.buttons).toEqual([['Not now', false, false], ['Set it up', true, false]])
+    expect(offer.buttons).toEqual([['Cancel', false, false], ['Set it up', true, false]])
     offer.content.buttons[1].press!()
     expect(setUp).toHaveBeenCalledOnce()
     expect(shown({ team_from: 'mac' }).el.textContent).toContain('The only team on this Mac')

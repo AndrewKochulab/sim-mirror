@@ -76,8 +76,8 @@
 }
 
 .smv-btn {
-  min-height: 30px;
-  padding: var(--smv-space-2) 13px;
+  min-height: 28px;
+  padding: 4px 11px;
   border: 0;
   border-radius: 8px;
   color: var(--smv-text);

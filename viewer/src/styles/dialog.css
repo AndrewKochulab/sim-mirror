@@ -16,7 +16,7 @@
   left: 50%;
   width: min(420px, calc(100% - 32px));
   max-height: calc(100% - 48px);
-  padding: 22px 22px 16px;
+  padding: 17px 22px 14px;
   overflow: hidden auto;
   border-radius: 18px;
   background: var(--smv-surface);
@@ -43,13 +43,19 @@
 }
 
 .smv-dialog-box > p {
-  margin: 5px 0 0;
+  margin: 8px 0 0;
   color: var(--smv-text-muted);
+  line-height: 1.5;
+}
+
+/* A mark reads a little stronger on a dialog's lighter ground. */
+.smv-dialog :is(.smv-dialog-cross, .smv-film .smv-icon, .smv-files svg):not(:hover) {
+  color: color-mix(in oklab, var(--smv-text-quiet) 88%, var(--smv-text));
 }
 
 .smv-dialog-cross {
   position: absolute;
-  top: 14px;
+  top: 16px;
   right: 12px;
 }
 
@@ -57,18 +63,19 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 20px;
+  margin-top: 31px;
 }
 
 .smv-dialog-ways .smv-btn {
   min-height: 32px;
+  padding: 0 13px;
 }
 
 /* -- Who signs. */
 .smv-signed {
   display: grid;
   gap: 6px;
-  margin: 16px 0 0;
+  margin: 14px 0 0;
 }
 
 .smv-signed dt {
@@ -79,12 +86,15 @@
 .smv-signed dd {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 0 12px;
+  min-height: 40px;
   margin: 0;
-  padding: 8px 12px;
-  border-radius: 10px;
+  padding: 4px 13px;
+  border-radius: 11px;
   background: var(--smv-field);
+  box-shadow: inset 0 0 0 1px var(--smv-border);
 }
 
 .smv-signed dd span { color: var(--smv-text-quiet); }
@@ -130,8 +140,9 @@
 .smv-steps li {
   display: flex;
   align-items: center;
-  gap: 11px;
-  min-height: 40px;
+  gap: 12px;
+  min-height: 42px;
+  padding: 6px 0;
 }
 
 .smv-steps li > :is(svg, i) {
@@ -149,22 +160,33 @@
 
 .smv-steps p {
   display: grid;
+  gap: 1px;
   margin: 0;
 }
 
-.smv-steps strong { font-weight: 400; }
-.smv-steps li[data-how="later"] strong { color: var(--smv-text-quiet); }
+.smv-steps strong { font-weight: var(--smv-weight-medium); }
 
 .smv-steps span {
-  color: var(--smv-text-quiet);
+  color: var(--smv-text-muted);
   font-size: var(--smv-font-size-small);
 }
 
 /* -- On a phone it is a sheet (narrow.css), and its buttons are as wide as it is. */
 .smv[data-room="phone"] .smv-dialog-box {
   max-height: 82%;
-  padding: 22px 22px 26px;
+  padding: 23px 20px 18px;
 }
+
+.smv[data-room="phone"] .smv-dialog-box > p { margin-top: 14px; }
+.smv[data-room="phone"] .smv-dialog-ways { margin-inline: -4px; }
+
+.smv[data-touch] .smv-signed dd {
+  min-height: 46px;
+  font-size: 14px;
+}
+
+.smv[data-touch]:not([data-room="phone"]) .smv-dialog-box { padding-top: 19px; }
+.smv[data-touch]:not([data-room="phone"]) .smv-dialog-box > p { margin-top: 10px; }
 
 .smv[data-room="phone"] .smv-dialog-ways {
   flex-direction: column-reverse;

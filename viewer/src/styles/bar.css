@@ -218,3 +218,6 @@
   .smv-press { transition: none; }
   .smv-press:active:not(:disabled) { transform: none; }
 }
+
+/* While the screen shows words and no picture, nothing in the bar would reach it: only the dots stay. */
+.smv-stage:has(.smv-say:not([hidden])) .smv-group:not(:last-child) { display: none; }

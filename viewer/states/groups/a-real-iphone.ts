@@ -4,7 +4,8 @@ import type { ReasonCode, TouchSetup } from '../../src/protocol.generated'
 import { EVERYTHING, ROBINS } from '../stand-in'
 import type { Group, State } from '../state'
 
-const LOOKS = EVERYTHING.filter((one) => !one.startsWith('input_') && one !== 'accessibility')
+/** What a phone nobody can touch from here offers; it is turned in the hand (`MOST` in connectors/iphone/connector.py). */
+const LOOKS = EVERYTHING.filter((one) => !one.startsWith('input_') && !['accessibility', 'rotate'].includes(one))
 
 /** It is there, and touching it stands so. */
 function stands(state: TouchSetup['state'], message = ''): Partial<State> {

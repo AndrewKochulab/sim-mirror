@@ -127,7 +127,8 @@ export function createTop({ el, icon, onTab, onUntab }: TopOptions): Top {
     paint(devices, shown, tabbed) {
       for (const part of el.querySelectorAll<HTMLElement>('[data-smv-tabbed]')) part.hidden = !tabbed
       q<HTMLElement>('[data-smv="which"]').hidden = tabbed
-      name.textContent = shown.name
+      // On the empty stage there may be none to name.
+      name.textContent = shown.udid || !el.querySelector('[data-blank]') ? shown.name : 'No device'
       dot.dataset.dot = dotOf(shown)
       const markup = tabbed
         ? devices.map((device) => tabMarkup(device, device.pin === shown.pin, devices.length === 1, icon)).join('') : ''

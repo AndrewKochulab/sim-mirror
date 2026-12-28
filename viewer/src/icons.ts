@@ -18,13 +18,13 @@ export type IconRenderer = (name: IconName) => string
 type Shape = string | [tag: 'path' | 'rect' | 'circle', attributes: Record<string, string>]
 
 /** Each icon's shapes, as Lucide draws them: house, lock, moon, sun, smartphone, picture-in-picture-2, panel-right,
- * external-link, power, x, mouse-pointer-2, settings, a circle in a circle, a small square, contrast; for an Android
+ * external-link, power, x, mouse-pointer-2, a circle in a circle, a small square, contrast; for an Android
  * device's buttons, chevron-left, square, volume-2 and volume-1; then tablet, app-window, a turned screen, camera, map-pin,
- * ellipsis, chevron-down, plus, check, refresh-cw, clipboard, clock, type, route and circle-off; for the settings, laptop,
+ * ellipsis, chevron-down, plus, check, refresh-cw, clipboard, clock, type, route and ban; for the settings, laptop-minimal,
  * eye, bot, search, terminal, globe, sliders-horizontal, chevrons-up-down, minus, copy and dot; for what is in the way,
  * circle-help, hand, shield-check, users, link, package and pen-line; and for
  * what is kept, video, play, pause, download, folder, trash and scan-text. `devices_all` is
- * SimMirror's own: two screens, one before the other. */
+ * SimMirror's own, two screens, one before the other, and so is `settings`, a wheel of eight teeth. */
 const SHAPES: Record<IconName, Shape[]> = {
   home: [
     'M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8',
@@ -61,8 +61,8 @@ const SHAPES: Record<IconName, Shape[]> = {
   close: ['M18 6 6 18', 'm6 6 12 12'],
   pointer: ['M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z'],
   settings: [
-    'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z',
-    ['circle', { cx: '12', cy: '12', r: '3' }],
+    ['circle', { cx: '12', cy: '12', r: '3' }], 'M12 2v3', 'M12 19v3', 'm4.9 4.9 2.1 2.1', 'm17 17 2.1 2.1', 'M2 12h3',
+    'M19 12h3', 'M4.9 19.1 7 17', 'm17 7 2.1-2.1',
   ],
   record: [['circle', { cx: '12', cy: '12', r: '10' }], ['circle', { cx: '12', cy: '12', r: '3' }]],
   square: [['rect', { width: '10', height: '10', x: '7', y: '7', rx: '1' }]],
@@ -117,19 +117,13 @@ const SHAPES: Record<IconName, Shape[]> = {
     ['circle', { cx: '6', cy: '19', r: '3' }],
     'M9 19h8.5a3.5 3.5 0 0 0 0-7h-11a3.5 3.5 0 0 1 0-7H15', ['circle', { cx: '18', cy: '5', r: '3' }],
   ],
-  off: [
-    'm2 2 20 20', 'M8.35 2.69A10 10 0 0 1 21.3 15.65',
-    'M19.08 19.08A10 10 0 1 1 4.92 4.92',
-  ],
+  off: [['circle', { cx: '12', cy: '12', r: '10' }], 'm4.9 4.9 14.2 14.2'],
   devices_all: [
     ['rect', { width: '10', height: '16', x: '3', y: '4', rx: '3' }],
     ['rect', { width: '10', height: '16', x: '11', y: '4', rx: '3' }],
   ],
   done: [['circle', { cx: '12', cy: '12', r: '10' }], 'm9 12 2 2 4-4'],
-  laptop: [
-    'M18 5a2 2 0 0 1 2 2v8.526a2 2 0 0 0 .212.897l1.068 2.127a1 1 0 0 1-.9 1.45H3.62a1 1 0 0 1-.9-1.45l1.068-2.127A2 2 0 0 0 4 15.526V7a2 2 0 0 1 2-2z',
-    'M20.054 15.987H3.946',
-  ],
+  laptop: [['rect', { width: '18', height: '12', x: '3', y: '4', rx: '2', ry: '2' }], 'M2 20h20'],
   eye: [
     'M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0',
     ['circle', { cx: '12', cy: '12', r: '3' }],
@@ -184,7 +178,7 @@ const SHAPES: Record<IconName, Shape[]> = {
     'M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z',
   ],
   dot: [['circle', { cx: '12', cy: '12', r: '1' }]],
-  failed: [['circle', { cx: '12', cy: '12', r: '10' }], 'M12 8v4', 'M12 16h.01'],
+  failed: [['circle', { cx: '12', cy: '12', r: '10' }], 'm15 9-6 6', 'm9 9 6 6'],
   video: [
     'm16 13 5.223 3.482a.5.5 0 0 0 .777-.416V7.87a.5.5 0 0 0-.752-.432L16 10.5',
     ['rect', { width: '14', height: '12', x: '2', y: '6', rx: '2' }],
