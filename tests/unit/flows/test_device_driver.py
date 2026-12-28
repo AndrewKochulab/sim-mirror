@@ -153,7 +153,7 @@ class Bench:
         self.runtime = Runtime.build(
             config=rig.config, state=rig.state, memory=rig.memory, policy=rig.policy, copy=rig.copy,
             registry=rig.registry, claims=rig.claims, xcrun=rig.xcrun, clock=rig.clock, sleep=self.sleep,
-            pause=self.pause,
+            pause=self.pause, platform="darwin",
         )  # fmt: skip
         self.mac = FakeMacOS(MAC)
         backends = self.runtime.manager.backends
