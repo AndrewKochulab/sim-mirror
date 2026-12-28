@@ -30,7 +30,7 @@ All notable changes to SimMirror are documented here. The format follows
   device's own dark screen while it is not, and on the empty stage where there is no device to draw. What touching a real
   device needs is said there by itself, before anybody asks, and is set up in a dialog that can be closed while it goes
   on. A page opened with a link that was used, a daemon that stopped and another program on its port say so in the viewer
-  as well. [What the viewer says](docs/what-the-viewer-says.md).
+  as well. A device that was let go can be shown again from the words that say so. [What the viewer says](docs/what-the-viewer-says.md).
 - **On a phone and an iPad the viewer is made for a finger.** Each button is at least 44 px to press; a menu, a dialog and
   the settings are sheets at the foot of a phone, drawn down to close; two fingers on the screen pinch the device, where
   they moved one finger before, and never make the page larger; and a field's text is 16 px, or as large as

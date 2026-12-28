@@ -708,8 +708,10 @@
   min-height: 44px;
 }
 
-/* Under a finger. */
+/* Under a finger. A field's letters are larger there (narrow.css), and so is the room kept for a number's. */
 .smv[data-touch] .smv-settings .smv-btn { height: 36px; }
+
+.smv[data-touch] .smv-number-value { font-size: var(--sim-mirror-font-size, 16px); }
 
 .smv[data-touch] :is(.smv-settings, .smv-number) .smv-icon {
   width: 40px;

@@ -128,7 +128,10 @@ export function createStatusView(parts: StatusParts, { icon, can }: StatusOption
       : `${screen.going === 'line' ? '<i class="smv-line"><u></u></i>' : screen.going ? '<i class="smv-spin"></i>' : ''}`
         + `${titleMarkup(screen)}<span${screen.going === 'line' ? ' aria-live="off"' : ''}>${escapeHTML(screen.more)}</span>`
         + waysMarkup(screen)
-    if (words?.foot) parts.state.textContent = words.foot
+    if (!words?.foot) return
+    parts.state.textContent = words.foot
+    // It waits for something, or for somebody: that is no failure.
+    if (parts.state.dataset.state === 'failed') parts.state.dataset.state = 'stopped'
   }
 
   function stopBootTimer(): void {

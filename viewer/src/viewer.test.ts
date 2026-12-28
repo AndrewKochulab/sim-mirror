@@ -586,7 +586,7 @@ describe('createViewer', () => {
     const button = $<HTMLButtonElement>('[data-smv="devices"]')
     expect(button.getAttribute('aria-expanded')).toBe('false')
     button.click()
-    expect($('[data-smv-picker]').textContent).toBe('Looking for devices…')
+    expect($('[data-smv-picker]').textContent).toBe('Devices on this MacLooking for devices…')
     expect(button.getAttribute('aria-expanded')).toBe('true')
     await flush()
     const rows = view.el.querySelectorAll<HTMLButtonElement>('[data-smv-udid]')

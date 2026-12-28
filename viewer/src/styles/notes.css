@@ -80,9 +80,9 @@
 .smv-note .smv-note-close { align-self: flex-start; }
 
 /* -- On the device's screen, while it shows nothing: the screen is dark, whatever the view's own look, and what stands on
-   it is as large as the rest of the device is drawn. */
+   it is as large as the rest of the device is drawn, and a little larger than an app's own words. */
 .smv-say {
-  --s: var(--smv-scale, 1);
+  --s: calc(1.18 * var(--smv-scale, 1));
   position: absolute;
   inset: var(--edge);
   display: grid;
@@ -146,8 +146,14 @@
   margin-top: calc(16px * var(--s));
 }
 
+.smv-say .smv-btn {
+  min-height: max(22px, calc(30px * var(--s)));
+  padding: 0 calc(12px * var(--s));
+  font-size: max(11px, calc(13px * var(--s)));
+}
+
 .smv[data-touch] .smv-say .smv-btn {
-  min-height: calc(36px * var(--s));
+  min-height: max(24px, calc(36px * var(--s)));
   padding: 0 calc(16px * var(--s));
   border-radius: calc(18px * var(--s));
   font-size: max(11px, calc(14px * var(--s)));
@@ -159,7 +165,7 @@
 }
 
 /* -- On the empty stage. The one tab there would name no device either. */
-.smv:has(.smv-stage[data-blank]) :is(.smv-one, .smv-opened:only-child) { display: none; }
+.smv:has(.smv-stage[data-blank]) .smv-opened:only-child { display: none; }
 
 .smv-blank {
   display: grid;

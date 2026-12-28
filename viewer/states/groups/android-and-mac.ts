@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Android and Mac: devices with other buttons, another frame, or none. */
-import type { Device } from '../../src/protocol.generated'
+import type { Device, TouchSetup } from '../../src/protocol.generated'
 import type { Group } from '../state'
 import { about, EVERYTHING } from '../stand-in'
 
@@ -19,6 +19,10 @@ const MAC: Partial<Device> = {
 const OF_AN_APP = EVERYTHING.filter((one) => !['appearance', 'status_bar', 'location', 'accessibility', 'rotate', 'input_button',
   'input_multitouch'].includes(one))
 
+/** It can be shown live: what does it is not here yet. */
+const LIVE_IS_OFFERED = async (): Promise<TouchSetup> =>
+  ({ state: 'offer', message: '', team: null, team_from: null, last_error: null })
+
 export default {
   title: 'Android and Mac',
   order: 40,
@@ -29,6 +33,7 @@ export default {
     {
       id: 'slow', title: 'A phone without scrcpy', device: GALAXY, scene: { shell: 'android' }, connector: 'adb',
       capabilities: EVERYTHING.filter((one) => one !== 'stream_h264' && one !== 'input_multitouch'),
+      transport: { touch: LIVE_IS_OFFERED, setUpTouch: LIVE_IS_OFFERED },
     },
     { id: 'adbauth', title: 'The phone asks first', pinned: 'C2', refused: { code: 'allow_debugging' } },
     { id: 'avd', title: 'An emulator that is not complete', pinned: 'C1', refused: { code: 'incomplete_system' } },

@@ -107,6 +107,36 @@ describe('the rules', () => {
     }
   })
 
+  it('keep as much room for a number as its field takes: both have letters of one size', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div class="smv" data-touch><div class="smv-settings"><span class="smv-number-value"><input></span></div></div>'
+    const [box, input] = ['.smv-number-value', 'input'].map((one) => valueOf(view.querySelector(one)!, 'font-size'))
+    expect(box).toBe(input)
+  })
+
+  it('stand a note’s cross behind its buttons, in their row under the words', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div class="smv" data-room="phone"><div class="smv-note"><p></p><span class="smv-ways"></span>'
+      + '<button class="smv-note-close"></button></div></div>'
+    const [words, ways, cross] = ['p', '.smv-ways', '.smv-note-close'].map((one) => view.querySelector(one)!)
+    expect(valueOf(words, 'flex-basis')).toBe('calc(100% - 40px)')
+    expect(['order', 'flex-grow', 'flex-shrink'].map((name) => valueOf(ways, name))).toEqual(['', '0', '1'])
+    expect(valueOf(cross, 'align-self')).toBe('center')
+    // Without buttons it stands beside the words.
+    ways.remove()
+    expect(valueOf(words, 'flex-basis')).toBe('0%')
+  })
+
+  it('leave only the dots in the bar while the screen shows words', () => {
+    const view = document.createElement('div')
+    view.innerHTML = '<div class="smv-stage"><div class="smv-say"></div><div class="smv-bar"><div class="smv-group"><i></i></div>'
+      + '<div class="smv-group"><i></i></div></div></div>'
+    const shown = () => [...view.querySelectorAll('.smv-group')].map((one) => valueOf(one, 'display') !== 'none')
+    expect(shown()).toEqual([false, true])
+    view.querySelector<HTMLElement>('.smv-say')!.hidden = true
+    expect(shown()).toEqual([true, true])
+  })
+
   it('are ordered as a browser orders them', () => {
     const order = ['*', 'a', ':where(.b c)', 'a::after', '.b', '.b a', '.b .c', '.b:not(.c, a) d', '.b[c="d"]:is(e, .f:hover)']
     expect(order.map(weightOf)).toEqual([0, 1, 0, 2, 1000, 1001, 2000, 2001, 4000])

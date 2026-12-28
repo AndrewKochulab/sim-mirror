@@ -58,6 +58,28 @@ describe('the states', () => {
     for (const state of STATES) expect(asked(addressOf(state, 'light', 'touch'))).toEqual({ state, look: 'light', form: 'touch' })
   })
 
+  it('names the device on a phone, or says that there is none', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    const names: string[] = []
+    for (const id of ['first', 'nodev', 'usedlink', 'locked', 'failed']) {
+      drawn = mount(host, stateOf(id)!, { look: 'dark', form: 'touch' })
+      await drawn.stands
+      const one = drawn.view.el.querySelector<HTMLElement>('.smv-one')!
+      expect(one.hidden).toBe(false)
+      names.push(one.querySelector('strong')!.textContent!)
+      drawn.destroy()
+    }
+    drawn = null
+    width.mockRestore()
+    expect(names).toEqual(['No device', 'No device', 'No device', 'iPhone 17 Pro', 'iPhone Air'])
+  })
+
+  it('offers to show a phone live that shows a few pictures a second', async () => {
+    drawn = mount(host, stateOf('slow')!, { look: 'dark', form: 'wide' })
+    await drawn.stands
+    expect(drawn.view.el.querySelector('[data-smv-note] strong')!.textContent).toBe('It shows a few pictures a second')
+  })
+
   it('fall back to what is there for an address that says something else', () => {
     expect(asked('?state=nope&look=pink&form=round')).toEqual({ state: undefined, look: 'dark', form: 'wide' })
   })
