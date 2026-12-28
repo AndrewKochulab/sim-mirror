@@ -165,6 +165,10 @@ cell with a contact sheet. `sim_compare` compares the screen with a saved baseli
 or fail with boxes around what differs; `sim-mirror compare` does the same to two files in CI. See
 [Visual checks](docs/visual-checks.md).
 
+**Walkthroughs.** A file says steps and what must be seen, and `sim-mirror run` plays it with no AI, on a device or on a
+build server, with a film, pictures of what failed and JUnit's XML. An agent writes and plays them with `sim_flow`. See
+[Walkthroughs](docs/walkthroughs.md).
+
 **Connectors.** SimMirror's own native helper gives full control with nothing to install; idb_companion still can,
 and the simctl connector mirrors the screen view-only when neither is there, and says why. `auto` uses the fastest that
 works and falls back when one fails. More connectors plug in through an entry point. See

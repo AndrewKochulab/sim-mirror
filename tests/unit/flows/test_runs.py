@@ -12,12 +12,13 @@ import pytest
 from tests.unit.flows.test_device_driver import APP, FILE, WHO, Bench
 
 from sim_mirror.core.drivers import Held
-from sim_mirror.core.recordings import Recordings
+from sim_mirror.core.recordings import RecordingRefused, Recordings
 from sim_mirror.flows import runs as running
 from sim_mirror.flows.runs import FlowOrder, FlowRun, RunRefused, places_of
 from sim_mirror.seams import Caller
 from sim_mirror.testing.recording import FakeRenderer, SimctlRecorder
 from sim_mirror.testing.rig import scope
+from sim_mirror.tools.results import ToolRefused
 
 ADD = f"""\
 name: Add {{name}}
@@ -279,7 +280,7 @@ async def test_retry_and_tags_and_rows_and_secrets_are_the_order_s(tmp_path: Pat
     known = await bench.run(path, secrets={"WORD": "swordfish-77"})
     assert known.exit_code == 0, known.lines
     said = "\n".join([*known.lines, (bench.results / "result.json").read_text("utf-8"), repr(known)])
-    assert "swordfish" not in said
+    assert "swordfish" not in said and not known.order.secrets
 
 
 async def test_results_that_cannot_be_written_are_never_a_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -356,3 +357,74 @@ async def test_what_is_seen_in_a_part_is_counted_too(tmp_path: Path) -> None:
     text = add("a").replace("steps:\n", f"{part}steps:\n  - use: look\n")
     run = await bench.run(bench.write("a.yaml", text))
     assert run.exit_code == 0 and run.ran.played[0].checked == 4, run.lines
+
+
+async def test_two_things_with_one_name_are_told_and_neither_is_pressed(tmp_path: Path) -> None:
+    bench = Runs(tmp_path)
+    bench.app.notes = ["Share", "Share"]
+    run = await bench.run(bench.write("a.yaml", f"name: a\napp: {APP}\nsteps: [{{press: Share}}]\n"))
+    assert run.exit_code == 1 and "say which one" in run.lines[-1] and not bench.app.presses, run.lines
+
+
+async def test_a_film_that_cannot_be_ended_or_is_still_made_is_said(tmp_path: Path) -> None:
+    bench = Runs(tmp_path)
+    bench.write("a.yaml", add("a"))
+    stop = bench.runtime.recordings.stop
+
+    async def broken(instance: Any, **more: Any) -> Any:
+        await stop(instance, **more)
+        raise RecordingRefused("the disk is full")
+
+    bench.runtime.recordings.stop = broken  # type: ignore[method-assign]
+    assert (await bench.run(film=True)).ran.played[0].notes == ("there is no film: the disk is full",)
+
+    async def rendering(instance: Any, **more: Any) -> Any:
+        found = await stop(instance, **more)
+        return {**found, "recording": {**found["recording"], "files": []}}
+
+    bench.runtime.recordings.stop = rendering  # type: ignore[method-assign]
+    assert "still being made" in (await bench.run(film=True)).ran.played[0].notes[0]
+
+
+async def test_stopped_while_its_film_begins_nothing_is_done(tmp_path: Path) -> None:
+    bench = Runs(tmp_path)
+    bench.write("a.yaml", add("a"))
+    start = bench.runtime.recordings.start
+    run: FlowRun
+
+    async def stopping(*asked: Any, **more: Any) -> Any:
+        bench.runtime.walkthroughs.stop(run)
+        return await start(*asked, **more)
+
+    bench.runtime.recordings.start = stopping  # type: ignore[method-assign]
+    run = await bench.begin(film=True)
+    await bench.runtime.walkthroughs.wait(run, 20)
+    assert run.exit_code == 4 and not bench.app.presses and bench.instance.recording is None
+
+
+async def test_a_device_that_starts_slowly_is_waited_for_and_not_for_ever(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench = Runs(tmp_path)
+    bench.write("a.yaml", add("a"))
+    asked, ready = [0], running.ready_device
+
+    async def slow(context: Any) -> Any:
+        asked[0] += 1
+        bench.rig.clock.advance(60)
+        if asked[0] < 4:
+            raise ToolRefused("still booting", "not_ready")
+        return await ready(context)
+
+    monkeypatch.setattr(running, "ready_device", slow)
+    assert (await bench.run()).exit_code == 0 and asked[0] == 4
+    asked[0] = -100
+    never = await bench.run()
+    assert never.exit_code == 3 and never.ran.why == "still booting"
+
+
+async def test_agents_switched_off_for_the_project_play_nothing(tmp_path: Path) -> None:
+    bench = Runs(tmp_path)
+    bench.write("a.yaml", add("a"))
+    bench.rig.config.set(agent_tools=False)
+    assert (await bench.run()).exit_code == 3

@@ -327,7 +327,9 @@ def play_line(played: Played) -> str:
         return f"Passed. {did}"
     if result.outcome == "flaky":
         return f"Passed at try {len(result.tries)}, so it is flaky. At first: {result.why}"
-    return f"{'Failed' if result.outcome == 'failed' else 'Not judged'}: {result.why}"
+    which = ". Nothing was done to any of them: say which one, with its kind, near, in or nth"
+    more = which if result.cause == "several" else ""
+    return f"{'Failed' if result.outcome == 'failed' else 'Not judged'}: {result.why}{more}"
 
 
 def summary(ran: Ran) -> list[str]:

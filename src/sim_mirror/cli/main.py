@@ -40,8 +40,8 @@ from sim_mirror.mcp.launcher import DaemonUnavailable
 from sim_mirror.scope import InvalidScope
 
 COMMANDS = (
-    serve, mcp, open_viewer, stop, doctor, config_command, settings_command, devices, device_command, record, run_command,
-    tokens, tools, xcode, helper, app_command, wda, android, compare, version,
+    serve, mcp, open_viewer, stop, doctor, config_command, settings_command, devices, device_command, record,
+    run_command, tokens, tools, xcode, helper, app_command, wda, android, compare, version,
 )  # fmt: skip
 REFUSALS = (ConfigError, DaemonUnavailable, InvalidScope, TokenRefused)
 

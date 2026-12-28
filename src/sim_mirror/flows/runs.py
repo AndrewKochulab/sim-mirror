@@ -281,6 +281,8 @@ class FlowRuns:
                 why = why or "it was stopped"
             took = round((self._runtime.clock() - began) * 1000)
             run.now, run.player = "", None
+            # What it was given to type is not kept with what is told of it.
+            run.order = replace(run.order, secrets={})
             run.ran = replace(run.ran, state="stopped" if run.stopping else "ended", why=why, took_ms=took)
             try:
                 ResultsFolder(run.folder).write(run.ran)
@@ -358,13 +360,16 @@ class FlowRuns:
                 self._let_go(run)
                 result = await player.run(play.walkthrough, row=play.row, told=lambda event: _tell(run, event))
         finally:
-            took = round((runtime.clock() - began) * 1000)
-            if filming:
-                # Whoever took the device from it, or a person who touched it, keeps it.
+            # Given up here, a film ends with its device (`DeviceManager.shutdown`): nothing waits for it.
+            run.player = None
+        took = round((runtime.clock() - began) * 1000)
+        if filming:
+            if result.cause != "person":
+                # Whoever took the device from it keeps it.
                 with suppress(Held):
                     self._keep(run, instance)
-                film, said = await self._cut(instance)
-                notes += said
+            film, said = await self._cut(instance)
+            notes += said
         notes += [f"not put back on the device: {what}" for what in driver.left]
         walkthrough = play.walkthrough
         played = Played(
