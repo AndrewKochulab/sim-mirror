@@ -18,6 +18,8 @@ export interface Words {
     tone?: 'need' | 'bad';
     /** What the foot says of the device meanwhile; how it stands, when absent. */
     foot?: string;
+    /** The device is connected and on all the same, so its mark stays the one of a device that runs. */
+    on?: boolean;
     /** There is no device to draw it on: it is said on the empty stage. */
     blank?: boolean;
     /** What helps at a terminal, to be copied. */

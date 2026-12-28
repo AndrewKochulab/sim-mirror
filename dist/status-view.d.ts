@@ -27,6 +27,8 @@ export interface StatusOptions {
     can(): Offers;
 }
 export interface StatusView {
+    /** Whether the mark is the one of a device that is on, also while it cannot be shown. */
+    readonly on: boolean;
     /** Say why there is no picture, with a way on, or, given null, show it. */
     say(words: Words | null): void;
     /** A start was asked for, or is under way since `began`. */
