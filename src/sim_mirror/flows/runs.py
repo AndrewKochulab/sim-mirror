@@ -388,7 +388,7 @@ class FlowRuns:
                 run.say(f"Recording: {run.folder / played.film}")
         except OSError as exc:
             self._is_lost(run, exc)
-        if film is not None:
+        if film is not None and played.film:
             # The one of the recordings folder was made for this: it is not kept twice.
             with suppress(RecordingRefused):
                 self._runtime.recordings.delete(self._runtime.config.get(run.scope), film.stem)

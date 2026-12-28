@@ -67,6 +67,12 @@ def test_each_exit_code_and_a_build_server_sees_the_same(tmp_path: Path, of: Ran
     assert int(suite.get("tests", "")) == len(suite) and (broken == 0) is (code == 0)
 
 
+def test_a_run_that_was_killed_leaves_no_file_that_reads_as_a_pass(tmp_path: Path) -> None:
+    ResultsFolder(tmp_path).write(ran("passed", state="running", total=2))
+    back = read_back([read_results([tmp_path / JUNIT])], None)
+    assert not back.passed and back.failures[0].message == "1 of 2 were not played: the run has not ended"
+
+
 def test_junit_read_back_names_each_and_says_why(tmp_path: Path) -> None:
     folder = ResultsFolder(tmp_path)
     folder.write(ran("passed", "failed", "flaky", "not_judged", faulty=()))

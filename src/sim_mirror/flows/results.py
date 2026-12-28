@@ -248,10 +248,11 @@ def junit(ran: Ran) -> bytes:
         if result.outcome == "flaky":
             out = ElementTree.SubElement(case, "system-out")
             out.text = _xml(f"flaky: it passed at try {len(result.tries)}. At first: {result.why}")
-    if ran.state != "running" and len(ran.played) < ran.total:
+    if len(ran.played) < ran.total:
+        # Said while it goes on too: a run that was killed leaves the file it had.
         missing = ran.total - len(ran.played)
         case = ElementTree.SubElement(suite, "testcase", classname="sim-mirror", name="all were played", time="0")
-        said = f"{missing} of {ran.total} were not played" + (f": {ran.why}" if ran.why else "")
+        said = f"{missing} of {ran.total} were not played: {ran.why or 'the run has not ended'}"
         ElementTree.SubElement(case, "error", type="not_played", message=_xml(said)).text = _xml(said)
         errors += 1
     elif ran.why and not ran.played and not ran.faulty:

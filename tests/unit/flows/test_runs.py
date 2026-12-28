@@ -226,6 +226,20 @@ async def test_the_device_stays_the_run_s_while_a_film_is_written(tmp_path: Path
     assert not list(bench.films.glob("*.mp4"))
 
 
+async def test_a_film_that_does_not_fit_into_the_results_stays_with_the_recordings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_: object) -> None:
+        raise OSError(28, "No space left on device")
+
+    bench = Runs(tmp_path)
+    bench.write("a.yaml", add("a"))
+    monkeypatch.setattr("sim_mirror.flows.results.shutil.copyfile", full)
+    run = await bench.run(film=True)
+    assert run.exit_code == 0 and len(list(bench.films.glob("*.mp4"))) == 1 and not run.ran.played[0].film
+    assert any("No space left" in line for line in run.lines)
+
+
 async def test_without_a_film_it_is_played_all_the_same_and_says_why(tmp_path: Path) -> None:
     bench = Runs(tmp_path)
     renderer = FakeRenderer(missing="there is no helper here")
