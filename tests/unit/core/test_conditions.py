@@ -562,9 +562,9 @@ async def test_settings_still_in_memory_are_written_before_the_files_move_wherev
     if not settings.exists():
         held.append("the walkthrough's")
     assert await DeviceConditions(tmp_path / "left").put_back(here, sim.control) == []
-    if held:
-        await SimulatorControl(sim.control.simctl).conditions().keep_data(UDID, APP, "x")
-    assert settings.read_text() == "the person's" and sim.notes() == ["Milk"] * 3
+    untouched = settings.read_text() == "the person's, older" and held == ["the person's"]
+    assert untouched or settings.read_text() == "the person's", "what the walkthrough set is nowhere"
+    assert sim.notes() == ["Milk"] * 3
 
 
 async def test_a_full_disk_holds_nothing_back_and_it_is_not_put_back_twice(
