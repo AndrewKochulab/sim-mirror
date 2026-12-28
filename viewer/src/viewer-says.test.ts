@@ -43,12 +43,21 @@ describe('a start that is refused', () => {
     const { view, $ } = await refused(refusal('locked'))
     expect(said(view)).toBe('The phone is locked | Unlock it. SimMirror never types a passcode. | Look again')
     expect($('[data-smv-state]').textContent).toBe('Locked')
-    // It waits for a person, which is no failure.
-    expect($<HTMLElement>('[data-smv-state]').dataset.state).toBe('stopped')
+    // It waits for a person, which is no failure, and the phone is there and on.
+    expect($<HTMLElement>('[data-smv-state]').dataset.state).toBe('ready')
     expect($('[data-smv-say] strong').getAttribute('title')).toBe('as it says')
     expect($('[data-smv-stage]').hasAttribute('data-blank')).toBe(false)
     // There is no screen yet, and the device stands there as one of its kind.
     expect($<HTMLElement>('[data-smv-device]').dataset.shape).toBe('phone')
+  })
+
+  it.each([
+    ['locked', 'on'], ['untrusted', 'on'], ['developer_mode_off', 'on'], ['allow_debugging', 'on'], ['incomplete_system', 'on'],
+    ['in_use', 'on'], ['switched_off', 'on'], ['no_desktop', 'on'], ['too_many', 'off'], ['unplugged', 'off'],
+  ])('%s: marks the device as %s, in the foot and beside its name', async (code, mark) => {
+    const { $ } = await refused(refusal(code))
+    expect($<HTMLElement>('[data-smv-state]').dataset.state).toBe(mark === 'on' ? 'ready' : 'stopped')
+    expect($<HTMLElement>('[data-smv-dot]').dataset.dot).toBe(mark)
   })
 
   it('says it on the empty stage where there is no device to draw', async () => {

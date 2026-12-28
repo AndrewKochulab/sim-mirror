@@ -48,6 +48,8 @@ export interface StatusOptions {
 }
 
 export interface StatusView {
+  /** Whether the mark is the one of a device that is on, also while it cannot be shown. */
+  readonly on: boolean
   /** Say why there is no picture, with a way on, or, given null, show it. */
   say(words: Words | null): void
   /** A start was asked for, or is under way since `began`. */
@@ -131,7 +133,8 @@ export function createStatusView(parts: StatusParts, { icon, can }: StatusOption
     if (!words?.foot) return
     parts.state.textContent = words.foot
     // It waits for something, or for somebody: that is no failure.
-    if (parts.state.dataset.state === 'failed') parts.state.dataset.state = 'stopped'
+    if (words.on) parts.state.dataset.state = 'ready'
+    else if (parts.state.dataset.state === 'failed') parts.state.dataset.state = 'stopped'
   }
 
   function stopBootTimer(): void {
@@ -177,6 +180,9 @@ export function createStatusView(parts: StatusParts, { icon, can }: StatusOption
   }
 
   return {
+    get on() {
+      return parts.state.dataset.state === 'ready'
+    },
     say,
     starting,
     showState,
