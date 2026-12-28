@@ -40,8 +40,10 @@ RESULT, JUNIT = "result.json", "junit.xml"
 PASSED, FAILED, FAULTY, NO_DEVICE, NOT_JUDGED = 0, 1, 2, 3, 4
 State = Literal["running", "ended", "stopped"]
 _SLUG_MAX = 60
-#: What XML cannot hold, however it is written.
-_NOT_XML = re.compile("[^\t\n\r\u0020-\ud7ff\ue000-\ufffd\U00010000-\U0010ffff]")
+#: What XML cannot hold, however it is written: most control characters, halves of a pair, and two that are no letters.
+_NOT_XML = dict.fromkeys(
+    [*({*range(0x20)} - {0x9, 0xA, 0xD}), *range(0xD800, 0xE000), 0xFFFE, 0xFFFF], "\N{REPLACEMENT CHARACTER}"
+)
 
 
 @dataclass(frozen=True)
@@ -204,7 +206,7 @@ def fields(ran: Ran) -> dict[str, Any]:
 
 
 def _xml(text: str) -> str:
-    return _NOT_XML.sub("\N{REPLACEMENT CHARACTER}", text)
+    return text.translate(_NOT_XML)
 
 
 def _class(file: str) -> str:
