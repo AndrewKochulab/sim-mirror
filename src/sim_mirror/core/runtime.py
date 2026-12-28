@@ -42,6 +42,7 @@ from sim_mirror.core.android_backend import AndroidBackend
 from sim_mirror.core.android_devices import AndroidServices
 from sim_mirror.core.availability import Availability
 from sim_mirror.core.backends import PhysicalBackend, SimulatorBackend
+from sim_mirror.core.conditions import DeviceConditions
 from sim_mirror.core.device_changes import ChangeJournal
 from sim_mirror.core.device_logs import DeviceLogBook
 from sim_mirror.core.device_state import BASELINES_FILE, Baselines
@@ -90,6 +91,8 @@ from sim_mirror.web.content import WebContent
 
 #: Where what each device still has changed is written down, in the host's run folder (`core.device_changes`).
 CHANGES_LEFT = "device-changes.json"
+#: And what walkthroughs changed, a file for each device (`core.conditions`).
+CONDITIONS_LEFT = "conditions-left"
 
 logger = logging.getLogger(__name__)
 #: The calls that never give an agent that has no device yet one: they list, say or choose devices, or recordings.
@@ -284,6 +287,7 @@ class Runtime:
                 "mac": MacBackend(mac),
             },
             journal=ChangeJournal(state.run_dir() / CHANGES_LEFT),
+            conditions=DeviceConditions(state.run_dir() / CONDITIONS_LEFT),
             signing=signing,
             default_kind=default_kind,
         )

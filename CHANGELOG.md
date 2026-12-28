@@ -129,6 +129,12 @@ All notable changes to SimMirror are documented here. The format follows
   in, and says what is wrong in any of them with its file and line. `walkthrough_plays` answers a play for each row of
   data, by the row's name, and `tagged_walkthroughs` chooses by tags and refuses one that nothing has.
   [Parts, rows and tags](docs/walkthroughs.md#parts-rows-and-tags).
+- What a walkthrough `needs` is arranged on the device before its first step and put back afterwards, however it ended: a
+  clean app or a state that was kept, what the app may use, its language and region, where the device is, its look and
+  text size, pictures, and a push message (`push`, new in the format). What the device had is written down first, so a
+  program that was killed puts it back later. What a device cannot do is said before anything is changed, and the file is
+  not judged; so are no network and a slow one, which nobody has shown to work.
+  [What a file needs](docs/walkthroughs.md#what-a-file-needs).
 
 ## [3.14.0] - 2026-12-05
 

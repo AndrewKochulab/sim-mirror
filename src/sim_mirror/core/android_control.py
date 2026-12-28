@@ -34,7 +34,7 @@ import math
 import re
 from collections.abc import Awaitable, Callable, Mapping, MutableMapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sim_mirror.build.stamp import DIRTY_KEY, SHA_KEY, Stamp, apk_stamp
 from sim_mirror.connectors.android import gfxinfo
@@ -44,6 +44,9 @@ from sim_mirror.platform.adb import Adb, AdbDropped, AdbError
 from sim_mirror.platform.device_data import Permission
 from sim_mirror.platform.emulator import EmulatorConsole, port_of
 from sim_mirror.platform.identifiers import EMULATOR_PREFIX
+
+if TYPE_CHECKING:
+    from sim_mirror.core.conditions import ConditionTool
 
 #: iOS's text size categories, as Android font scales: the default, large, is Android's 1.0.
 FONT_SCALES: Mapping[str, str] = dict(
@@ -167,6 +170,12 @@ class AndroidControl:
         self._sleep = sleep
         #: How long a device whose connection dropped mid-install is waited for.
         self.back_within = BACK_WITHIN_S
+
+    def conditions(self) -> ConditionTool:
+        """What a walkthrough may need of it beside its look and its place."""
+        from sim_mirror.core.android_conditions import AndroidConditions
+
+        return AndroidConditions(self.adb, self._serial_of)
 
     async def _run(self, udid: str, command: Sequence[str], *, timeout: float | None = None) -> str:
         return await self.adb.run(await self._serial_of(udid), command, timeout=timeout)

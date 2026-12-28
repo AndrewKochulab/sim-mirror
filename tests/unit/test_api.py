@@ -72,6 +72,7 @@ SURFACE = {
     "create_settings_router",
     "create_socket_router",
     "expand_walkthrough",
+    "needs_beside",
     "read_beside",
     "read_walkthrough",
     "relay_command",

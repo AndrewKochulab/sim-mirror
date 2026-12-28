@@ -92,23 +92,47 @@ def permissions(data_dir: Path, apps: Collection[str]) -> list[Permission]:
     found: list[Permission] = []
     if not apps:
         return found
-    database = data_dir / "Library" / "TCC" / "TCC.db"
-    if database.is_file():
-        try:
-            with contextlib.closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=1.0)) as db:
-                rows = db.execute("SELECT service, client, auth_value FROM access").fetchall()
-        except sqlite3.Error:
-            rows = []
-        for service, client, answer in rows:
-            if client in apps and service in TCC_SERVICES and answer in TCC_ANSWERS:
-                found.append(Permission(str(client), TCC_SERVICES[service], TCC_ANSWERS[answer]))
     try:
-        clients = plistlib.loads((data_dir / LOCATION_CLIENTS).read_bytes())
-    except (OSError, plistlib.InvalidFileException, ValueError):
-        clients = {}
+        found += _asked(data_dir, apps)
+    except (OSError, sqlite3.Error):
+        found = []
+    with contextlib.suppress(OSError, plistlib.InvalidFileException, ValueError):
+        found += _located(data_dir, apps)
+    return sorted(found, key=lambda permission: (permission.app, permission.service))[:PERMISSIONS_MAX]
+
+
+def answers(data_dir: Path, app: str) -> dict[str, str]:
+    """What an app was answered, by permission, for whoever puts it back: raises OSError when it cannot be read, which
+    is not the same as never having been asked."""
+    if not data_dir.is_dir():
+        raise OSError(f"the simulator keeps no data at {data_dir}")
+    try:
+        found = [*_asked(data_dir, [app]), *_located(data_dir, [app])]
+    except (sqlite3.Error, plistlib.InvalidFileException, ValueError) as error:
+        raise OSError(f"what the app may use could not be read: {error}") from error
+    return {permission.service: permission.answer for permission in found}
+
+
+def _asked(data_dir: Path, apps: Collection[str]) -> list[Permission]:
+    database = data_dir / "Library" / "TCC" / "TCC.db"
+    if not database.is_file():
+        return []
+    with contextlib.closing(sqlite3.connect(f"{database.as_uri()}?mode=ro", uri=True, timeout=1.0)) as db:
+        rows = db.execute("SELECT service, client, auth_value FROM access").fetchall()
+    return [
+        Permission(str(client), TCC_SERVICES[service], TCC_ANSWERS[answer])
+        for service, client, answer in rows
+        if client in apps and service in TCC_SERVICES and answer in TCC_ANSWERS
+    ]
+
+
+def _located(data_dir: Path, apps: Collection[str]) -> list[Permission]:
+    path = data_dir / LOCATION_CLIENTS
+    clients = plistlib.loads(path.read_bytes()) if path.is_file() else {}
+    found: list[Permission] = []
     for app in apps:
         entry = clients.get(f"i{app}:") if isinstance(clients, dict) else None
         answer = entry.get("Authorization") if isinstance(entry, dict) else None
         if answer in LOCATION_ANSWERS:
             found.append(Permission(app, "location", LOCATION_ANSWERS[answer]))
-    return sorted(found, key=lambda permission: (permission.app, permission.service))[:PERMISSIONS_MAX]
+    return found

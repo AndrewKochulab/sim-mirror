@@ -270,3 +270,45 @@ async def test_a_devices_environment_variable_is_read_and_one_it_lacks_is_none()
     assert await simctl.getenv(UDID, "NOPE") is None
     with pytest.raises(SimctlError, match="not an environment variable's name"):
         await simctl.getenv(UDID, "a; rm")
+
+
+async def test_an_app_s_folders_its_settings_and_what_it_may_use() -> None:
+    simctl, fake = make()
+    fake.on("simctl", "get_app_container", UDID, "com.example.notes", "data", out="/data/A1\n")
+    fake.on("simctl", "get_app_container", UDID, "com.example.gone", rc=2, err="No such file or directory")
+    fake.on(
+        "simctl", "get_app_container", UDID, "com.example.notes", "groups",
+        out="group.com.example.notes\t/groups/G 1\nnot a line\n",
+    )  # fmt: skip
+    assert await simctl.app_data(UDID, "com.example.notes") == Path("/data/A1")
+    assert await simctl.app_data(UDID, "com.example.gone") is None
+    assert await simctl.app_groups(UDID, "com.example.notes") == {"group.com.example.notes": Path("/groups/G 1")}
+    fake.calls.clear()
+    fake.on("simctl")
+    await simctl.forget_settings(UDID)
+    await simctl.privacy(UDID, "revoke", "photos", "com.example.notes")
+    await simctl.push(UDID, "com.example.notes", b'{"aps": {}}')
+    await simctl.add_media(UDID, ["/tmp/a.jpg", "/tmp/b.png"])
+    assert [call.args[1:] for call in fake.calls] == [
+        ("spawn", UDID, "launchctl", "stop", "com.apple.cfprefsd.xpc.daemon"),
+        ("privacy", UDID, "revoke", "photos", "com.example.notes"),
+        ("push", UDID, "com.example.notes", "-"),
+        ("addmedia", UDID, "/tmp/a.jpg", "/tmp/b.png"),
+    ]
+    assert fake.calls[2].input_data == b'{"aps": {}}'
+
+
+async def test_what_is_no_permission_app_or_picture_never_reaches_simctl() -> None:
+    simctl, fake = make()
+    for asked in (
+        simctl.privacy(UDID, "grant", "all", "com.example.notes"),
+        simctl.privacy(UDID, "ask", "photos", "com.example.notes"),
+        simctl.privacy(UDID, "grant", "photos", "--all"),
+        simctl.push(UDID, "../x", b""),
+        simctl.add_media(UDID, []),
+        simctl.add_media(UDID, ["--help"]),
+        simctl.app_data("booted", "com.example.notes"),
+    ):
+        with pytest.raises(SimctlError):
+            await asked
+    assert fake.calls == []

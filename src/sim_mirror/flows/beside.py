@@ -23,6 +23,16 @@ _FILE = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0
 _FOLDER = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_DIRECTORY", 0)
 
 
+#: The largest picture or message a walkthrough may name.
+NEEDED_MAX = 50_000_000
+
+
+def needs_beside(walkthrough: Path, *, within: Path | None = None) -> ReadBeside:
+    """Read what the walkthrough in this file `needs` -- pictures, a push message -- and nothing outside `within`: its
+    own folder when nobody says. For `DeviceDriver(files=…)`."""
+    return files_beside(walkthrough, most=NEEDED_MAX, within=within)
+
+
 def files_beside(walkthrough: Path, *, most: int, within: Path | None = None, long: str = "") -> ReadBeside:
     """Read the files a walkthrough's file names, each of at most `most` bytes, and nothing outside `within`: its own
     folder when nobody says. `long` is what is said of a longer one."""

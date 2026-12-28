@@ -63,6 +63,30 @@ CONTENT_SIZES = (
 )
 
 
+#: What an app may use, as ``simctl privacy`` names it. A simulator's notifications are not among them: no tool answers
+#: for those.
+PRIVACY_SERVICES = (
+    "calendar",
+    "camera",
+    "contacts",
+    "contacts-limited",
+    "location",
+    "location-always",
+    "media-library",
+    "microphone",
+    "motion",
+    "photos",
+    "photos-add",
+    "reminders",
+    "siri",
+)
+PRIVACY_ACTIONS = ("grant", "revoke", "reset")
+#: The job that keeps every app's own settings and answers for them from memory.
+SETTINGS_JOB = "com.apple.cfprefsd.xpc.daemon"
+#: A line of ``get_app_container … groups``: the group's id, then its folder.
+_GROUP = re.compile(r"^([A-Za-z0-9][A-Za-z0-9._-]{0,254})\s+(/.+)$", re.MULTILINE)
+
+
 class SimctlError(DeviceControlError):
     """A simctl call that did not do what it was asked, with what simctl said."""
 
@@ -289,6 +313,41 @@ class Simctl:
         )
         found = result.out.strip()
         return Path(found) if result.ok and found.startswith("/") else None
+
+    async def app_data(self, udid: str, bundle_id: str) -> Path | None:
+        """Where a booted device keeps what an installed app wrote, or None when it has no app with that bundle id."""
+        result = await self._run(
+            "get_app_container", _udid(udid), _bundle_id(bundle_id), "data", tolerate=(_NOT_INSTALLED,)
+        )
+        found = result.out.strip()
+        return Path(found) if result.ok and found.startswith("/") else None
+
+    async def app_groups(self, udid: str, bundle_id: str) -> dict[str, Path]:
+        """The folders an installed app shares with others of its maker, by the group's id."""
+        result = await self._run("get_app_container", _udid(udid), _bundle_id(bundle_id), "groups")
+        return {group: Path(folder.strip()) for group, folder in _GROUP.findall(result.out)}
+
+    async def forget_settings(self, udid: str) -> None:
+        """Have the apps' own settings read from their files again. A job of the device answers for them from memory
+        and would not notice files that were put there; it starts again when it is next asked."""
+        await self._run("spawn", _udid(udid), "launchctl", "stop", SETTINGS_JOB, timeout=10.0)
+
+    async def privacy(self, udid: str, action: str, service: str, bundle_id: str) -> None:
+        """Allow an app something (``grant``), refuse it (``revoke``), or have it ask again (``reset``). The app may be
+        ended by it."""
+        if action not in PRIVACY_ACTIONS or service not in PRIVACY_SERVICES:
+            raise SimctlError(f"not a permission: {action!r} {service!r}")
+        await self._run("privacy", _udid(udid), action, service, _bundle_id(bundle_id))
+
+    async def push(self, udid: str, bundle_id: str, payload: bytes) -> None:
+        """Have a push message arrive for an app. What it says goes in as input and into no list of programs."""
+        await self._run("push", _udid(udid), _bundle_id(bundle_id), "-", input_data=payload)
+
+    async def add_media(self, udid: str, paths: Sequence[str]) -> None:
+        """Put pictures into the device's library. Nothing takes one out again but a hand on the device."""
+        if not paths:
+            raise SimctlError("no picture was named")
+        await self._run("addmedia", _udid(udid), *(_text(path, "picture") for path in paths), timeout=120.0)
 
     async def openurl(self, udid: str, url: str) -> None:
         await self._run("openurl", _udid(udid), _text(url, "URL"))
