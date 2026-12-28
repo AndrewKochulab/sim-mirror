@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 from types import SimpleNamespace
@@ -17,7 +18,7 @@ from sim_mirror.connectors.base import Capability
 from sim_mirror.core import android_conditions as android
 from sim_mirror.core.android_conditions import AndroidConditions
 from sim_mirror.core.android_control import AndroidControl
-from sim_mirror.core.conditions import ConditionRefused, DeviceConditions
+from sim_mirror.core.conditions import ConditionRefused, DeviceConditions, Lost
 from sim_mirror.core.device_changes import DeviceChanges
 from sim_mirror.flows.model import Needs
 from sim_mirror.platform.adb import Adb, AdbError
@@ -115,6 +116,13 @@ async def test_what_cannot_be_answered_says_why(server: FakeAdbServer) -> None:
         await conditions.permissions_was(UDID, APP, {"calendar": "allow"}, clean=False)
     with pytest.raises(ConditionRefused, match="RECORD_AUDIO is fixed by the device"):
         await conditions.permissions_was(UDID, APP, {"microphone": "refuse"}, clean=False)
+    once = PACKAGE.replace("[ USER_SET|USER_SENSITIVE_WHEN_GRANTED]", "[ USER_SET|ONE_TIME]")
+    server.on(f"dumpsys package {APP}", out=once)
+    server.calls.clear()
+    for wanted, clean in (({"camera": "refuse"}, False), ({}, True)):
+        with pytest.raises(ConditionRefused, match="CAMERA was allowed only this time, which no tool could give back"):
+            await conditions.permissions_was(UDID, APP, wanted, clean=clean)
+    assert all(command.startswith("dumpsys ") for command in server.commands()), "nothing was changed"
     with pytest.raises(ConditionRefused, match="push message"):
         await conditions.push(UDID, APP, b"{}")
     server.on(f"dumpsys package {APP}", out="Unable to find package\n")
@@ -171,9 +179,9 @@ async def test_pictures_have_a_folder_of_their_own_and_only_that_is_deleted(serv
 async def test_the_scripts_are_run_as_the_app_and_only_one_that_can_be_debugged(server: FakeAdbServer) -> None:
     conditions = tool(server)
     server.on(f"run-as {APP} sh -c", out="signed in\n")
-    assert await conditions.data_was(UDID, APP, "signed in") is True
+    assert await conditions.data_was(UDID, APP, "signed in") == {"aside": False}
     await conditions.set_data(UDID, APP, "signed in", True)
-    await conditions.data_back(UDID, APP, True, late=False)
+    await conditions.data_back(UDID, APP, {"aside": True}, late=False)
     await conditions.keep_data(UDID, APP, "two words")
     asked = server.commands()
     assert all(command.startswith(f"run-as {APP} sh -c ") for command in asked)
@@ -344,3 +352,94 @@ async def test_all_a_file_needs_is_arranged_and_put_back_newest_first(server: Fa
     ]
     assert [back.index(one) for one in order] == sorted(back.index(one) for one in order)
     assert back[-1].startswith(f"run-as {APP} sh -c"), "what it wrote comes back last"
+
+
+async def test_one_permission_that_fails_holds_none_of_the_others(server: FakeAdbServer) -> None:
+    conditions = tool(server)
+    was = {"android.permission.CAMERA": [True, "USER_SET"], "android.permission.READ_CONTACTS": [True, "USER_SET"]}
+    server.on(f"pm grant {APP} android.permission.CAMERA", err="Security exception\n", code=255)
+    with pytest.raises(AdbError, match="Security exception"):
+        await conditions.permissions_back(UDID, APP, was)
+    assert f"pm grant {APP} android.permission.READ_CONTACTS" in server.commands()
+
+
+async def test_what_was_written_since_and_what_is_lost_are_said(
+    server: FakeAdbServer, caplog: pytest.LogCaptureFixture
+) -> None:
+    conditions = tool(server)
+    server.on(f"run-as {APP} sh -c", out=".sim-mirror/found/17\n")
+    await conditions.data_back(UDID, APP, {"aside": True}, late=True)
+    assert "is kept in .sim-mirror/found/17" in caplog.text
+    server.on(f"run-as {APP} sh -c", out="nothing\n")
+    await conditions.data_back(UDID, APP, {"aside": False}, late=True)
+    with pytest.raises(Lost, match="is gone: the app was removed, or all its data was cleared"):
+        await conditions.data_back(UDID, APP, {"aside": True}, late=False)
+
+
+@pytest.mark.parametrize("code", [android.NO_LOCK, android.BUSY])
+async def test_a_device_without_a_lock_or_with_a_command_still_at_work_is_refused_before_anything_is_moved(
+    server: FakeAdbServer, code: int
+) -> None:
+    server.on(f"run-as {APP} sh -c", err="why\n", code=code)
+    with pytest.raises(ConditionRefused, match=r"^state: why$"):
+        await tool(server).data_was(UDID, APP, "")
+
+
+async def test_a_state_on_a_real_phone_is_given_only_when_somebody_said_it_may(server: FakeAdbServer) -> None:
+    phone = "adb-Pixel-8-0a1b2c"
+
+    async def serial_of(udid: str) -> str:
+        return SERIAL
+
+    control = AndroidControl(Adb(server.address), serial_of)
+    here: Any = SimpleNamespace(
+        udid=phone,
+        kind="android",
+        capabilities=frozenset(),
+        connector="scrcpy",
+        developer_dir="",
+        changes=DeviceChanges(),
+    )
+    for quiet in ("am force-stop", f"run-as {APP} sh -c"):
+        server.on(quiet)
+    conditions = DeviceConditions()
+    with pytest.raises(ConditionRefused, match="would be lost if the app had Android clear all its data"):
+        await conditions.arrange(here, control, Needs("clean"), APP)
+    assert server.commands() == [] and conditions.left(phone) == {}
+    await conditions.arrange(here, control, Needs("clean"), APP, may_stay=True)
+    assert conditions.left(phone)[f"data {APP}"] == {"aside": True}, "written down once it is so"
+    # The app was removed meanwhile: said once, and not tried for ever.
+    server.on(f"run-as {APP} sh -c", out="nothing\n")
+    assert await conditions.put_back(here, control) == [f"data {APP}"] and conditions.left(phone) == {}
+
+
+@pytest.mark.allow_subprocess
+def test_a_command_whose_connection_was_lost_is_waited_for(tmp_path: Path) -> None:
+    app = Folder(tmp_path)
+    app.run(android.KEEP, "signed in")
+    (app.at / ".h").write_text("later")
+    had = {name: text for name, text in tree(app.at).items() if not name.startswith(".sim-mirror")}
+    begun = tmp_path / "begun"
+    slow = f'cp() {{ : > "{begun}"; while [ ! -e "{begun}.on" ]; do command sleep 0.02; done; command cp "$@"; }}\n'
+    words = ["sh", "-c", slow + android.SET_ASIDE, "sh", APP, "signed in"]
+    with subprocess.Popen(words, cwd=app.at) as first:
+        while not begun.exists() and first.poll() is None:
+            time.sleep(0.01)
+        refused = app.run(android.PUT_BACK, before="sleep() { :; }\n")
+        # The next one waits, and meanwhile the first ends.
+        waited = app.run(android.PUT_BACK, before=f'sleep() {{ : > "{begun}.on"; command sleep 0.3; }}\n')
+        Path(f"{begun}.on").touch()
+        assert first.wait(20) == 0
+    assert refused.returncode == android.BUSY and "still works" in refused.stderr
+    assert waited.returncode == 0
+    assert {name: text for name, text in tree(app.at).items() if not name.startswith(".sim-mirror")} == had
+
+
+@pytest.mark.allow_subprocess
+def test_without_a_lock_nothing_is_moved(tmp_path: Path) -> None:
+    app = Folder(tmp_path)
+    none = 'command() { [ "$2" != flock ]; }\n'
+    broken = "flock() { return 1; }\nsleep() { :; }\n"
+    for before, code in ((none, android.NO_LOCK), (broken, android.BUSY)):
+        for script in (android.KEPT, android.SET_ASIDE, android.PUT_BACK, android.KEEP):
+            assert app.run(script, "x", before=before).returncode == code and tree(app.at) == app.had

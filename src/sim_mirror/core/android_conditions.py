@@ -15,14 +15,18 @@ Written from what Android's tools say of themselves. None of it was played on a 
 
 from __future__ import annotations
 
+import logging
 import re
 import secrets
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from pathlib import PurePosixPath
 from typing import Any
 
-from sim_mirror.core.conditions import ConditionRefused
+from sim_mirror.core.conditions import ASIDE, ConditionRefused, Lost
 from sim_mirror.platform.adb import PACKAGE, Adb, AdbError
+from sim_mirror.platform.identifiers import PHONE_PREFIX
+
+logger = logging.getLogger(__name__)
 
 #: The Android permissions behind each word of a file.
 SERVICES: Mapping[str, tuple[str, ...]] = {
@@ -50,6 +54,9 @@ _OURS = re.compile(r"\A/sdcard/Pictures/sim-mirror-[0-9a-f]{12}\Z")
 #: How long moving, copying and looking for pictures may take.
 LONG_S = 120.0
 
+#: What the scripts end with when the device has no lock to give, and when an earlier one still has it.
+NO_LOCK, BUSY = 5, 6
+
 #: What an app's own folder is given to do, in ``sh``. Nothing here follows a link, and what an app had is only moved.
 #: Given back ``late``, after a program was killed, what came later is kept in ``found``: it may be a person's.
 #: ``away`` says that all of it is set aside, so whatever stands in the folder came later (`platform.app_data`).
@@ -58,6 +65,16 @@ set -eu
 umask 077
 package=$1; state=${2:-}
 case "$(pwd)" in */"$package") ;; *) echo "not in the folder of $package" >&2; exit 9 ;; esac
+# One command at a time: one whose connection was lost goes on by itself. Told apart by a lock on the folder, which ends
+# with the shell that has it, however that ends. The number is named again for shells that keep it from what they start.
+command -v flock > /dev/null || { echo "the device has no flock, so nothing is moved on it" >&2; exit 5; }
+exec 9< .
+tries=0
+until flock -n 9 9<&9; do
+  tries=$((tries + 1))
+  [ "$tries" -lt 10 ] || { echo "an earlier command still works in the folder of $package" >&2; exit 6; }
+  sleep 1
+done
 kept=.sim-mirror; aside=$kept/aside; away=$kept/away; states=$kept/states
 there() { [ -e "$1" ] || [ -L "$1" ]; }
 each() {
@@ -85,7 +102,7 @@ if [ -n "$state" ]; then each "$states/$state" into; fi
 PUT_BACK = (
     _COMMON
     + r"""
-[ -d "$aside" ] || exit 0
+[ -d "$aside" ] || { echo nothing; exit 0; }
 found=$kept/found/$(date +%s)
 drop() {
   if [ "$state" = late ]; then mkdir -p "$found"; mv "$1" "$found/$2"; else rm -rf "$1"; fi
@@ -98,6 +115,7 @@ home() {
 each "$aside" home
 rmdir "$aside"
 rmdir "$kept" 2>/dev/null || true
+if [ -d "$found" ]; then echo "$found"; fi
 """
 )
 KEEP = (
@@ -124,7 +142,6 @@ for one in "$states"/*; do if there "$one"; then echo "${one##*/}"; fi; done
 class AndroidConditions:
     """The `ConditionTool` of an Android device."""
 
-    stays: frozenset[str] = frozenset()
     cannot: Mapping[str, str] = {"push": "no tool can have a push message arrive for an Android app"}
 
     def __init__(self, adb: Adb, serial_of: Callable[[str], Awaitable[str]]) -> None:
@@ -133,6 +150,14 @@ class AndroidConditions:
 
     async def _run(self, udid: str, *command: str, timeout: float | None = None) -> str:
         return await self.adb.run(await self._serial_of(udid), command, timeout=timeout)
+
+    def stays(self, udid: str) -> Mapping[str, str]:
+        if not udid.startswith(f"{PHONE_PREFIX}-"):
+            return {}
+        return {
+            "state": "what the app has is set aside in its own folder on the phone, so it would be lost if the app had "
+            "Android clear all its data, and nobody said it may"
+        }
 
     def service(self, name: str) -> tuple[str, ...]:
         if name not in SERVICES:
@@ -143,11 +168,13 @@ class AndroidConditions:
 
     async def _as_app(self, udid: str, app: str, script: str, state: str = "") -> str:
         done = await self.adb.run_as(await self._serial_of(udid), app, script, app, state, timeout=LONG_S)
+        if done.code in (NO_LOCK, BUSY):
+            raise ConditionRefused(f"state: {done.message}")
         if done.code != 0:
             raise AdbError(f"state: {done.message}")
         return done.text
 
-    async def data_was(self, udid: str, app: str, state: str) -> bool:
+    async def data_was(self, udid: str, app: str, state: str) -> dict[str, bool]:
         if not PACKAGE.match(app):
             raise ConditionRefused(f"state: “{app}” is no Android app")
         try:
@@ -160,18 +187,28 @@ class AndroidConditions:
             raise ConditionRefused(
                 f"state: none named “{state}” was kept for {app} on this device. Kept: {', '.join(kept) or 'none'}"
             )
-        return True
+        return {ASIDE: False}
+
+    async def _put_back(self, udid: str, app: str, *, late: bool) -> bool:
+        """Whether there was anything to put back. What was written since is said where it is kept."""
+        said = (await self._as_app(udid, app, PUT_BACK, "late" if late else "")).strip()
+        if said.startswith(".sim-mirror/found/"):
+            logger.warning("what %s wrote since is kept in %s of its folder on %s", app, said, udid)
+        return said != "nothing"
 
     async def set_data(self, udid: str, app: str, state: str, was: Any) -> None:
         # Of a program that was killed and wrote it down elsewhere: that is what the app had.
-        await self._as_app(udid, app, PUT_BACK, "late")
+        await self._put_back(udid, app, late=True)
         await self._as_app(udid, app, SET_ASIDE, state)
 
     async def data_back(self, udid: str, app: str, was: Any, *, late: bool) -> None:
-        await self._as_app(udid, app, PUT_BACK, "late" if late else "")
+        if not await self._put_back(udid, app, late=late) and was[ASIDE]:
+            raise Lost(
+                f"state: what {app} had was set aside and is gone: the app was removed, or all its data was cleared"
+            )
 
     async def keep_data(self, udid: str, app: str, state: str) -> None:
-        await self._as_app(udid, app, PUT_BACK, "late")
+        await self._put_back(udid, app, late=True)
         await self._as_app(udid, app, KEEP, state)
 
     # -- what it may use ---------------------------------------------------------------------------------------------
@@ -205,6 +242,8 @@ class AndroidConditions:
             raise ConditionRefused(f"permissions: {fixed[0]} is fixed by the device, for every app")
         if clean:
             names += [name for name, (_, flags) in now.items() if not _FIXED & set(flags)]
+        if once := [name for name in names if now[name][0] and "ONE_TIME" in now[name][1]]:
+            raise ConditionRefused(f"permissions: {once[0]} was allowed only this time, which no tool could give back")
         return {
             name: [now[name][0], *(flag for flag in _FLAGS if flag in now[name][1])] for name in dict.fromkeys(names)
         }
@@ -221,8 +260,16 @@ class AndroidConditions:
                     await self._answer(udid, app, name, allowed, ["USER_SET"] if allowed else list(_FLAGS), [])
 
     async def permissions_back(self, udid: str, app: str, was: Mapping[str, Sequence[Any]]) -> None:
+        failed: AdbError | None = None
         for name, (granted, *flags) in was.items():
-            await self._answer(udid, app, name, bool(granted), flags, [flag for flag in _FLAGS if flag not in flags])
+            without = [flag for flag in _FLAGS if flag not in flags]
+            try:
+                await self._answer(udid, app, name, bool(granted), flags, without)
+            except AdbError as error:
+                # One that fails holds none of the others.
+                failed = failed or error
+        if failed is not None:
+            raise failed
 
     async def _answer(
         self, udid: str, app: str, name: str, granted: bool | None, flags: Sequence[str], without: Sequence[str]

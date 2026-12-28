@@ -41,6 +41,8 @@ from sim_mirror.platform.errors import DeviceControlError
 logger = logging.getLogger(__name__)
 T = TypeVar("T")
 
+#: What is written down of an app's data once it is set aside, where nobody could tell later that it was.
+ASIDE = "aside"
 #: The states every app has without one being kept.
 CLEAN, AS_IT_IS = "clean", "keep"
 #: What a state that is kept may be named.
@@ -60,6 +62,10 @@ class ConditionRefused(Exception):
     """Something a walkthrough needs that this device, or this app, cannot be given. Nothing was changed for it."""
 
 
+class Lost(ConditionRefused):
+    """What cannot be put back, now or ever, since it is gone: said once, and not tried again."""
+
+
 @runtime_checkable
 class HasConditions(Protocol):
     """A device's control whose tool can do more than look and place."""
@@ -71,8 +77,11 @@ class ConditionTool(Protocol):
     """What one kind of device can be given beside its look and its place. Every `was` is plain JSON, and putting back
     what is back already, or what never was changed, does nothing."""
 
-    #: What stays when it is over, since no tool can take it back: ``photos``, ``push``.
-    stays: frozenset[str]
+    def stays(self, udid: str) -> Mapping[str, str]:
+        """What is only done when somebody said that it may stay, by its word, with why: no tool can take it back, or
+        it can be lost for good meanwhile."""
+        ...
+
     #: What it has no way to do, with why.
     cannot: Mapping[str, str]
 
@@ -149,7 +158,7 @@ def message(push: str, beside: Beside | None) -> bytes:
     else:
         try:
             found = json.loads(_read(push, beside))
-        except ValueError as error:
+        except (ValueError, RecursionError) as error:
             raise ConditionRefused(f"push: {push} is not JSON: {error}") from error
         if not isinstance(found, dict) or not isinstance(found.get("aps"), dict):
             raise ConditionRefused(f"push: {push} is no push message: it has no “aps”")
@@ -205,6 +214,8 @@ class DeviceConditions:
         self._doing: dict[str, asyncio.Future[Any]] = {}
         #: What was changed by this program and is put back for the first time, by device: all else comes back late.
         self._ours: dict[str, set[str]] = {}
+        #: What was put back and could not be crossed out, such as on a full disk, by device.
+        self._done: dict[str, set[str]] = {}
 
     # -- what is written down ----------------------------------------------------------------------------------------
 
@@ -217,7 +228,8 @@ class DeviceConditions:
     def left(self, udid: str) -> dict[str, Any]:
         """What a device has not been given back yet, oldest first."""
         found = self._journal(udid).pending().get(udid)
-        return dict(found.changes) if found is not None else {}
+        done = self._done.get(udid, ())
+        return {what: was for what, was in found.changes.items() if what not in done} if found is not None else {}
 
     def waiting(self) -> list[str]:
         """The devices that something is written down for, by an earlier program too."""
@@ -273,7 +285,7 @@ class DeviceConditions:
                 language, region = plan.locale
                 spoken = await tool.locale_was(udid, app)
                 changes.append((f"locale {app}", spoken, lambda: tool.set_locale(udid, app, language, region)))
-            if plan.pictures and not ("photos" in tool.stays and had_photos):
+            if plan.pictures and not ("photos" in tool.stays(udid) and had_photos):
                 shown = await tool.photos_was(udid)
                 changes.append((f"photos {shown}", shown, lambda: tool.set_photos(udid, plan.pictures, shown)))
             if plan.push is not None:
@@ -299,13 +311,24 @@ class DeviceConditions:
         self, instance: DeviceInstance, what: str, was: Any, change: Callable[[], Awaitable[None]]
     ) -> None:
         """One change, what it replaces written down first: None is nothing that could be put back."""
-        if was is not None:
-            changes = self.left(instance.udid)
-            # What an earlier change of the kind replaced is what the device had. Last again, as the newest goes first.
-            first = changes.pop(what, was)
-            self._write(instance, {**changes, what: first})
-            self._ours.setdefault(instance.udid, set()).add(what)
-        await self._whole(instance.udid, change())
+        if was is None:
+            await self._whole(instance.udid, change())
+            return
+        udid = instance.udid
+        changes = self.left(udid)
+        # What an earlier change of the kind replaced is what the device had. Last again, as the newest goes first.
+        first = _both(what, changes.pop(what, None), was)
+        self._write(instance, {**changes, what: first})
+        self._done.pop(udid, None)
+
+        async def changed() -> None:
+            await change()
+            # Only now is what comes later the walkthrough's. Until here it may be a person's.
+            self._ours.setdefault(udid, set()).add(what)
+            if isinstance(first, dict) and ASIDE in first:
+                self._write(instance, {**changes, what: {**first, ASIDE: True}})
+
+        await self._whole(udid, changed())
 
     async def _planned(
         self,
@@ -332,11 +355,8 @@ class DeviceConditions:
                 raise ConditionRefused(f"{word}: no tool can do that on {_KINDS[instance.kind]}")
             if value and tool is not None and word in tool.cannot:
                 raise ConditionRefused(f"{word}: {tool.cannot[word]}")
-            if value and tool is not None and word in tool.stays and not may_stay:
-                raise ConditionRefused(
-                    f"{word}: no tool can take it back from {_KINDS[instance.kind]} afterwards, and nobody said it may "
-                    "stay"
-                )
+            if value and tool is not None and word in tool.stays(instance.udid) and not may_stay:
+                raise ConditionRefused(f"{word}: {tool.stays(instance.udid)[word]}")
         if plan.state and plan.state != CLEAN and not STATE.match(plan.state):
             raise ConditionRefused(f"state: “{plan.state}” is no name of a state")
         if tool is not None:
@@ -404,18 +424,25 @@ class DeviceConditions:
     async def _all_back(self, control: DeviceControl, udid: str) -> list[str]:
         journal = self._journal(udid)
         pending = journal.pending()[udid]
-        left = dict(pending.changes)
+        left = self.left(udid)
         failed: list[str] = []
         ours = self._ours.pop(udid, set())
-        for what, was in reversed(list(pending.changes.items())):
+        for what, was in reversed(list(left.items())):
             try:
                 await _one_back(control, udid, what, was, late=what not in ours)
             except (DeviceControlError, ConditionRefused, OSError, ValueError) as error:
                 logger.warning("could not put back the %s of %s: %s", what, udid, error)
                 failed.append(what)
-                continue
+                if not isinstance(error, Lost):
+                    continue
             del left[what]
-            journal.write(udid, Left(pending.developer_dir, left))
+            try:
+                journal.write(udid, Left(pending.developer_dir, left))
+                self._done.pop(udid, None)
+            except OSError as error:
+                # The device has it all the same, and so shall the rest.
+                logger.warning("could not write down that %s has its %s back: %s", udid, what, error)
+                self._done.setdefault(udid, set()).add(what)
         return failed
 
     def developer_dir(self, udid: str) -> str:
@@ -433,6 +460,17 @@ class DeviceConditions:
             raise ConditionRefused(f"state: “{name}” cannot be the name of a state")
         await control.terminate(instance.udid, app)
         await self._whole(instance.udid, control.conditions().keep_data(instance.udid, app, name))
+
+
+def _both(what: str, first: Any, now: Any) -> Any:
+    """What the device had before two changes of a kind, the first of which was not put back yet."""
+    if first is None:
+        return now
+    if what.startswith("data ") and isinstance(first, list):
+        return [*first, *(folder for folder in now if folder not in first)]
+    if what.startswith("permissions "):
+        return {**now, **first}
+    return first
 
 
 _KINDS = {

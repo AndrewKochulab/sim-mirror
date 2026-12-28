@@ -5,10 +5,12 @@ its folder, and on every other kind as far as it goes."""
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
 import plistlib
+import shutil
 import sqlite3
-from contextlib import closing
+from contextlib import closing, suppress
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -22,6 +24,7 @@ from sim_mirror.core.device_changes import ChangeJournal, Changes, DeviceChanges
 from sim_mirror.core.simulator_conditions import SimulatorConditions
 from sim_mirror.flows.model import Needs
 from sim_mirror.flows.schema import NEEDS, UNPROVED
+from sim_mirror.platform.app_data import Shelf
 from sim_mirror.platform.device_data import DEVICES_DIR_ENV
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.simctl import Simctl, SimctlError
@@ -124,8 +127,8 @@ async def test_a_clean_app_keeps_what_another_app_shares_and_gets_all_of_it_back
     assert (await conditions.arrange(here, sim.control, Needs("clean"), APP)).launch == []
     assert sim.notes() == [None, None, "Milk"]
     stop = ("spawn", UDID, "launchctl", "stop", "com.apple.cfprefsd.xpc.daemon")
-    assert sim.did()[:2] == [("terminate", UDID, APP), stop]
-    assert sorted(sim.did()[2:]) == [
+    assert sim.did()[:3] == [("terminate", UDID, APP), stop, stop], "its settings are written before they are moved"
+    assert sorted(sim.did()[3:]) == [
         ("privacy", UDID, "reset", "camera", APP),
         ("privacy", UDID, "reset", "contacts", APP),
     ]
@@ -138,7 +141,7 @@ async def test_a_clean_app_keeps_what_another_app_shares_and_gets_all_of_it_back
         ("privacy", UDID, "grant", "camera", APP),
         ("privacy", UDID, "grant", "contacts-limited", APP),
     ]
-    assert sim.did()[-2:] == [("terminate", UDID, APP), stop], "closed before its files come back"
+    assert sim.did()[-3:] == [("terminate", UDID, APP), stop, stop], "closed before its files come back"
 
 
 async def test_a_state_that_was_kept_is_given_and_one_that_was_not_is_said(sim: Simulator) -> None:
@@ -314,13 +317,13 @@ async def test_pictures_and_a_message_come_only_when_somebody_said_they_may_stay
 @pytest.mark.parametrize(
     ("push", "why"),
     [("a.json", "is not JSON"), ("b.apns", "no push message"), ("c.json", "cannot be read: gone"),
-     ("x" * PUSH_MAX, "may hold 4,096 bytes")],
+     ("x" * PUSH_MAX, "may hold 4,096 bytes"), ("deep.json", "is not JSON")],
 )  # fmt: skip
 async def test_a_message_that_is_none_is_said_before_anything_is_changed(sim: Simulator, push: str, why: str) -> None:
     def beside(name: str) -> bytes:
         if name == "c.json":
             raise OSError("gone")
-        return {"a.json": b"{", "b.apns": b"[]"}[name]
+        return {"a.json": b"{", "b.apns": b"[]", "deep.json": b"[" * 200_000}[name]
 
     needs = Needs("clean", push=push)
     with pytest.raises(ConditionRefused, match=why):
@@ -462,3 +465,134 @@ async def test_a_simulator_s_tool_has_nothing_of_a_language_or_pictures_to_put_b
     await tool.photos_back(UDID, None)
     with pytest.raises(ConditionRefused, match="as it starts"):
         await tool.set_locale(UDID, APP, "de", "")
+
+
+# -- one failure after another -----------------------------------------------------------------------------------------
+
+
+def broken_while(sim: Simulator, *words: str) -> list[bool]:
+    """simctl fails for these words until what this answers is emptied."""
+    failing = [True]
+    usual = {"get_app_container": sim.container}.get(words[0], lambda args: XcrunResult(0, "", "", b""))
+    sim.xcrun.on("simctl", *words, then=lambda args: XcrunResult(1, "", "broken", b"") if failing else usual(args))
+    return failing
+
+
+async def test_a_second_walkthrough_adds_to_what_the_first_could_not_give_back(sim: Simulator) -> None:
+    sim.answer("camera", 2)
+    sim.answer("photos", 2)
+    conditions, here = DeviceConditions(), device()
+    await conditions.arrange(here, sim.control, Needs("clean", {"camera": "refuse"}), APP)
+    failing = broken_while(sim, "terminate")
+    refused = broken_while(sim, "privacy")
+    assert len(await conditions.put_back(here, sim.control)) == 2
+    failing.clear()
+    refused.clear()
+    # The other app that shares a folder is gone: one more is this app's own now.
+    shutil.rmtree(sim.data / "Containers" / "Bundle" / "Application" / OTHER)
+    await conditions.arrange(here, sim.control, Needs("clean", {"microphone": "allow"}), APP)
+    assert sim.notes() == [None] * 3
+    left = conditions.left(UDID)
+    assert left[f"data {APP}"] == ["data", "group.own", "group.shared"]
+    assert left[f"permissions {APP}"] == {"camera": "granted", "photos": "granted", "microphone": None}
+    assert await conditions.put_back(here, sim.control) == [] and sim.notes() == ["Milk"] * 3
+
+
+async def test_what_a_person_wrote_is_kept_also_when_the_next_change_fails_at_once(
+    sim: Simulator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conditions, here = DeviceConditions(), device()
+    await conditions.arrange(here, sim.control, Needs("clean"), APP)
+    failing = broken_while(sim, "terminate")
+    assert await conditions.put_back(here, sim.control) == [f"data {APP}"]
+    failing.clear()
+    (sim.home / "Documents" / "note.txt").write_text("a person's own")
+
+    async def fails(self: SimulatorConditions, *args: Any) -> None:
+        raise SimctlError("broken")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(SimulatorConditions, "set_data", fails)
+        with pytest.raises(SimctlError):
+            await conditions.arrange(here, sim.control, Needs("clean"), APP)
+    assert await conditions.put_back(here, sim.control) == [] and sim.notes()[0] == "Milk"
+    assert "a person's own" in [one.read_text() for one in sim.data.rglob("note.txt")]
+
+
+class Killed(BaseException):
+    pass
+
+
+@pytest.mark.parametrize("at", range(9))
+async def test_settings_still_in_memory_are_written_before_the_files_move_wherever_it_is_killed(
+    sim: Simulator, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, at: int
+) -> None:
+    settings = sim.home / "Library" / "Preferences" / f"{APP}.plist"
+    settings.parent.mkdir(parents=True)
+    settings.write_text("the person's, older")
+    held = ["the person's"]
+
+    def stopped(args: tuple[str, ...]) -> XcrunResult:
+        """The job writes what it still holds, wherever the app's folder is as it does."""
+        if held:
+            settings.parent.mkdir(parents=True, exist_ok=True)
+            settings.write_text(held.pop())
+        return XcrunResult(0, "", "", b"")
+
+    sim.xcrun.on("simctl", "spawn", then=stopped)
+    here, steps = device(), iter(range(100))
+    with monkeypatch.context() as patched:
+        # The program is killed before one of its steps: before the job is stopped, between the moves, after them.
+        for owner, name in (
+            (Simctl, "forget_settings"),
+            (Shelf, "set_aside"),
+            (Shelf, "put_back"),
+            (Simctl, "app_data"),
+        ):
+            real = getattr(owner, name)
+
+            def step(*args: Any, real: Any = real, **more: Any) -> Any:
+                if next(steps) == at:
+                    raise Killed
+                return real(*args, **more)
+
+            patched.setattr(owner, name, step)
+        with suppress(Killed):
+            await DeviceConditions(tmp_path / "left").arrange(here, sim.control, Needs("clean"), APP)
+    if not settings.exists():
+        held.append("the walkthrough's")
+    assert await DeviceConditions(tmp_path / "left").put_back(here, sim.control) == []
+    if held:
+        await SimulatorControl(sim.control.simctl).conditions().keep_data(UDID, APP, "x")
+    assert settings.read_text() == "the person's" and sim.notes() == ["Milk"] * 3
+
+
+async def test_a_full_disk_holds_nothing_back_and_it_is_not_put_back_twice(
+    sim: Simulator, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    conditions, here = DeviceConditions(tmp_path), device()
+    await conditions.arrange(here, sim.control, Needs("clean", appearance="dark"), APP)
+
+    def full(self: ChangeJournal, udid: str, left: Left) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    with monkeypatch.context() as patched:
+        patched.setattr(ChangeJournal, "write", full)
+        assert await conditions.put_back(here, sim.control) == []
+    assert sim.notes()[0] == "Milk" and sim.look["appearance"] == "light" and conditions.left(UDID) == {}
+    sim.look["appearance"] = "dark"
+    assert await conditions.put_back(here, sim.control) == [] and sim.look["appearance"] == "dark", "a person's choice"
+    await conditions.arrange(here, sim.control, Needs(appearance="light"), "")
+    assert await conditions.put_back(here, sim.control) == [] and sim.look["appearance"] == "dark"
+    assert DeviceConditions(tmp_path).waiting() == []
+
+
+async def test_one_permission_that_cannot_come_back_holds_none_of_the_others(sim: Simulator) -> None:
+    for one in ("camera", "contacts", "photos"):
+        sim.answer(one, 2)
+    conditions, here = DeviceConditions(), device()
+    wanted = dict.fromkeys(("camera", "contacts", "photos"), "refuse")
+    await conditions.arrange(here, sim.control, Needs(permissions=wanted), APP)
+    broken_while(sim, "privacy", UDID, "grant", "camera")
+    assert await conditions.put_back(here, sim.control) == [f"permissions {APP}"]
+    assert [call[3] for call in sim.did("privacy", UDID, "grant")] == ["camera", "contacts", "photos"]

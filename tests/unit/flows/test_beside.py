@@ -62,3 +62,11 @@ def test_a_system_that_opens_nothing_from_a_folder_still_follows_no_last_link(
     (mine / "cat.jpg").symlink_to(tmp_path / "theirs" / "deep" / "cat.jpg")
     with pytest.raises(OSError):
         beside._opened(mine, Path("cat.jpg"))
+
+
+def test_the_folder_itself_is_not_followed_when_it_becomes_a_link(tmp_path: Path) -> None:
+    mine = folder(tmp_path)
+    mine.rename(tmp_path / "before")
+    mine.symlink_to(tmp_path / "theirs")
+    with pytest.raises(OSError):
+        beside._opened(mine, Path("deep/cat.jpg"))

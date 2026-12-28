@@ -23,7 +23,7 @@ from typing import Any
 from sim_mirror.core.conditions import ConditionRefused
 from sim_mirror.platform.app_data import FRESH, Shelf
 from sim_mirror.platform.device_data import answers, device_data_dir, installed_apps
-from sim_mirror.platform.simctl import PRIVACY_SERVICES, Simctl
+from sim_mirror.platform.simctl import PRIVACY_SERVICES, Simctl, SimctlError
 
 #: What puts back each answer: the action, and the permission where it goes by another name.
 _ANSWERED: Mapping[tuple[str, str], tuple[str, str]] = {
@@ -38,11 +38,14 @@ OWN = "data"
 class SimulatorConditions:
     """The `ConditionTool` of a simulator."""
 
-    stays = frozenset({"photos", "push"})
     cannot: Mapping[str, str] = {}
 
     def __init__(self, simctl: Simctl) -> None:
         self.simctl = simctl
+
+    def stays(self, udid: str) -> Mapping[str, str]:
+        why = "no tool can take it back from a simulator afterwards, and nobody said it may stay"
+        return {"photos": why, "push": why}
 
     def service(self, name: str) -> str:
         if name == "notifications":
@@ -88,6 +91,8 @@ class SimulatorConditions:
         return own
 
     async def set_data(self, udid: str, app: str, state: str, was: Sequence[str]) -> None:
+        # What its settings say is written to their files before those are moved: a job that is stopped writes it.
+        await self.simctl.forget_settings(udid)
         for shelf in (await self._shelves(udid, app, was)).values():
             # Of a program that was killed and wrote it down elsewhere: that is what the app had.
             await asyncio.to_thread(shelf.put_back, late=True)
@@ -96,6 +101,7 @@ class SimulatorConditions:
 
     async def data_back(self, udid: str, app: str, was: Sequence[str], *, late: bool) -> None:
         shelves = await self._shelves(udid, app, was)
+        await self.simctl.forget_settings(udid)
         for shelf in shelves.values():
             await asyncio.to_thread(shelf.put_back, late=late)
         await self.simctl.forget_settings(udid)
@@ -139,13 +145,17 @@ class SimulatorConditions:
             await self.simctl.privacy(udid, "grant" if answer == "allow" else "revoke", service, app)
 
     async def permissions_back(self, udid: str, app: str, was: Mapping[str, str | None]) -> None:
+        failed: SimctlError | None = None
         for service, answer in was.items():
-            if answer is None:
-                await self.simctl.privacy(udid, "reset", service, app)
-                continue
-            usual = ("revoke" if answer == "denied" else "grant", service)
-            action, name = _ANSWERED.get((service, answer), usual)
-            await self.simctl.privacy(udid, action, name, app)
+            usual = ("reset" if answer is None else "revoke" if answer == "denied" else "grant", service)
+            action, name = _ANSWERED.get((service, answer or ""), usual)
+            try:
+                await self.simctl.privacy(udid, action, name, app)
+            except SimctlError as error:
+                # One that fails holds none of the others.
+                failed = failed or error
+        if failed is not None:
+            raise failed
 
     # -- its language ------------------------------------------------------------------------------------------------
 

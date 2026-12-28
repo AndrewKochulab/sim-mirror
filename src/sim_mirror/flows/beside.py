@@ -62,7 +62,7 @@ def _opened(allowed: Path, inner: Path) -> int:
     if os.open not in os.supports_dir_fd:
         return os.open(allowed / inner, _FILE)
     *folders, last = inner.parts or (".",)
-    at = os.open(allowed, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    at = os.open(allowed, _FOLDER)
     try:
         for folder in folders:
             inside = os.open(folder, _FOLDER, dir_fd=at)

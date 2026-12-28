@@ -170,7 +170,7 @@ device's tool failed: that is never the app's fault.
 
 | | Simulator | Android | iPhone, iPad | macOS app |
 |---|---|---|---|---|
-| `state: clean`, or a state that was kept | Yes | An app that can be debugged | No | No |
+| `state: clean`, or a state that was kept | Yes | An app that can be debugged; on a phone with `may_stay` | No | No |
 | `permissions` | Yes, but `notifications` | Yes | No | No |
 | `language`, `region` | Yes | Android 13 and later | Yes, the region beside a language | The same |
 | `place` | Yes | An emulator | Yes, where its connector can | No |
@@ -198,7 +198,9 @@ device's tool failed: that is never the app's fault.
   app runs, or a `.json` or `.apns` file with all of it. Give the driver `files=needs_beside(path)`, which reads nothing
   outside that folder.
 - **What no tool can take back** is done only when you say that it may stay: `may_stay=True`. That is a picture in a
-  simulator's library and a message that arrived there. A file may be somebody else's.
+  simulator's library and a message that arrived there. A file may be somebody else's. It is asked for a `state` on a real
+  Android phone too: what the app had is set aside in its own folder there, and an app that has Android clear all its
+  data would take that along.
 - **`network`** is read and never done: no way to cut or slow the network of one device is proved to work.
 
 These were written from what simctl and Android's tools say of themselves and are tested against stand-ins. They have
