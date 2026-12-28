@@ -59,6 +59,7 @@ from sim_mirror.core.screen_relay import ScreenRelay, ScreenSocket
 from sim_mirror.core.selections import Agent, Selections
 from sim_mirror.core.signing import SigningTeams
 from sim_mirror.core.touch import ScrcpyTouchSetup, TouchSetups
+from sim_mirror.flows.runs import FlowRuns
 from sim_mirror.host_copy import HostCopy
 from sim_mirror.perception.ocr import OcrReaders, TextRecognizer
 from sim_mirror.perception.readers import CombinedExtraReaders, ExtraReaders
@@ -160,6 +161,8 @@ class Runtime:
     frame_timings: FrameTimingSource | None = None
     #: Each device's saved baseline, and which agents were told how their device differs from it.
     baselines: Baselines = field(default_factory=Baselines)
+    #: The runs of walkthroughs.
+    walkthroughs: FlowRuns = field(init=False, repr=False)
 
     @classmethod
     def build(
@@ -359,6 +362,7 @@ class Runtime:
         self.manager.bound = self.selections.bound_to
         # A person picking the scope's own device moves the agents working on the old one with it.
         self.manager.followed = self.selections.follow
+        self.walkthroughs = FlowRuns(self)
 
     # -- lifetime ---------------------------------------------------------------------------------------------------
 
@@ -370,6 +374,8 @@ class Runtime:
     async def close(self) -> None:
         """Stop reaping, end every build, and let go of every device -- the devices themselves keep running."""
         await self.reaper.stop()
+        # Before the devices are let go: a walkthrough gives its device back what it had.
+        await self.walkthroughs.shutdown()
         await self.builds.shutdown()
         await self.touch.shutdown()
         await self.manager.shutdown()
@@ -437,6 +443,7 @@ class Runtime:
             folders=self.folders,
             frame_timings=self.frame_timings,
             baselines=self.baselines,
+            walkthroughs=self.walkthroughs,
         )
 
     def _build_folder(self, caller: Caller) -> Path | None:

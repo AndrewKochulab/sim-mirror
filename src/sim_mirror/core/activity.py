@@ -42,6 +42,7 @@ _CALLS: dict[str, str | Mapping[str, str]] = {
     "sim_motion": "Measuring motion",
     "sim_matrix": "Sweeping settings",
     "sim_compare": "Comparing with a reference",
+    "sim_flow": "At its walkthroughs",
     "sim_build_run": "Building",
     "sim_test": "Running tests",
     "sim_record": {"start": "Recording the screen", "stop": "Saving the recording", "": "Checking recordings"},

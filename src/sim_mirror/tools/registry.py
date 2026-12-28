@@ -24,7 +24,7 @@ from sim_mirror.config.model import SimConfig
 from sim_mirror.core.actions import ActionError
 from sim_mirror.core.codes import code_of
 from sim_mirror.platform.errors import DeviceControlError
-from sim_mirror.tools import act, app, audit, compare, device, matrix, motion, record, screenshot, snapshot, web
+from sim_mirror.tools import act, app, audit, compare, device, flow, matrix, motion, record, screenshot, snapshot, web
 from sim_mirror.tools.context import Tool, ToolContext
 from sim_mirror.tools.results import SHUT_DOWN, Result, ToolRefused, refused
 from sim_mirror.tools.schemas import LOOK_AND_ACT
@@ -60,6 +60,7 @@ class DeviceToolProvider:
         audit.TOOL,
         matrix.TOOL,
         compare.TOOL,
+        flow.TOOL,
     )
 
     def offered(self, config: SimConfig) -> bool:

@@ -37,6 +37,7 @@ Every command answers `--help`. A refusal a person can act on -- a setting, a sc
 | `sim-mirror record start` | Start recording the device |
 | `sim-mirror record stop` | Stop recording and keep it |
 | `sim-mirror record list` | Name the recordings kept (the default) |
+| `sim-mirror run` | Play a walkthrough, or a folder of them |
 | `sim-mirror token` | Make, renew, list or revoke the daemon's scoped tokens |
 | `sim-mirror token create` | Make a token; it is printed only this once |
 | `sim-mirror token list` | List the scoped tokens |
@@ -337,6 +338,26 @@ Name the recordings kept (the default).
 
 | Argument | Meaning |
 |---|---|
+| `--scope SCOPE` | for this scope, instead of this folder's project |
+
+## `sim-mirror run`
+
+Play a walkthrough, or a folder of them.
+
+| Argument | Meaning |
+|---|---|
+| `FILE` | a walkthrough's file, or a folder |
+| `--device DEVICE` | the device, by its name or its udid; else the project's own |
+| `--tag TAG` | only those with this tag; can be given again |
+| `--seed NUMBER` | an earlier result's seed: {n} is the same again |
+| `--retry TIMES` | try again what failed, up to 5 times, in place of what each file says |
+| `--results FOLDER` | write result.json, junit.xml, films, pictures and logs here |
+| `--json` | print the result as JSON, and the steps on stderr |
+| `--no-film` | keep no film |
+| `--open-links` | let a file open tel:, sms: and such links on a real device |
+| `--may-stay` | let a file leave on the device what nothing can take back: pictures in its library, a push message |
+| `--confirm` | play also where agents only observe (agent.observe) |
+| `--steal` | take the device from an agent that works on it |
 | `--scope SCOPE` | for this scope, instead of this folder's project |
 
 ## `sim-mirror token`

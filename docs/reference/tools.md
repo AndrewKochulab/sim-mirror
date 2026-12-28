@@ -17,6 +17,7 @@ An MCP client lists these through `sim-mirror mcp`, or through a host applicatio
 | [`sim_audit`](#sim_audit) | always | `element_tree` -- or `screenshot`, reading the screen's pixels while `perception.ocr` is on |
 | [`sim_matrix`](#sim_matrix) | always | `screenshot` |
 | [`sim_compare`](#sim_compare) | always | nothing |
+| [`sim_flow`](#sim_flow) | always | nothing |
 | [`sim_build_run`](#sim_build_run) | with build tools | `app_install`, `app_launch`, `lifecycle` |
 | [`sim_test`](#sim_test) | with build tools | `app_install`, `app_launch`, `lifecycle` |
 
@@ -265,6 +266,31 @@ Offered always. Needs a connector that can do nothing.
 | `width` | integer | 160 to 1200; the screenshot's width in pixels before it is brought to points (default 800) | no |
 | `label` | string | joined into the evidence's file names, as letters, digits and dashes | no |
 | `return_image` | boolean | also show the side-by-side picture | no |
+| `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |
+
+## `sim_flow`
+
+Walkthroughs: files (.yaml) with steps and what must be seen, played on your device by a program, with no AI. list names those in a folder, with their faults; read answers one's text; write checks text and saves it, or says each fault with its line and saves nothing. run plays a file or a folder and answers with its result, or with a run_id once wait_s has passed; then status, result (each step of what did not pass; return_image shows the screen) and stop take the run_id. While it plays, your device takes none of your steps. Results: passed, failed, flaky (passed when tried again), not judged (nobody can tell; never a pass).
+
+Offered always. Needs a connector that can do nothing.
+
+| Argument | Type | Allowed | Required |
+|---|---|---|---|
+| `action` | string | `list`, `read`, `write`, `run`, `status`, `stop`, `result` | yes |
+| `path` | string | a file, or for list and run a folder too, inside your project | no |
+| `text` | string | write: the whole file | no |
+| `overwrite` | boolean | write: replace the walkthrough that is there | no |
+| `tags` | array of string | 0 to 20 items; run: only those with one of these tags | no |
+| `seed` | integer | 0 to 2147483647; run: a result's seed, to fill {n} with the same numbers again | no |
+| `retry` | integer | 0 to 5; run: how often to try again what failed, in place of what each file says | no |
+| `film` | boolean | run: keep a film of each (default true) | no |
+| `may_stay` | boolean | run: files may leave on the device what nothing can take back: pictures in its library, a push message; only when the person agreed | no |
+| `confirm` | boolean | run: play where agents only observe (agent.observe), and open tel:, sms: and such links on a real device; only when the person asked for it | no |
+| `steal` | boolean | take the device over from another agent that has driven it in the last 2 minutes; only when the person asked for it | no |
+| `run_id` | string | — | no |
+| `number` | integer | result: only this one of the run | no |
+| `return_image` | boolean | result: the screen where it did not pass | no |
+| `wait_s` | integer | 0 to 600 | no |
 | `lane` | string | a name of your own, such as lane-a, when several agents share this connection: each passes its own on every call and gets a device, folder and snapshots of its own | no |
 
 ## `sim_build_run`

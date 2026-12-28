@@ -17,6 +17,7 @@ from sim_mirror.tools.schemas import (
     build,
     compare,
     device,
+    flow,
     matrix,
     motion,
     record,
@@ -31,6 +32,7 @@ from sim_mirror.tools.schemas.build import BUILD_WAIT_BOUNDS, BUILD_WAIT_S
 from sim_mirror.tools.schemas.common import Schema, schema
 from sim_mirror.tools.schemas.compare import COMPARE_MASKS_MAX, COMPARE_SCALE, COMPARE_WIDTH
 from sim_mirror.tools.schemas.device import BASELINE_ACTIONS, DEVICE_ACTIONS, ROTATIONS
+from sim_mirror.tools.schemas.flow import FLOW_ACTIONS, FLOW_TAGS_MAX, FLOW_WAIT_BOUNDS, FLOW_WAIT_S
 from sim_mirror.tools.schemas.instructions import BUILD_INSTRUCTIONS, LOOK_AND_ACT, SHELL_INSTRUCTIONS
 from sim_mirror.tools.schemas.matrix import (
     MATRIX_AXIS_MAX,
@@ -74,6 +76,10 @@ __all__ = [
     "COMPARE_WIDTH",
     "CRASH_SINCE_S",
     "DEVICE_ACTIONS",
+    "FLOW_ACTIONS",
+    "FLOW_TAGS_MAX",
+    "FLOW_WAIT_BOUNDS",
+    "FLOW_WAIT_S",
     "LAUNCH_ARGS_MAX",
     "LOG_LINES",
     "LOG_SINCE_S",
@@ -120,6 +126,7 @@ SCHEMAS: dict[str, Schema] = {
     "sim_audit": audit.SCHEMA,
     "sim_matrix": matrix.SCHEMA,
     "sim_compare": compare.SCHEMA,
+    "sim_flow": flow.SCHEMA,
     "sim_build_run": build.SCHEMA,
     "sim_test": test.SCHEMA,
 }

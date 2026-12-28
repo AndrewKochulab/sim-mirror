@@ -23,6 +23,8 @@ ID = re.compile(r"\A[^\W_][\w.-]{0,119}\Z")
 NAME_MAX = 300
 TEXT_MAX = 10_000
 RETRY_MAX = 5
+#: The seeds a run may have.
+SEEDS = (0, 2**31 - 1)
 #: A name in the data, or of a value the player gives: ``title`` in ``{title}``.
 VALUE_NAME = re.compile(r"\A[A-Za-z][A-Za-z0-9_-]{0,63}\Z")
 SECRET_NAME = re.compile(r"\A[A-Za-z][A-Za-z0-9_]{0,63}\Z")
