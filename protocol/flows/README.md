@@ -67,4 +67,5 @@ looks like one is not written. It is typed, and never put into a link.
 - **Writing one back changes only what changed.** Comments, blank lines, order and line ends stay.
 
 `sim_mirror.api` has the reader, the writer and the player. None of them needs a device or a Mac:
-[Walkthroughs](../../docs/walkthroughs.md) says how one is played.
+[Walkthroughs](../../docs/walkthroughs.md) says how one is played, and
+[what a part's file holds](../../docs/walkthroughs.md#parts-rows-and-tags).

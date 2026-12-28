@@ -125,6 +125,10 @@ All notable changes to SimMirror are documented here. The format follows
 - `DeviceDriver`, which lets it play on a simulator, an iPhone, an Android device or a macOS app: on a device somebody
   chose and no other, with agents kept off meanwhile, and let go as soon as a person touches it.
   [On a device](docs/walkthroughs.md#on-a-device).
+- A walkthrough's parts can stand in files of their own and be shared, such as signing in: `expand_walkthrough` puts them
+  in, and says what is wrong in any of them with its file and line. `walkthrough_plays` answers a play for each row of
+  data, by the row's name, and `tagged_walkthroughs` chooses by tags and refuses one that nothing has.
+  [Parts, rows and tags](docs/walkthroughs.md#parts-rows-and-tags).
 
 ## [3.14.0] - 2026-12-05
 

@@ -44,26 +44,41 @@ struct ServerTests {
         #expect(throws: ServerError.bind(port: port, errno: EADDRINUSE)) { try second.start(port: port) }
     }
 
+    /// Nothing here is held by a clock: a slow machine can be away for longer than any wait, and a request that was let
+    /// go meanwhile leaves its place free. The connections are told, and each is held until the test has looked.
     @Test func connectionsBeyondTheLimitAreAnsweredBusy() async throws {
+        let request = Data("GET /v1/hierarchy HTTP/1.1\r\n\r\n".utf8)
+        let held = (0..<LoopbackServer.maxConnections).map { Int32(20 + $0) }
+        let fake = FakeSyscalls()
+        fake.accepted = held + [40]
+        fake.received = held.map { _ in request }
         let release = DispatchSemaphore(value: 0)
-        let server = LoopbackServer { request, port in
-            _ = release.wait(timeout: .now() + 30)
+        let server = LoopbackServer(syscalls: fake.syscalls) { request, port in
+            release.wait()
             return Self.echo(request, port: port)
         }
-        defer { server.stop() }
-        let port = try server.start(port: 0)
-        let slow = (0..<LoopbackServer.maxConnections).map { _ in
-            Task { await RawClient.request(port: port, secret: nil) }
-        }
-        for _ in 0..<500 where server.connections < LoopbackServer.maxConnections {
-            try await Task.sleep(nanoseconds: 20_000_000)
-        }
+        server.acceptPending(on: 7)
         #expect(server.connections == LoopbackServer.maxConnections)
-        let busy = try #require(await RawClient.request(port: port, secret: nil))
-        #expect(busy.status == 503)
-        #expect(try JSONDecoder().decode(ErrorBody.self, from: busy.body).error.code == .busy)
-        for _ in slow { release.signal() }
-        for task in slow { #expect(await task.value?.status == 200) }
+        let (busy, refused) = fake.lock.withLock { (fake.sent, fake.closed) }
+        #expect(refused == [40])
+        #expect(String(decoding: busy, as: UTF8.self).hasPrefix("HTTP/1.1 503"))
+        let body = try #require(busy.range(of: Data("\r\n\r\n".utf8))).upperBound
+        #expect(try JSONDecoder().decode(ErrorBody.self, from: busy[body...]).error.code == .busy)
+
+        for _ in held { release.signal() }
+        while server.connections > 0 { try await Task.sleep(nanoseconds: 1_000_000) }
+        #expect(fake.lock.withLock { Set(fake.closed) } == Set(held + [40]))
+
+        // A place that is free again is given to the next.
+        fake.lock.withLock {
+            fake.sent = Data()
+            fake.accepted = [41]
+            fake.received = [request]
+        }
+        release.signal()
+        server.acceptPending(on: 7)
+        while server.connections > 0 { try await Task.sleep(nanoseconds: 1_000_000) }
+        #expect(String(decoding: fake.lock.withLock { fake.sent }, as: UTF8.self).hasPrefix("HTTP/1.1 200"))
     }
 
     /// Each system call answers as told, and says which were made.

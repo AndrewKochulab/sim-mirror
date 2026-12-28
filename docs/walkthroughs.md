@@ -34,6 +34,65 @@ async with contextlib.aclosing(player.play(walkthrough)) as events:
 
 `pause`, `go_on` and `stop` are for a person who watches. They take hold before the next thing is done.
 
+## Parts, rows and tags
+
+Between reading a file and playing it stand three things. None of them touches a device.
+
+```python
+from sim_mirror.api import expand_walkthrough, read_beside, tagged_walkthroughs, walkthrough_plays
+
+folder = Path("walkthroughs")
+found = {path: read_walkthrough(path.read_bytes()) for path in sorted(folder.rglob("*.yaml"))}
+for path, walkthrough in tagged_walkthroughs(found, ["smoke"]).items():
+    whole = expand_walkthrough(walkthrough, read_beside(path, within=folder))
+    for play in walkthrough_plays(whole):
+        result = await player.run(play.walkthrough, row=play.row)
+        print(play.name, result.outcome, result.why)
+```
+
+**A part's file is a walkthrough's file.** Several can share it, and it can be played by itself:
+
+```yaml
+# parts/sign-in.yaml
+name: Sign in
+data: { email: test@example.com }
+steps:
+  - type: { into: { field: Email }, text: "{email}" }
+  - type: { into: { field: Password }, text: { secret: PASSWORD } }
+  - press: { button: Sign in }
+    see: Notes
+```
+
+```yaml
+# add-a-note.yaml
+name: Add a note
+parts:
+  sign in: { file: parts/sign-in.yaml }
+steps:
+  - use: sign in
+    data: { email: anna@example.com }
+```
+
+- Used as a part it gives its steps, its `data` and its own `parts`. Its app, `needs`, `always`, `on`, rows, tags and
+  `retry` count only when it is played by itself: those of the file that uses it hold.
+- `{email}` is what the step says beside `use`, else what stands beside `file:`, else what the part's file says. A name
+  its file does not fill is taken from the walkthrough's own data and rows. One that nothing fills is a fault, and so is
+  a word the part does not take.
+- A part's file is named from the folder of the file that names it. `read_beside` reads nothing outside `within`, which is
+  the walkthrough's own folder when nobody says, and follows a link before it judges. A host that keeps its files
+  elsewhere gives a function of its own: a name in, the text out, `OSError` for what cannot be read.
+- Every fault of every file is said at once, with its file and its line. Parts may stand in 100 files
+  with 1,000,000 letters together and leave 100 names to whoever uses them, and one that leads back to itself is refused.
+- What `expand_walkthrough` answers is for playing. `write_walkthrough` writes the one that was read.
+
+**A file with rows is played once for each**, in the order of the file, each with a result of its own: `row` in it is the
+row's name, or its place (`Row 2`) when it has none. The next row is played whatever became of the one before.
+
+**A tag chooses.** With several, a walkthrough that has any of them is played. A tag that none has is an error and not an
+empty run: a word mistyped would else look as if all had passed.
+
+The same files give the same steps in the same order each time. Only `{n}`, the number of the play, is new.
+
 ## Four results
 
 | Outcome | When |
