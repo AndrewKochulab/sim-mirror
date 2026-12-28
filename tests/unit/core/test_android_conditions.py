@@ -5,7 +5,10 @@ here in a shell of this computer, in a folder that stands for the app's."""
 from __future__ import annotations
 
 import os
+import shlex
+import shutil
 import subprocess
+import sys
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -208,11 +211,25 @@ def tree(folder: Path) -> dict[str, str]:
     }
 
 
+def device_tools(folder: Path) -> dict[str, str]:
+    """The environment of a shell that has what a device's has: `flock`, which a Mac does not have, asked of the system
+    in the same way."""
+    if shutil.which("flock") is None:
+        folder.mkdir(parents=True, exist_ok=True)
+        asks = "import fcntl, sys; fcntl.flock(int(sys.argv[2]), fcntl.LOCK_EX | fcntl.LOCK_NB)"
+        (folder / "flock").write_text(
+            f"#!/bin/sh\nexec {shlex.quote(sys.executable)} -ISc '{asks}' \"$@\" 2> /dev/null\n"
+        )
+        (folder / "flock").chmod(0o755)
+    return {**os.environ, "PATH": f"{folder}{os.pathsep}{os.environ['PATH']}"}
+
+
 class Folder:
     """An app's own folder, and a shell in it."""
 
     def __init__(self, root: Path) -> None:
         self.at = root / APP
+        self.env = device_tools(root / "tools")
         for name, text in {
             "files/Заметка 📝.txt": "Milk",
             "shared_prefs/a b.xml": "dark",
@@ -229,7 +246,7 @@ class Folder:
 
     def run(self, script: str, state: str = "", *, before: str = "") -> subprocess.CompletedProcess[str]:
         words = ["sh", "-c", before + script, "sh", APP, state]
-        return subprocess.run(words, cwd=self.at, capture_output=True, text=True, check=False, timeout=20)
+        return subprocess.run(words, cwd=self.at, env=self.env, capture_output=True, text=True, check=False, timeout=20)
 
 
 @pytest.mark.allow_subprocess
@@ -424,7 +441,7 @@ def test_a_command_whose_connection_was_lost_is_waited_for(tmp_path: Path) -> No
     begun = tmp_path / "begun"
     slow = f'cp() {{ : > "{begun}"; while [ ! -e "{begun}.on" ]; do command sleep 0.02; done; command cp "$@"; }}\n'
     words = ["sh", "-c", slow + android.SET_ASIDE, "sh", APP, "signed in"]
-    with subprocess.Popen(words, cwd=app.at) as first:
+    with subprocess.Popen(words, cwd=app.at, env=app.env) as first:
         while not begun.exists() and first.poll() is None:
             time.sleep(0.01)
         refused = app.run(android.PUT_BACK, before="sleep() { :; }\n")
