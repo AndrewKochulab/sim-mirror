@@ -31,15 +31,25 @@ from typing import TYPE_CHECKING, Any
 from sim_mirror.core.drivers import Held
 from sim_mirror.core.instance import DeviceInstance, Driver
 from sim_mirror.core.manager import SimulatorUnavailable
-from sim_mirror.core.recordings import MAX_SECONDS, RecordingOptions, RecordingRefused
+from sim_mirror.core.recordings import MAX_SECONDS, RecordingOptions, RecordingRefused, RecordingRun
 from sim_mirror.flows.beside import needs_beside
 from sim_mirror.flows.device_driver import DeviceDriver
 from sim_mirror.flows.driver import FlowTrouble
 from sim_mirror.flows.expand import FlowPlay, walkthrough_plays
 from sim_mirror.flows.gather import Found, Gathered, gather
 from sim_mirror.flows.model import Step, Walkthrough
-from sim_mirror.flows.player import Cause, FlowEvent, FlowPlayer, FlowResult, FlowStep
-from sim_mirror.flows.results import NOT_JUDGED, PASSED, Played, Ran, ResultsFolder, play_line, slug, step_line
+from sim_mirror.flows.player import Cause, FlowEvent, FlowPlayer, FlowResult, FlowStep, where
+from sim_mirror.flows.results import (
+    NOT_JUDGED,
+    PASSED,
+    Played,
+    Ran,
+    ResultsFolder,
+    link_line,
+    play_line,
+    slug,
+    step_line,
+)
 from sim_mirror.flows.schema import SEEDS
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.identifiers import PHONE_PREFIX
@@ -64,7 +74,7 @@ LINES_MAX = 5000
 #: How wide the narrow side of an Android device is from which it is a tablet, as Android itself says.
 TABLET_DP = 600
 #: What a run's own folder is called: when it began, and its id.
-_FOLDER = re.compile(r"\A\d{8}-\d{6}-w\d+(?:-\d+)?\Z")
+_FOLDER = re.compile(r"\A(\d{4,})-\d{8}-\d{6}-w\d+(?:-\d+)?\Z")
 
 
 class RunRefused(Exception):
@@ -89,7 +99,8 @@ class FlowOrder:
     results: Path | None = None
     film: bool = True
     may_stay: bool = False
-    open_links: bool = False
+    #: The kinds of links its files may open on a real device, beside web addresses: ``tel``, ``notes``.
+    open_links: Collection[str] = ()
     steal: bool = False
     #: The secrets the files may ask for, by name.
     secrets: Mapping[str, str] = field(default_factory=dict, repr=False)
@@ -115,6 +126,8 @@ class FlowRun:
     #: Why its results could not be written; empty while they can.
     lost: str = ""
     stopping: bool = False
+    #: It was given secrets to type, so a picture of it may show one.
+    had_secrets: bool = False
     player: FlowPlayer | None = field(default=None, repr=False)
     #: What keeps the device between two of its walkthroughs. While one is played its driver does.
     hold: Driver | None = field(default=None, repr=False)
@@ -187,9 +200,13 @@ class FlowRuns:
             total=0 if gathered.faulty else len(plays),
             faulty=gathered.faulty,
             parts=gathered.parts,
+            linked=gathered.linked,
             why=gathered.why,
         )
         run = FlowRun(run_id, caller.scope, caller, order, ran, folder, asked_at=self._runtime.clock())
+        run.had_secrets = bool(order.secrets)
+        for name in gathered.linked:
+            run.say(link_line(name))
         self._forget(caller.scope)
         self._runs[run_id] = run
         if not ran.total:
@@ -224,8 +241,7 @@ class FlowRuns:
             if order.results is not None:
                 return ResultsFolder(order.results).folder
             own = self._own(scope)
-            self._prune(scope, own)
-            named = f"{self._wall().astimezone().strftime('%Y%m%d-%H%M%S')}-{run_id}"
+            named = f"{self._prune(scope, own):04d}-{self._wall().astimezone().strftime('%Y%m%d-%H%M%S')}-{run_id}"
             for folder in (own / named, *(own / f"{named}-{again}" for again in range(2, 100))):
                 with suppress(FileExistsError):
                     folder.mkdir(mode=0o700)
@@ -234,13 +250,18 @@ class FlowRuns:
             raise RunRefused(f"its results cannot be written: {exc}") from exc
         raise RunRefused("its results cannot be written: every name for their folder is taken")
 
-    def _prune(self, scope: Scope, own: Path) -> None:
-        """Leave the newest results folders this made itself, and those of runs that go on."""
+    def _prune(self, scope: Scope, own: Path) -> int:
+        """Leave the newest results folders this made itself, and those of runs that go on. Answered by the number of
+        the next one: which is newest goes by that, since a clock can be set back."""
         going = {run.folder for run in self.of(scope) if not run.over}
-        old = sorted(path for path in own.iterdir() if _FOLDER.match(path.name) and path.is_dir() and path not in going)
+        numbered = {path: int(named[1]) for path in own.iterdir() if (named := _FOLDER.match(path.name))}
+        old = sorted(
+            (path for path in numbered if path.is_dir() and path not in going), key=lambda at: (numbered[at], at)
+        )
         for path in old[: max(0, len(old) - KEPT + 1)]:
             if not path.is_symlink():
                 shutil.rmtree(path, ignore_errors=True)
+        return max(numbered.values(), default=0) + 1
 
     def _forget(self, scope: Scope) -> None:
         ended = [run for run in self.of(scope) if run.over]
@@ -272,8 +293,9 @@ class FlowRuns:
             why = "SimMirror ended meanwhile"
             raise
         except Exception as exc:
-            logger.exception("the run %s failed", run.id)
-            why = f"the run itself failed: {exc}"
+            # Only of what kind it is: its own words may hold what was being typed.
+            logger.error("the run %s failed: %s", run.id, where(exc))
+            why = f"the run itself failed: {type(exc).__name__}"
         finally:
             if watching is not None:
                 watching.cancel()
@@ -350,7 +372,7 @@ class FlowRuns:
         run.now = play.name
         run.say(play.name)
         began = runtime.clock()
-        filming, notes = await self._film(run, instance, play.name)
+        filmed, notes = await self._film(run, instance, play.name)
         film: Path | None = None
         try:
             if run.stopping:
@@ -363,12 +385,12 @@ class FlowRuns:
             # Given up here, a film ends with its device (`DeviceManager.shutdown`): nothing waits for it.
             run.player = None
         took = round((runtime.clock() - began) * 1000)
-        if filming:
+        if filmed is not None:
             if result.cause != "person":
                 # Whoever took the device from it keeps it.
                 with suppress(Held):
                     self._keep(run, instance)
-            film, said = await self._cut(instance)
+            film, said = await self._cut(instance, filmed)
             notes += said
         notes += [f"not put back on the device: {what}" for what in driver.left]
         walkthrough = play.walkthrough
@@ -382,8 +404,11 @@ class FlowRuns:
         return played, film
 
     async def _add(self, run: FlowRun, played: Played, film: Path | None = None) -> None:
+        before = len(played.notes)
         try:
             played = await asyncio.to_thread(ResultsFolder(run.folder).keep, played, film)
+            for note in played.notes[before:]:
+                run.say(f"note: {note}")
             if played.film:
                 run.say(f"Recording: {run.folder / played.film}")
         except OSError as exc:
@@ -397,14 +422,14 @@ class FlowRuns:
 
     # -- the film ----------------------------------------------------------------------------------------------------
 
-    async def _film(self, run: FlowRun, instance: DeviceInstance, name: str) -> tuple[bool, list[str]]:
+    async def _film(self, run: FlowRun, instance: DeviceInstance, name: str) -> tuple[RecordingRun | None, list[str]]:
         """Begin its film, where one can be made. Without one it is played all the same, and says why."""
         if not run.order.film:
-            return False, []
+            return None, []
         runtime = self._runtime
         config = runtime.config.get(run.scope)
         try:
-            await runtime.recordings.start(
+            filmed = await runtime.recordings.start(
                 instance,
                 config,
                 runtime.manager.control(instance),
@@ -415,13 +440,18 @@ class FlowRuns:
                 ),
             )
         except (RecordingRefused, DeviceControlError, OSError) as exc:
-            return False, [f"there is no film: {exc}"]
-        return True, []
+            return None, [f"there is no film: {exc}"]
+        return filmed, []
 
-    async def _cut(self, instance: DeviceInstance) -> tuple[Path | None, list[str]]:
-        """End the film: its file, or why there is none."""
+    async def _cut(self, instance: DeviceInstance, filmed: RecordingRun) -> tuple[Path | None, list[str]]:
+        """End the film: its file, or why there is none. A recording that somebody else began is left alone."""
+        recordings = self._runtime.recordings
+        if (instance.recording or recordings.ended(instance)) is not filmed:
+            return None, [
+                "there is no film: somebody ended it meanwhile, and what there is of it is with the recordings"
+            ]
         try:
-            stopped = await self._runtime.recordings.stop(instance)
+            stopped = await recordings.stop(instance)
         except (RecordingRefused, DeviceControlError, OSError) as exc:
             return None, [f"there is no film: {exc}"]
         kept = stopped["recording"]

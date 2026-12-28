@@ -52,7 +52,10 @@ class Gathered:
     files: tuple[Found, ...] = ()
     #: The files used as a part by another one, and so not played by themselves.
     parts: tuple[str, ...] = ()
-    #: Why nothing can be played though no file has a fault: no file there, a tag none of them has.
+    #: The files and folders that are links, and so left out.
+    linked: tuple[str, ...] = ()
+    #: Why nothing can be played though no file has a fault: no file there, a folder that cannot be read, a tag none
+    #: of them has.
     why: str = ""
 
     @property
@@ -60,15 +63,21 @@ class Gathered:
         return tuple(found for found in self.files if found.faults)
 
 
-def walkthrough_files(folder: Path) -> Iterator[str]:
-    """The names of the walkthroughs' files in a folder and those in it, in order. No link is followed."""
-    for at, folders, files in os.walk(folder):
+def _refuse(exc: OSError) -> None:
+    raise exc
+
+
+def walkthrough_files(folder: Path) -> Iterator[tuple[str, bool]]:
+    """The names of the walkthroughs' files in a folder and those in it, in order, and whether each is a link. No link
+    is followed, so a folder that is one is named itself. Raises OSError at a folder that cannot be read."""
+    for at, folders, files in os.walk(folder, onerror=_refuse):
         folders[:] = sorted(name for name in folders if not name.startswith(".") and name not in _LEFT_OUT)
-        for name in sorted(files):
-            if name.lower().endswith(SUFFIXES) and not name.startswith("."):
-                path = Path(at, name)
-                if not path.is_symlink():
-                    yield path.relative_to(folder).as_posix()
+        of_files = [name for name in sorted(files) if name.lower().endswith(SUFFIXES) and not name.startswith(".")]
+        for name in (*folders, *of_files):
+            path = Path(at, name)
+            linked = path.is_symlink()
+            if linked or name in of_files:
+                yield path.relative_to(folder).as_posix(), linked
 
 
 def check(path: Path, name: str, *, within: Path) -> Found:
@@ -88,16 +97,20 @@ def gather(path: Path, *, within: Path | None = None, tags: Collection[str] = ()
     nothing outside of is read: the file's own, or the folder itself, when nobody says."""
     folder = path if path.is_dir() else path.parent
     allowed = within if within is not None else folder
+    names: list[str] = []
+    links: list[str] = []
     if path.is_dir():
-        names = []
-        for name in walkthrough_files(path):
-            names.append(name)
-            if len(names) > FILES_MAX:
-                return Gathered(folder, why=f"{path} has more than {FILES_MAX:,} files: name a folder in it")
+        try:
+            for name, is_link in walkthrough_files(path):
+                (links if is_link else names).append(name)
+                if len(names) + len(links) > FILES_MAX:
+                    return Gathered(folder, why=f"{path} has more than {FILES_MAX:,} files: name a folder in it")
+        except OSError as exc:
+            # Nobody knows what is in there, so the rest passing would say too much.
+            return Gathered(folder, why=f"{exc.filename or path} cannot be read: {exc.strerror or exc}")
         if not names:
-            return Gathered(
-                folder, why=f"there is no walkthrough in {path}: their files end in {' or '.join(SUFFIXES)}"
-            )
+            why = f"there is no walkthrough in {path}: their files end in {' or '.join(SUFFIXES)}"
+            return Gathered(folder, linked=tuple(links), why=why)
     elif path.is_file():
         names = [path.name]
     else:
@@ -105,14 +118,14 @@ def gather(path: Path, *, within: Path | None = None, tags: Collection[str] = ()
     found = [check(folder / name, name, within=allowed) for name in names]
     used = {part for one in found for part in _parts_of(one, folder)} if len(found) > 1 else set()
     whole = {one.name: one for one in found if one.name not in used}
-    parts = tuple(sorted(used & set(names)))
+    parts, linked = tuple(sorted(used & set(names))), tuple(links)
     if any(one.faults for one in whole.values()) or not tags:
-        return Gathered(folder, tuple(whole.values()), parts)
+        return Gathered(folder, tuple(whole.values()), parts, linked)
     try:
         kept = tagged_walkthroughs({name: one.walkthrough for name, one in whole.items() if one.walkthrough}, tags)
     except ValueError as exc:
-        return Gathered(folder, parts=parts, why=str(exc))
-    return Gathered(folder, tuple(whole[name] for name in kept), parts)
+        return Gathered(folder, parts=parts, linked=linked, why=str(exc))
+    return Gathered(folder, tuple(whole[name] for name in kept), parts, linked)
 
 
 def _parts_of(found: Found, folder: Path) -> Iterator[str]:

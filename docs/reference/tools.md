@@ -285,7 +285,8 @@ Offered always. Needs a connector that can do nothing.
 | `retry` | integer | 0 to 5; run: how often to try again what failed, in place of what each file says | no |
 | `film` | boolean | run: keep a film of each (default true) | no |
 | `may_stay` | boolean | run: files may leave on the device what nothing can take back: pictures in its library, a push message; only when the person agreed | no |
-| `confirm` | boolean | run: play where agents only observe (agent.observe), and open tel:, sms: and such links on a real device; only when the person asked for it | no |
+| `confirm` | boolean | run: play where agents only observe (agent.observe); only when the person asked for it | no |
+| `open_links` | array of string | 0 to 20 items; run: the kinds of links files may open on a real device beside http and https, such as the app's own: notes. tel, sms, mailto and the like reach somebody; only when the person agreed | no |
 | `steal` | boolean | take the device over from another agent that has driven it in the last 2 minutes; only when the person asked for it | no |
 | `run_id` | string | — | no |
 | `number` | integer | result: only this one of the run | no |

@@ -12,6 +12,7 @@ from sim_mirror.tools.schemas.screenshot import SAVE_TO_MAX
 FLOW_ACTIONS = ("list", "read", "write", "run", "status", "stop", "result")
 FLOW_WAIT_S, FLOW_WAIT_BOUNDS = BUILD_WAIT_S, BUILD_WAIT_BOUNDS
 FLOW_TAGS_MAX = 20
+FLOW_LINKS_MAX = 20
 #: The tool's description and input schema.
 SCHEMA: Schema = (
     "Walkthroughs: files (.yaml) with steps and what must be seen, played on your device by a program, with no AI. "
@@ -57,8 +58,14 @@ SCHEMA: Schema = (
             },
             "confirm": {
                 "type": "boolean",
-                "description": "run: play where agents only observe (agent.observe), and open tel:, sms: and such "
-                "links on a real device; only when the person asked for it",
+                "description": "run: play where agents only observe (agent.observe); only when the person asked for it",
+            },
+            "open_links": {
+                "type": "array",
+                "items": {"type": "string", "maxLength": 100},
+                "maxItems": FLOW_LINKS_MAX,
+                "description": "run: the kinds of links files may open on a real device beside http and https, such as "
+                "the app's own: notes. tel, sms, mailto and the like reach somebody; only when the person agreed",
             },
             "steal": STEAL,
             "run_id": {"type": "string", "maxLength": 20},

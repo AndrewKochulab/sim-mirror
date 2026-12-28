@@ -36,7 +36,7 @@ Passed. 3 steps, 1 thing checked
 | `--results` | The folder for [what came of it](#the-results-folder). Else one of SimMirror's own, of which the last 20 are kept |
 | `--json` | The result as JSON on stdout, and the steps on stderr |
 | `--no-film` | Keep no film. Making one takes time after each walkthrough |
-| `--open-links` | Let a file open links that [reach somebody else](#a-file-is-not-a-person) on a real device |
+| `--open-links` | A kind of link that files may open [on a real device](#a-file-is-not-a-person), beside web addresses: `notes`, `tel`. It can be given again |
 | `--may-stay` | Let a file leave on the device what [nothing can take back](#what-a-file-needs) |
 | `--confirm` | Play also in a project where agents only observe |
 | `--steal` | Take the device from an agent that works on it |
@@ -52,8 +52,9 @@ It ends with a code a script can go by:
 | 4 | Something was not judged: nobody can tell whether it passes. So it is when the daemon cannot be reached, or the results cannot be written |
 
 **All files are read first,** and one with a fault stops the whole of it: every fault is told with its file and its line,
-before a device is touched. A folder is read with those in it; what begins with a dot, `node_modules` and links are left
-out. A file that another one uses as a part is not played by itself.
+before a device is touched. A folder is read with those in it, and when one of them cannot be read nothing is played. What
+begins with a dot and `node_modules` are left out. So is a file or a folder that is a link, and that is said. A file that
+another one uses as a part is not played by itself.
 
 **A secret** that a file asks for is read from the environment, as `WALKTHROUGH_SECRET_<NAME>`:
 `WALKTHROUGH_SECRET_PASSWORD` for `{ secret: PASSWORD }`. Nothing else of the environment is read for a file.
@@ -78,8 +79,10 @@ it is not running.
 | `films/` | Each walkthrough from its start to its end |
 | `pictures/`, `logs/` | What the screen showed, and what the app wrote, in a try that did not pass |
 
-Nothing that was in the folder is deleted. A picture and a film show what the screen showed, also a secret that the app
-itself shows.
+A run that never began, because of a fault or without a daemon, writes both files too, so that no earlier pass stands in
+their place. Nothing else that was in the folder is deleted, and nothing is written through a link there. What could not be
+saved, such as a film on a full disk, is said in the walkthrough's `notes`. A picture and a film show what the screen
+showed, also a secret that the app itself shows.
 
 ## From an agent
 
@@ -88,10 +91,11 @@ itself shows.
 
 - **Files are inside the project,** as a screenshot's are. `write` reads the text first: one with a fault, or with
   something that looks like a secret, is not saved. It replaces a walkthrough only with `overwrite: true`, and never a
-  file that is none.
-- **Where agents only observe** (`agent.observe`), `run` is refused until the call says `confirm: true`. That is also the
-  yes to links that reach somebody else.
-- **Secrets are not given to an agent's run.** It could read them off the screen. Such a file is not judged there.
+  file that is none, such as a build server's own with `steps:`.
+- **Where agents only observe** (`agent.observe`), `run` is refused until the call says `confirm: true`. That is no
+  yes to anything else: `open_links` names the kinds of [links](#a-file-is-not-a-person) files may open on a real device.
+- **Secrets are not given to an agent's run.** It could read them off the screen. Such a file is not judged there, and the
+  pictures of a run that was given secrets in a terminal are not shown to an agent.
 
 ## Playing one from Python
 
@@ -243,10 +247,11 @@ What cannot be read is not judged, and never counts as kept.
 
 ### A file is not a person
 
-On a real device, and in a macOS app, a file does not open `tel:`, `sms:`, `mms:`, `facetime:`, `shortcuts:`,
-`itms-services:` or Android's `intent:` links: they call, write to somebody, run a shortcut or install an app. The
-walkthrough is not judged, unless whoever plays it says yes: `--open-links`, `confirm: true` in `sim_flow`, or
-`DeviceDriver(..., open_links=True)`. Web addresses and an app's own links are opened, and on a simulator all of them.
+On a real device, and in a macOS app, a file opens web addresses, `http:` and `https:`, and no other link: one can call,
+write to somebody, pay, run a shortcut or install an app, and nobody can list all that do. The walkthrough is not judged,
+unless whoever plays it names that kind of link: `--open-links notes`, `open_links: [notes]` in `sim_flow`, or
+`DeviceDriver(..., open_links=["notes"])`. So an app's own links need its name once. A yes to Android's `intent:` is one to
+all of them. On a simulator every link is opened.
 
 ## What a file needs
 

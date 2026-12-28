@@ -28,7 +28,7 @@ from sim_mirror.core.runtime import Runtime
 from sim_mirror.core.things import Spot
 from sim_mirror.flows import device_driver as driving
 from sim_mirror.flows.beside import needs_beside
-from sim_mirror.flows.device_driver import PERSON, DeviceDriver
+from sim_mirror.flows.device_driver import PERSON, DeviceDriver, link_kinds
 from sim_mirror.flows.driver import FlowDeed, FlowThing, FlowTrouble
 from sim_mirror.flows.player import FlowPlayer, FlowResult
 from sim_mirror.flows.read import read_walkthrough
@@ -369,12 +369,13 @@ async def test_what_was_drawn_anew_is_not_pressed_where_it_was(tmp_path: Path) -
 
 async def test_a_link_is_opened_and_what_a_device_cannot_do_says_so(tmp_path: Path) -> None:
     here = Bench(tmp_path, "physical")
+    here.driver = DeviceDriver(here.runtime, WHO, open_links=["notes"])
     driver = await here.opened()
     await driver.do(FlowDeed("open", words="notes://lists/weekend"))
     assert here.control is not None and ("openurl", PHONE_UDID, "notes://lists/weekend") in here.control.calls
     button = await seen(driver, "New note")
     for deed, why in (
-        (FlowDeed("open", words="not a link"), "failed"),
+        (FlowDeed("open", words="not a link"), "cannot"),
         (FlowDeed("hover", button), "cannot"),
         (FlowDeed("press", button, holding="right"), "cannot"),
     ):
@@ -1006,6 +1007,12 @@ LINKS = (
     "facetime:a@example.com",
     "shortcuts://run-shortcut?name=x",
     "ITMS-services://?x",
+    "mailto:a@example.com",
+    "upi://pay?pa=a",
+    "whatsapp://send?phone=1",
+    "market://details?id=a",
+    "notes://new",
+    "one-nobody-has-heard-of:1",
 )
 
 
@@ -1027,27 +1034,39 @@ async def test_a_link_that_reaches_somebody_is_opened_on_a_phone_only_with_a_yes
     if kind == "simulator":
         assert refused.outcome == "passed" and opened == [link]
         return
-    assert refused.outcome == "not_judged" and "is a real device" in refused.why and not opened
-    bench.driver = DeviceDriver(bench.runtime, WHO, open_links=True)
-    monkeypatch.setattr(bench.driver, "_app", app)
-    assert (await bench.play(text)).outcome == "passed" and opened == [link]
+    kind = link.split(":")[0].lower()
+    assert refused.outcome == "not_judged" and f"must say that it may open {kind}" in refused.why and not opened
+    # The yes to one kind is none to another.
+    for named, outcome in ((["other"], "not_judged"), ([f"{kind}:"], "passed")):
+        bench.driver = DeviceDriver(bench.runtime, WHO, open_links=named)
+        monkeypatch.setattr(bench.driver, "_app", app)
+        assert (await bench.play(text)).outcome == outcome
+    assert opened == [link]
 
 
-async def test_web_addresses_and_an_app_s_own_links_are_free_on_a_phone_and_a_mac_app_is_a_real_device(
+async def test_only_web_addresses_are_free_on_a_phone_and_a_mac_app_is_a_real_device(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    for kind, links in {"physical": ("https://example.com", "notes://new"), "mac": ("notes://new",)}.items():
+    for kind in ("physical", "mac"):
         bench = Bench(tmp_path / kind, kind)
         await bench.opened()
-        for link in links:
+        for link in ("https://example.com", "HTTP://example.com"):
             bench.driver._may_open(bench.instance, link)
-        with pytest.raises(FlowTrouble, match="real device"):
-            bench.driver._may_open(bench.instance, "facetime:a@example.com")
+        for link in ("facetime:a@example.com", "notes://new", " tel:1", "example.com"):
+            with pytest.raises(FlowTrouble, match="real device"):
+                bench.driver._may_open(bench.instance, link)
     phone = SimpleNamespace(kind="android", udid="adb-R5CT1", name="Pixel 9")
     with pytest.raises(FlowTrouble, match="intent: links"):
         bench.driver._may_open(phone, "intent:#Intent;end")  # type: ignore[arg-type]
     phone.udid = EMULATOR_UDID
     bench.driver._may_open(phone, "tel:1")  # type: ignore[arg-type]
+
+
+def test_the_kinds_of_links_are_named_in_a_list() -> None:
+    assert link_kinds(["Notes", "tel:", "x-app://"]) == {"notes", "tel", "x-app"} and link_kinds(()) == frozenset()
+    for wrong in ("tel", True, None, ["tel:1"], ["1x"], [""], [3]):
+        with pytest.raises(ValueError, match="a list of kinds of links"):
+            link_kinds(wrong)
 
 
 AT = "2026-12-28 10:00:0{}.000 E  Notes[412:9c1] [com.example.notes:sync] {}"

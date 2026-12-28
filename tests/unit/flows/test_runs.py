@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -12,8 +13,10 @@ import pytest
 from tests.unit.flows.test_device_driver import APP, FILE, WHO, Bench
 
 from sim_mirror.core.drivers import Held
-from sim_mirror.core.recordings import RecordingRefused, Recordings
+from sim_mirror.core.recordings import RecordingOptions, RecordingRefused, Recordings
+from sim_mirror.flows import results as writing
 from sim_mirror.flows import runs as running
+from sim_mirror.flows.player import FlowPlayer
 from sim_mirror.flows.runs import FlowOrder, FlowRun, RunRefused, places_of
 from sim_mirror.seams import Caller
 from sim_mirror.testing.recording import FakeRenderer, SimctlRecorder
@@ -189,17 +192,20 @@ async def test_when_simmirror_ends_the_device_is_let_go_and_the_result_says_so(t
 
 
 async def test_what_goes_wrong_in_the_run_itself_is_never_a_pass(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     bench = Runs(tmp_path)
     bench.write("a.yaml", add("a"))
 
     async def broken(*_: object) -> None:
-        raise RuntimeError("no such thing")
+        raise RuntimeError("cannot type swordfish-77")
 
     monkeypatch.setattr(bench.runtime.walkthroughs, "_one", broken)
     run = await bench.run()
-    assert run.exit_code == 4 and "no such thing" in run.ran.why and bench.instance.driver is None
+    assert run.exit_code == 4 and run.ran.why == "the run itself failed: RuntimeError" and bench.instance.driver is None
+    # Where it went wrong is in the log, and what it said, which may hold a secret, is nowhere.
+    assert "in broken" in caplog.text and "swordfish-77\n" not in caplog.text
+    assert "swordfish" not in (bench.results / "result.json").read_text("utf-8")
 
 
 async def test_the_device_stays_the_run_s_while_a_film_is_written(tmp_path: Path) -> None:
@@ -238,6 +244,62 @@ async def test_a_film_that_does_not_fit_into_the_results_stays_with_the_recordin
     run = await bench.run(film=True)
     assert run.exit_code == 0 and len(list(bench.films.glob("*.mp4"))) == 1 and not run.ran.played[0].film
     assert any("No space left" in line for line in run.lines)
+
+
+@pytest.mark.parametrize("another", [True, False])
+async def test_only_its_own_film_is_ended_copied_and_removed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, another: bool
+) -> None:
+    bench = Runs(tmp_path)
+    bench.write("a.yaml", add("a"))
+    recordings, played = bench.runtime.recordings, FlowPlayer.run
+
+    async def meanwhile(self: FlowPlayer, *given: Any, **more: Any) -> Any:
+        result = await played(self, *given, **more)
+        # A person ends the film, and begins one of their own.
+        await recordings.stop(bench.instance)
+        if another:
+            config = bench.runtime.config.get(scope())
+            options = RecordingOptions.from_config(config, format="mp4", label="mine")
+            control = bench.runtime.manager.control(bench.instance)
+            await recordings.start(bench.instance, config, control, by="a person", options=options)
+        return result
+
+    monkeypatch.setattr(FlowPlayer, "run", meanwhile)
+    run = await bench.run(film=True)
+    assert run.exit_code == 0 and not run.ran.played[0].film and "somebody ended it" in run.ran.played[0].notes[0]
+    assert not (bench.results / "films").exists() and len(list(bench.films.glob("*add-a*.mp4"))) == 1
+    assert (bench.instance.recording is not None) is another
+
+
+async def test_a_picture_that_could_not_be_saved_is_said_and_not_named(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench = Runs(tmp_path)
+    bench.write("a.yaml", WRONG)
+    write = writing.write_atomic
+
+    def full(path: Path, data: bytes, **more: Any) -> None:
+        if path.suffix == ".jpg":
+            raise OSError(28, "No space left on device")
+        write(path, data, **more)
+
+    monkeypatch.setattr(writing, "write_atomic", full)
+    run = await bench.run()
+    [one] = bench.result()["played"]
+    assert one["tries"][0]["picture"] is None and one["notes"] == [
+        "its picture could not be saved: No space left on device"
+    ]
+    assert f"note: {one['notes'][0]}" in run.lines and run.exit_code == 1
+
+
+async def test_a_link_among_the_files_is_said_to_be_left_out(tmp_path: Path) -> None:
+    bench = Runs(tmp_path)
+    bench.write("a.yaml", add("a"))
+    (bench.folder / "b.yaml").symlink_to(bench.write("../shared/b.yaml", WRONG))
+    run = await bench.run()
+    assert run.exit_code == 0 and run.lines[0] == "b.yaml is a link, and is left out"
+    assert bench.result()["linked"] == ["b.yaml"]
 
 
 async def test_without_a_film_it_is_played_all_the_same_and_says_why(tmp_path: Path) -> None:
@@ -325,7 +387,7 @@ async def test_a_scope_keeps_its_last_runs_and_deletes_nothing_it_did_not_make(
     (own / "mine").mkdir()
     outside = tmp_path / "outside"
     outside.mkdir()
-    (own / "20200101-000000-w0").symlink_to(outside)
+    (own / "0000-20200101-000000-w0").symlink_to(outside)
     runs = [await bench.run(path, results=None) for _ in range(3)]
     assert outside.is_dir() and (own / "mine").is_dir() and not first.folder.exists()
     assert runs[-1].folder.is_dir() and len(bench.runtime.walkthroughs.of(scope())) == 2
@@ -334,6 +396,21 @@ async def test_a_scope_keeps_its_last_runs_and_deletes_nothing_it_did_not_make(
     with pytest.raises(RunRefused, match="no run"):
         bench.runtime.walkthroughs.get(runs[-1].id, scope("other"))
     assert bench.runtime.walkthroughs.get(runs[-1].id, scope()) is runs[-1]
+
+
+async def test_the_newest_results_stay_when_the_clock_is_set_back(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(running, "KEPT", 3)
+    bench = Runs(tmp_path)
+    path = bench.write("a.yaml", "name: a\nsteps: [{pres: x}]\n")
+    now = [datetime(2031, 6, 1, tzinfo=timezone.utc)]
+    runs, folders = running.FlowRuns(bench.runtime, wall=lambda: now[0]), []
+    for _ in range(5):
+        folders.append((await runs.start(WHO, FlowOrder(path))).folder)
+        now[0] -= timedelta(days=400)
+    assert [folder.exists() for folder in folders] == [False, False, True, True, True]
+    assert [folder.name[:4] for folder in folders] == ["0001", "0002", "0003", "0004", "0005"]
 
 
 async def test_two_runs_begun_in_one_second_have_a_folder_each(tmp_path: Path) -> None:

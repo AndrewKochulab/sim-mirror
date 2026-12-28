@@ -21,6 +21,9 @@ from __future__ import annotations
 
 import argparse
 import json
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -28,14 +31,18 @@ from sim_mirror.cli.context import CliContext
 from sim_mirror.cli.devices import SCOPE_HELP
 from sim_mirror.config.writer import ConfigError
 from sim_mirror.daemon.tokens import TokenRefused
-from sim_mirror.flows.gather import gather, secrets_of
-from sim_mirror.flows.results import FAULTY, NOT_JUDGED, Ran, fields, summary
+from sim_mirror.flows.device_driver import link_kinds
+from sim_mirror.flows.gather import Found, gather, secrets_of
+from sim_mirror.flows.model import Fault
+from sim_mirror.flows.results import NOT_JUDGED, Ran, ResultsFolder, fields, summary
 from sim_mirror.flows.schema import RETRY_MAX, SEEDS
 from sim_mirror.mcp.launcher import DaemonClient, DaemonUnavailable, ensure_daemon
 from sim_mirror.scope import InvalidScope
 
 RUNS = "/api/v1/admin/walkthroughs"
 SECRET_ENV = "WALKTHROUGH_SECRET_"
+STOPPING = "stopping: the device is given back what it had"
+_NOT_REACHED = (ConfigError, DaemonUnavailable, InvalidScope, TokenRefused)
 #: How long one question about the run waits for something new, and how long beginning one and each answer may take.
 WAIT_S, ANSWER_S = 10, 60.0
 
@@ -51,6 +58,13 @@ def _between(low: int, high: int) -> Any:
         return value
 
     return whole
+
+
+def _link_kind(raw: str) -> str:
+    try:
+        return next(iter(link_kinds([raw])))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(str(exc)) from None
 
 
 def register(commands: Any) -> None:
@@ -81,7 +95,12 @@ def register(commands: Any) -> None:
     command.add_argument("--json", action="store_true", help="print the result as JSON, and the steps on stderr")
     command.add_argument("--no-film", action="store_true", help="keep no film")
     command.add_argument(
-        "--open-links", action="store_true", help="let a file open tel:, sms: and such links on a real device"
+        "--open-links",
+        action="append",
+        default=[],
+        type=_link_kind,
+        metavar="KIND",
+        help="let a file open links of this kind on a real device: notes, tel; can be given again",
     )
     command.add_argument(
         "--may-stay",
@@ -94,24 +113,33 @@ def register(commands: Any) -> None:
     command.set_defaults(handler=run)
 
 
+def _now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
 def run(args: argparse.Namespace, ctx: CliContext) -> int:
     path = (args.path if args.path.is_absolute() else ctx.cwd / args.path).absolute()
     # Parts and pictures may stand beside the walkthroughs' folder, in the project this is run in.
     within = ctx.cwd if path.resolve().is_relative_to(ctx.cwd.resolve()) else None
     found = gather(path, within=within, tags=args.tag)
-    ran = Ran(asked=args.path.name or str(path), started_at="", state="ended", faulty=found.faulty, why=found.why)
+    ran = Ran(asked=args.path.name or str(path), started_at=_now(), state="ended", faulty=found.faulty, why=found.why)
+    ran = replace(ran, linked=found.linked)
     if found.faulty or found.why:
         for line in summary(ran):
             ctx.complain(line)
+        if not path.exists():
+            # The same as a fault to whoever reads the results: it ends with 2.
+            ran = replace(ran, faulty=(Found(ran.asked, path, None, (Fault(1, found.why),)),))
+        _leave(args, ctx, ran)
         if args.json:
             ctx.say(json.dumps(fields(ran), ensure_ascii=False, indent=1))
-        return FAULTY if found.faulty or not path.exists() else NOT_JUDGED
+        return ran.exit_code
     names = sorted({name for one in found.files if one.walkthrough for name in secrets_of(one.walkthrough)})
     secrets = {name: ctx.env[SECRET_ENV + name] for name in names if ctx.env.get(SECRET_ENV + name)}
     for name in names:
         if name not in secrets:
             ctx.complain(f"a secret is asked for, and {SECRET_ENV}{name} does not say it")
-    results = args.results
+    results = _results(args, ctx)
     asked = {
         "path": str(path),
         "within": str(within) if within is not None else "",
@@ -119,7 +147,7 @@ def run(args: argparse.Namespace, ctx: CliContext) -> int:
         "device": args.device,
         "seed": args.seed,
         "retry": args.retry,
-        "results": str((results if results.is_absolute() else ctx.cwd / results).absolute()) if results else "",
+        "results": str(results) if results else "",
         "film": not args.no_film,
         "open_links": args.open_links,
         "may_stay": args.may_stay,
@@ -130,12 +158,45 @@ def run(args: argparse.Namespace, ctx: CliContext) -> int:
     try:
         client = ctx.client()
         ensure_daemon(client, ctx.start_daemon)
-        said = client.admin("POST", RUNS, {"scope": ctx.scope(args.scope).id, **asked}, timeout=ANSWER_S)
+        said = _begun(client, {"scope": ctx.scope(args.scope).id, **asked}, ctx)
+    except _NOT_REACHED as exc:
+        ctx.complain(f"sim-mirror: {exc}")
+        _leave(args, ctx, replace(ran, why=str(exc)))
+        return NOT_JUDGED
+    try:
         return _followed(client, said, ctx, as_json=args.json)
-    except (ConfigError, DaemonUnavailable, InvalidScope, TokenRefused) as exc:
-        # Not 1, which says that a walkthrough failed.
+    except _NOT_REACHED as exc:
+        # Not 1, which says that a walkthrough failed. What came of it so far is in its folder, and is no pass.
         ctx.complain(f"sim-mirror: {exc}")
         return NOT_JUDGED
+
+
+def _results(args: argparse.Namespace, ctx: CliContext) -> Path | None:
+    return (ctx.cwd / args.results).absolute() if args.results else None
+
+
+def _leave(args: argparse.Namespace, ctx: CliContext, ran: Ran) -> None:
+    """Write what came of a run that never began, so that no earlier pass stands there in its place."""
+    folder = _results(args, ctx)
+    if folder is None:
+        return
+    try:
+        ResultsFolder(folder).write(ran)
+    except OSError as exc:
+        ctx.complain(f"the results could not be written: {exc.strerror or exc}")
+
+
+def _begun(client: DaemonClient, asked: dict[str, Any], ctx: CliContext) -> dict[str, Any]:
+    """Begin the run. Ctrl-C meanwhile ends it too: the answer, which names the run, is waited for."""
+    with ThreadPoolExecutor(1) as beside:
+        answer = beside.submit(client.admin, "POST", RUNS, asked, timeout=ANSWER_S)
+        try:
+            said: dict[str, Any] = answer.result()
+        except KeyboardInterrupt:
+            ctx.complain(STOPPING)
+            said = answer.result()
+            client.admin("DELETE", f"{RUNS}/{said['id']}")
+        return said
 
 
 def _followed(client: DaemonClient, said: dict[str, Any], ctx: CliContext, *, as_json: bool) -> int:
@@ -151,7 +212,7 @@ def _followed(client: DaemonClient, said: dict[str, Any], ctx: CliContext, *, as
             following = said["next"]
             said = client.admin("GET", f"{at}?since={following}&wait_s={WAIT_S}", timeout=ANSWER_S)
         except KeyboardInterrupt:
-            ctx.complain("stopping: the device is given back what it had")
+            ctx.complain(STOPPING)
             following = said["next"]
             client.admin("DELETE", at)
             said = {**said, "lines": [], "over": False, "next": following}

@@ -9,8 +9,11 @@ import io
 import json
 import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ElementTree
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import httpx
@@ -130,6 +133,37 @@ async def test_each_other_way_it_can_end(tmp_path: Path, monkeypatch: pytest.Mon
     assert await server.run("walkthroughs/good.yaml", "--no-film") == 4 and "a person touched" in server.out
 
 
+async def test_what_never_began_leaves_no_earlier_pass_in_the_results(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    server = Server(tmp_path, monkeypatch)
+    path = server.write("a.yaml", add("a"))
+    asked = ("walkthroughs", "--results", "out", "--no-film")
+    folder = server.terminal.cwd / "out"
+
+    def left() -> tuple[int, int]:
+        suite = ElementTree.parse(folder / "junit.xml").getroot()
+        return json.loads((folder / "result.json").read_text("utf-8"))["exit_code"], int(suite.attrib["errors"])
+
+    assert await server.run(*asked) == 0 and left() == (0, 0)
+    path.write_text("name: B\nsteps: [{pres: x}]\n", "utf-8")
+    assert await server.run(*asked) == 2 and left() == (2, 1)
+    path.write_text(add("a"), "utf-8")
+    for more, code in (
+        (("--tag", "other"), 4),
+        (("--scope", "not a scope!"), 4),
+    ):
+        assert await server.run(*asked) == 0 and left() == (0, 0)
+        assert await server.run(*asked, *more) == code and left() == (code, 1)
+    assert await server.run(*asked) == 0
+    server.bench.rig.config.set(agent_observe=True)
+    assert await server.run(*asked) == 4 and left() == (4, 1)
+    assert await server.run("gone.yaml", *asked[1:]) == 2 and left() == (2, 1)
+    (tmp_path / "a-file").write_text("")
+    assert await server.run("gone.yaml", "--results", str(tmp_path / "a-file")) == 2
+    assert "the results could not be written" in server.err
+
+
 async def test_as_json_only_the_result_is_on_stdout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     server = Server(tmp_path, monkeypatch)
     path = server.write("a.yaml", add("a"))
@@ -188,6 +222,30 @@ async def test_ctrl_c_ends_the_run_and_waits_until_the_device_is_free(
     assert server.bench.instance.driver is None
 
 
+async def test_ctrl_c_while_the_run_begins_ends_it_too(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    server = Server(tmp_path, monkeypatch)
+    path = str(server.write("a.yaml", WRONG.replace("1s", "10m")))
+
+    class Pressed(ThreadPoolExecutor):
+        """Ctrl-C comes while the question that begins the run is on its way."""
+
+        def submit(self, *given: Any, **more: Any) -> Any:
+            asked, waited = super().submit(*given, **more), iter((KeyboardInterrupt,))
+            answer = asked.result
+
+            def result() -> Any:
+                for pressed in waited:
+                    raise pressed
+                return answer()
+
+            return SimpleNamespace(result=result)
+
+    monkeypatch.setattr(run_command, "ThreadPoolExecutor", Pressed)
+    assert await server.run(path, "--no-film") == 4 and "stopping" in server.err
+    assert [method for method, where, _ in server.daemon.requests if where.startswith(RUNS)][:2] == ["POST", "DELETE"]
+    assert server.bench.instance.driver is None
+
+
 async def test_results_that_were_lost_are_said_and_never_a_pass(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -215,7 +273,7 @@ async def test_the_routes_are_the_admin_s_alone_and_say_what_is_wrong_without_re
     wrong: list[dict[str, Any]] = [
         {"path": ""}, {"path": "a.yaml"}, {"path": 3}, {"within": "here"}, {"results": "a\0"}, {"tags": "smoke"},
         {"tags": [1]}, {"seed": True}, {"seed": -1}, {"retry": 99}, {"film": "no"}, {"secrets": ["swordfish"]},
-        {"secrets": {"WORD": 77}}, {"device": 1},
+        {"secrets": {"WORD": 77}}, {"device": 1}, {"open_links": True},
     ]  # fmt: skip
     for one in wrong:
         answer = await ask("POST", RUNS, json.dumps({**good, **one}))
@@ -235,6 +293,32 @@ async def test_a_daemon_that_finds_a_fault_the_command_did_not_see_is_believed(
     path = server.write("a.yaml", "name: B\nsteps: [{pres: x}]\n")
     monkeypatch.setattr(run_command, "gather", lambda *_, **__: Gathered(path.parent))
     assert await server.run(str(path)) == 2 and "nothing was played" in server.out
+
+
+async def test_a_yes_to_links_names_their_kind(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: Any) -> None:
+    server = Server(tmp_path, monkeypatch)
+    path = str(server.write("a.yaml", add("a")))
+    assert await server.run(path, "--no-film", "--open-links", "Notes:", "--open-links", "tel") == 0
+    [run] = server.bench.runtime.walkthroughs.of(scope())
+    assert run.order.open_links == {"notes", "tel"}
+    with pytest.raises(SystemExit):
+        server.terminal("run", path, "--open-links", "tel:1")
+    assert "kinds of links" in capsys.readouterr().err
+
+
+async def test_a_daemon_that_goes_away_meanwhile_is_not_judged(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    server = Server(tmp_path, monkeypatch)
+    path = str(server.write("a.yaml", WRONG.replace("1s", "10m")))
+
+    def before(method: str, where: str) -> None:
+        if method == "GET" and where.startswith(RUNS):
+            raise urllib.error.URLError("refused")
+
+    server.daemon.before = before
+    assert await server.run(path, "--no-film", "--results", "out") == 4 and "sim-mirror: " in server.err
+    # The run still writes there, so the command leaves what it finds: no pass.
+    assert int(ElementTree.parse(server.terminal.cwd / "out/junit.xml").getroot().attrib["errors"]) == 1
+    await server.bench.runtime.walkthroughs.shutdown()
 
 
 @pytest.mark.parametrize("wrong", [("--retry", "9"), ("--retry", "x"), ("--seed", "-1")])

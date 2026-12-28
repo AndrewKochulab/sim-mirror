@@ -19,11 +19,12 @@ from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+from sim_mirror.flows.device_driver import link_kinds
 from sim_mirror.flows.expand import BYTES_MAX
 from sim_mirror.flows.gather import SUFFIXES, Found, check, gather, secrets_of
 from sim_mirror.flows.model import WalkthroughFault
 from sim_mirror.flows.read import CHARS_MAX, decoded, read_walkthrough
-from sim_mirror.flows.results import PASSED, Played, fields, play_line, stem, step_line, summary
+from sim_mirror.flows.results import PASSED, Played, fields, link_line, play_line, stem, step_line, summary
 from sim_mirror.flows.runs import FlowOrder, FlowRun, FlowRuns, RunRefused
 from sim_mirror.flows.schema import RETRY_MAX, SEEDS
 from sim_mirror.flows.write import SecretFound, write_walkthrough
@@ -39,6 +40,10 @@ USUAL = "walkthroughs"
 SHOWN, LISTED = 25, 200
 #: What tells a walkthrough, also one with a fault, from any other YAML file.
 _STEPS = re.compile(r"^steps\s*:", re.M)
+#: What only a walkthrough's step does. Other files with steps have `use`, `type` and `open` too.
+_OWN = re.compile(
+    r"(?:^\s*-\s+|[\[,]\s*)(?:\{\s*)?(?:press|hold|hover|scroll_to|drag|swipe|relaunch|see|gone)\s*(?::|$)", re.M
+)
 
 
 # -- files -------------------------------------------------------------------------------------------------------------
@@ -112,12 +117,14 @@ async def _list(args: dict[str, Any], ctx: ToolContext) -> Result:
     if len(named) > LISTED:
         lines.append(f"… and {len(named) - LISTED} more: name a folder in it")
     lines += [f"{part}: a part of another one, not played by itself" for part in found.parts]
+    lines += [link_line(name) for name in found.linked]
     runs = _runs(ctx).of(ctx.scope)
     lines += [f"run {run.id}: {run.ran.asked}, {_state(run)}" for run in runs]
     data = {
         "folder": str(path),
         "walkthroughs": [one for _, one in named[:LISTED]],
         "parts": list(found.parts),
+        "linked": list(found.linked),
         "runs": [{"id": run.id, "asked": run.ran.asked, "state": run.ran.state} for run in runs],
     }
     return answer(ctx, "\n".join(lines), data)
@@ -148,6 +155,17 @@ async def _read(args: dict[str, Any], ctx: ToolContext) -> Result:
     return answer(ctx, said, {"path": str(path), "text": text, "faults": faults})
 
 
+def _is_walkthrough(text: str) -> bool:
+    """Whether a file is one, with or without a fault. A build server's file has steps too, and is none."""
+    if not _STEPS.search(text):
+        return False
+    try:
+        read_walkthrough(text.encode("utf-8", "replace"))
+    except WalkthroughFault:
+        return _OWN.search(text) is not None
+    return True
+
+
 async def _write(args: dict[str, Any], ctx: ToolContext) -> Result:
     within = _reach(ctx)
     path, text = _file(args.get("path"), within), args.get("text")
@@ -163,7 +181,7 @@ async def _write(args: dict[str, Any], ctx: ToolContext) -> Result:
     except (SecretFound, ValueError) as exc:
         raise ToolRefused(f"nothing was saved. {exc}") from None
     if path.exists():
-        if not path.is_file() or not _STEPS.search(await asyncio.to_thread(_text_of, path)):
+        if not path.is_file() or not _is_walkthrough(await asyncio.to_thread(_text_of, path)):
             raise ToolRefused(f"{path} is there and is no walkthrough", "not_allowed")
         if not overwrite:
             raise ToolRefused(f"{path} is there already: overwrite: true replaces it", "not_allowed")
@@ -205,6 +223,10 @@ async def _run(args: dict[str, Any], ctx: ToolContext) -> Result:
             "true, which is the person's to say",
             "not_allowed",
         )
+    try:
+        open_links = link_kinds(args.get("open_links") or [])
+    except ValueError as exc:
+        raise ToolRefused(f"open_links must be {exc}") from None
     path = _path(args.get("path"), within)
     order = FlowOrder(
         path,
@@ -214,7 +236,7 @@ async def _run(args: dict[str, Any], ctx: ToolContext) -> Result:
         retry=None if args.get("retry") is None else whole_arg(args["retry"], 0, (0, RETRY_MAX), "retry"),
         film=args.get("film") is None or flag_arg(args["film"], "film"),
         may_stay=flag_arg(args.get("may_stay"), "may_stay"),
-        open_links=confirmed,
+        open_links=open_links,
         steal=flag_arg(args.get("steal"), "steal"),
     )
     wait_s = whole_arg(args.get("wait_s"), FLOW_WAIT_S, FLOW_WAIT_BOUNDS, "wait_s")
@@ -262,7 +284,7 @@ def _said(ctx: ToolContext, run: FlowRun, *, asked_to_stop: bool = False) -> Res
 def _not_passed(ctx: ToolContext, run: FlowRun, played: Played) -> list[str]:
     lines = [f"{played.number}  {played.name} ({played.file})", f"   {play_line(played)}"]
     lines += [f"   {step_line(step)}" for step in played.result.steps[-SHOWN:]]
-    if played.result.tries and played.result.tries[-1].picture is not None:
+    if not run.had_secrets and played.result.tries and played.result.tries[-1].picture is not None:
         lines.append(f"   picture: {_picture(run, played)}")
     return lines
 
@@ -295,6 +317,10 @@ async def _result(args: dict[str, Any], ctx: ToolContext) -> Result:
             raise ToolRefused(f"number {number} of run {run.id} was not played", "not_found")
     result = _over(ctx, run, chosen)
     if flag_arg(args.get("return_image"), "return_image"):
+        if run.had_secrets:
+            raise ToolRefused(
+                "its pictures are not shown to an agent: it was given secrets, and a screen can show one", "not_allowed"
+            )
         wanted = chosen or [one for one in run.ran.played if one.result.outcome != "passed"]
         pictured = next((one for one in wanted if one.result.tries and one.result.tries[-1].picture is not None), None)
         if pictured is None:

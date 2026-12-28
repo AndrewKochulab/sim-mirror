@@ -19,9 +19,9 @@ phone's own glass is not seen, unless the host pauses for it (`seams.InputPause`
 
 **Observe mode** is a matter of who may start it, which whoever offers walkthroughs to agents asks first.
 
-**A file is not a person.** On a real device, and in a macOS app, a link that calls, writes to somebody, runs a
-shortcut or installs an app (`REACHES_OUT`) is not opened until whoever plays the file says so (``open_links``). Web
-addresses and an app's own links are free.
+**A file is not a person.** On a real device, and in a macOS app, only web addresses are opened (`FREE_LINKS`). Any
+other link may call, write to somebody, pay or run a shortcut, so whoever plays the file names its kind first
+(``open_links``).
 """
 
 from __future__ import annotations
@@ -102,13 +102,11 @@ _WHY: Mapping[Code, Trouble] = {
     "busy": "gone",
     "held": "gone",
 }
-#: The links that do something outside the app being tested, to somebody else or to the device itself: a call, a
-#: message, a shortcut, an app installed from anywhere -- and Android's ``intent:``, which can be any of them.
-REACHES_OUT = frozenset(
-    {"tel", "telprompt", "callto", "sms", "smsto", "mms", "mmsto", "facetime", "facetime-audio", "facetime-group"}
-    | {"shortcuts", "workflow", "itms-services", "intent"}
-)
-_SCHEME = re.compile(r"\A([A-Za-z][A-Za-z0-9+.-]*):")
+#: The links a file opens on a real device without a yes. Any other may do something outside the app being tested, to
+#: somebody else or to the device itself -- a call, a message, a payment, a shortcut -- and nobody can list them all.
+FREE_LINKS = frozenset({"http", "https"})
+_KIND = r"[A-Za-z][A-Za-z0-9+.-]*"
+_SCHEME = re.compile(rf"\A({_KIND}):")
 #: The findings of an audit that say a page is badly laid out. What has no name is a fault of another kind.
 LAYOUT = frozenset(
     {"small_target", "off_screen", "covered", "overlap"}
@@ -129,6 +127,15 @@ def _trouble(message: str, code: Code | None) -> FlowTrouble:
     return FlowTrouble(message, _WHY.get(code, "failed") if code is not None else "failed")
 
 
+def link_kinds(named: object) -> frozenset[str]:
+    """The kinds of links in a list of them, ``tel`` or ``tel:``. Raises ValueError for anything else."""
+    if isinstance(named, Collection) and not isinstance(named, (str, bytes)):
+        kinds = [re.sub(r":(//)?\Z", "", kind).lower() if isinstance(kind, str) else "" for kind in named]
+        if all(re.fullmatch(_KIND, kind) for kind in kinds):
+            return frozenset(kinds)
+    raise ValueError("a list of kinds of links, such as tel or notes")
+
+
 class DeviceDriver:
     """A `sim_mirror.seams.FlowDriver` over one device of a `Runtime`.
 
@@ -138,7 +145,7 @@ class DeviceDriver:
 
     `files` reads the pictures and messages a file names beside itself (`needs_beside`). `may_stay` lets a file do what
     no tool can take back afterwards: pictures in a simulator's library, a push message that arrived there.
-    `open_links` lets it open on a real device what reaches somebody else (`REACHES_OUT`)."""
+    `open_links` names the kinds of links it may open on a real device beside `FREE_LINKS`: ``notes``, ``tel``."""
 
     def __init__(
         self,
@@ -150,7 +157,7 @@ class DeviceDriver:
         steal: bool = False,
         files: Callable[[str], bytes] | None = None,
         may_stay: bool = False,
-        open_links: bool = False,
+        open_links: Collection[str] = (),
     ) -> None:
         self.runtime = runtime
         self.caller = caller
@@ -159,7 +166,7 @@ class DeviceDriver:
         self._steal = steal
         self._files = files
         self._may_stay = may_stay
-        self._open_links = open_links
+        self._open_links = link_kinds(open_links)
         #: The log's lines read so far, and when it was read last: what comes after is new (`_no_error`).
         self._read: Counter[str] = Counter()
         self._read_at = -math.inf
@@ -397,16 +404,17 @@ class DeviceDriver:
         self._device()
 
     def _may_open(self, instance: DeviceInstance, link: str) -> None:
-        """Refuse a link that reaches somebody else, where there is somebody to reach."""
+        """Refuse a link that may reach somebody else, where there is somebody to reach."""
         found = _SCHEME.match(link)
         scheme = found[1].lower() if found else ""
         real = instance.kind in ("physical", "mac") or (
             instance.kind == "android" and instance.udid.startswith(f"{PHONE_PREFIX}-")
         )
-        if real and scheme in REACHES_OUT and not self._open_links:
+        if real and scheme not in FREE_LINKS | self._open_links:
+            which = f"{scheme}: links" if scheme else "links that do not say of what kind they are"
             raise FlowTrouble(
-                f"{scheme}: links reach outside the app, and {instance.name} is a real device: whoever plays the file "
-                "must say that it may open them",
+                f"{which} may reach outside the app, and {instance.name} is a real device: whoever plays the file must "
+                f"say that it may open {scheme or 'them'}",
                 "cannot",
             )
 

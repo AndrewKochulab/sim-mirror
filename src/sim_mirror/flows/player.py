@@ -23,6 +23,7 @@ import asyncio
 import logging
 import re
 import time
+import traceback
 from collections.abc import AsyncIterator, Awaitable, Callable, Collection, Iterator, Mapping, Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field, replace
@@ -38,6 +39,14 @@ if TYPE_CHECKING:
     from sim_mirror.seams import FlowDriver
 
 logger = logging.getLogger(__name__)
+
+
+def where(exc: BaseException) -> str:
+    """What kind of error it is and where it was raised, for the log. Its own words can hold a secret that was being
+    typed, so they are left out."""
+    return f"{type(exc).__name__}\n{''.join(traceback.format_tb(exc.__traceback__))}"
+
+
 T = TypeVar("T")
 
 #: ``{title}``, or ``{{title}}`` for the words themselves.
@@ -660,7 +669,7 @@ class _Play:
         except asyncio.TimeoutError:
             raise FlowTrouble(f"nothing answered within {DRIVER_S:g} s", "gone") from None
         except Exception as exc:
-            logger.exception("a walkthrough's driver failed")
+            logger.error("a walkthrough's driver failed: %s", where(exc))
             raise FlowTrouble(f"what plays it failed: {exc}" if str(exc) else "what plays it failed", "gone") from exc
 
     async def _asked_of(self, asked: Awaitable[T], *, moved: bool = False) -> T:
@@ -681,7 +690,7 @@ class _Play:
         try:
             return await self._within(asked)
         except FlowTrouble as trouble:
-            logger.warning("a walkthrough's driver could not finish: %s", trouble)
+            logger.warning("a walkthrough's driver could not finish: %s", self._hidden(str(trouble)))
             return None
 
     # -- words -------------------------------------------------------------------------------------------------------

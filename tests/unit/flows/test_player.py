@@ -236,6 +236,17 @@ async def test_a_check_that_cannot_be_read_is_not_judged_and_never_passed() -> N
         assert f"does not say whether it is {state}" in result.why
 
 
+async def test_a_secret_in_a_driver_s_error_is_neither_told_nor_logged(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = notes()
+    app.trouble["do"] = [OSError("cannot type swordfish-77")]
+    text = "  - type: { into: { button: New note }, text: { secret: WORD } }"
+    result = await played(app, text, secrets={"WORD": "swordfish-77"}.get)
+    assert "what plays it failed: cannot type" in result.why and "swordfish" not in result.why
+    assert "a walkthrough's driver failed: OSError" in caplog.text and "swordfish" not in caplog.text
+
+
 async def test_a_driver_that_dies_is_not_judged_and_is_let_go() -> None:
     app = notes()
     app.trouble["do"] = [OSError("broken pipe")]

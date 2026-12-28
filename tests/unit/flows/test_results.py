@@ -115,14 +115,51 @@ def test_pictures_logs_and_the_film_stand_beside_it_and_the_result_says_where(tm
 
 
 def test_a_film_that_does_not_fit_leaves_no_half_of_it(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    def full(source: Path, to: Path) -> None:
-        to.write_bytes(b"ha")
+    def full(source: Path, to: str) -> None:
+        Path(to).write_bytes(b"ha")
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(writing.shutil, "copyfile", full)
-    with pytest.raises(OSError, match="No space"):
-        ResultsFolder(tmp_path).keep(ran("passed").played[0], tmp_path / "film.mp4")
-    assert not list((tmp_path / "films").iterdir())
+    kept = ResultsFolder(tmp_path).keep(ran("passed").played[0], tmp_path / "film.mp4")
+    assert not list((tmp_path / "films").iterdir()) and kept.film == ""
+    assert kept.notes[-1] == "its film could not be saved: No space left on device. It stays with the recordings"
+
+
+def test_nothing_is_written_through_a_link_that_stands_in_the_results(tmp_path: Path) -> None:
+    film, mine = tmp_path / "film.mp4", tmp_path / "mine"
+    film.write_bytes(b"film")
+    mine.mkdir()
+    (mine / "dear.txt").write_text("stays")
+    folder = ResultsFolder(tmp_path / "results")
+    one = ran("failed").played[0]
+    names = ("films/001-add-a-failed.mp4", "pictures/001-add-a-failed-try-1.jpg", "logs/001-add-a-failed-try-1.log")
+    for name in (*names, RESULT, JUNIT):
+        (folder.folder / name).parent.mkdir(exist_ok=True)
+        (folder.folder / name).symlink_to(mine / "dear.txt")
+    folder.write(Ran("x", "now", "ended", total=1, played=(folder.keep(one, film),)))
+    # The link is replaced, and what it led to is as it was.
+    assert (mine / "dear.txt").read_text() == "stays" and (folder.folder / names[0]).read_bytes() == b"film"
+    assert not any((folder.folder / name).is_symlink() for name in (*names, RESULT, JUNIT))
+
+
+def test_a_linked_folder_in_the_results_is_not_written_into_and_that_is_said(tmp_path: Path) -> None:
+    film, mine = tmp_path / "film.mp4", tmp_path / "mine"
+    film.write_bytes(b"film")
+    mine.mkdir()
+    folder = ResultsFolder(tmp_path / "results")
+    for name in ("films", "pictures", "logs"):
+        (folder.folder / name).symlink_to(mine)
+    kept = folder.keep(ran("failed").played[0], film)
+    assert not list(mine.iterdir())
+    assert [note.split(". ")[0] for note in kept.notes[-3:]] == [
+        "its picture could not be saved: pictures is a link",
+        "its log could not be saved: logs is a link",
+        "its film could not be saved: films is a link",
+    ]
+    folder.write(Ran("x", "now", "ended", total=1, played=(kept,)))
+    found = json.loads((folder.folder / RESULT).read_text("utf-8"))["played"][0]
+    # The result names no file that is not there.
+    assert (found["film"], found["tries"][0]["picture"], found["tries"][0]["log"]) == (None, None, None)
 
 
 def test_it_is_said_in_a_few_plain_lines() -> None:

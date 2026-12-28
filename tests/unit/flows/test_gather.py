@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -30,7 +31,29 @@ def test_a_folder_is_read_with_those_in_it_and_what_is_hidden_or_a_link_is_left_
         write(folder, name)
     outside = write(tmp_path, "outside.yaml")
     (folder / "link.yaml").symlink_to(outside)
-    assert names(gather(folder)) == ["a.yml", "b.yaml", "deep/c.yaml"]
+    (folder / "deep" / "shared").symlink_to(tmp_path)
+    (folder / "read-me.txt").symlink_to(outside)
+    found = gather(folder)
+    assert names(found) == ["a.yml", "b.yaml", "deep/c.yaml"]
+    # What is a link is left out, and never without a word.
+    assert found.linked == ("link.yaml", "deep/shared")
+
+
+def test_a_folder_that_cannot_be_read_is_said_and_nothing_is_played(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    write(tmp_path, "a.yaml")
+    write(tmp_path, "locked/b.yaml")
+    listed = gathering.os.scandir
+
+    def scandir(path: Any) -> Any:
+        if Path(path).name == "locked":
+            raise PermissionError(13, "Permission denied", str(path))
+        return listed(path)
+
+    monkeypatch.setattr(gathering.os, "scandir", scandir)
+    found = gather(tmp_path)
+    assert found.files == () and found.why == f"{tmp_path / 'locked'} cannot be read: Permission denied"
 
 
 def test_a_part_is_not_played_by_itself_and_all_of_it_can_be_named(tmp_path: Path) -> None:

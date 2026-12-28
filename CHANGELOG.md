@@ -59,8 +59,9 @@ All notable changes to SimMirror are documented here. The format follows
 - **`sim_flow`: an agent lists, reads, writes and plays walkthroughs,** and reads why one did not pass. Where agents only
   observe it plays none until the person said so. [From an agent](docs/walkthroughs.md#from-an-agent).
 - A walkthrough's `always` can hold a device's app to `no-error-in-log`, `no-layout-fault` and `not-stuck` too.
-- A walkthrough opens no link that calls, writes to somebody, runs a shortcut or installs an app on a real device, unless
-  whoever plays it says so.
+- On a real device and in a macOS app a walkthrough opens web addresses only. Whoever plays it names each other kind of
+  link it may open: `--open-links notes`, `open_links` in `sim_flow` and of `DeviceDriver`.
+  [A file is not a person](docs/walkthroughs.md#a-file-is-not-a-person).
 - A page can say in its own words who uses the device: `usage="host"` on `<sim-mirror>`, or `usage: 'host'`, leaves the
   viewer's line about it out. Its `actions` stand behind the dots of the device and of each film and picture kept, and get
   the file they were pressed on; `sim-mirror:saved` tells it what was recorded or photographed.

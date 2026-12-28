@@ -354,7 +354,7 @@ Play a walkthrough, or a folder of them.
 | `--results FOLDER` | write result.json, junit.xml, films, pictures and logs here |
 | `--json` | print the result as JSON, and the steps on stderr |
 | `--no-film` | keep no film |
-| `--open-links` | let a file open tel:, sms: and such links on a real device |
+| `--open-links KIND` | let a file open links of this kind on a real device: notes, tel; can be given again |
 | `--may-stay` | let a file leave on the device what nothing can take back: pictures in its library, a push message |
 | `--confirm` | play also where agents only observe (agent.observe) |
 | `--steal` | take the device from an agent that works on it |

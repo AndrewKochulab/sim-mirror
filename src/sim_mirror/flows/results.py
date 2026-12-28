@@ -20,12 +20,16 @@ folder is deleted.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
+import tempfile
 import unicodedata
 import xml.etree.ElementTree as ElementTree
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, field, replace
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
@@ -84,6 +88,8 @@ class Ran:
     faulty: tuple[Found, ...] = ()
     #: Files used as a part by another one, which were not played by themselves.
     parts: tuple[str, ...] = ()
+    #: Files and folders that are links, which were left out.
+    linked: tuple[str, ...] = ()
     #: Why nothing was played, where that is no file's fault.
     why: str = ""
     took_ms: int = 0
@@ -198,6 +204,7 @@ def fields(ran: Ran) -> dict[str, Any]:
             for found in ran.faulty
         ],
         "parts": list(ran.parts),
+        "linked": list(ran.linked),
         "played": [_played(one) for one in ran.played],
     }
 
@@ -285,29 +292,53 @@ class ResultsFolder:
 
     def _file(self, name: str) -> Path:
         path = self.folder / name
-        path.parent.mkdir(exist_ok=True, mode=0o700)
+        if path.parent != self.folder:
+            path.parent.mkdir(exist_ok=True, mode=0o700)
+            if path.parent.is_symlink():
+                # What stands behind it is somebody's, and none of this run's.
+                raise OSError(f"{path.parent.name} is a link")
         return path
 
+    def _copy(self, film: Path, name: str) -> None:
+        """The film whole, or not at all. A link of its name is replaced and never written through."""
+        path = self._file(name)
+        descriptor, beside = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+        os.close(descriptor)
+        try:
+            shutil.copyfile(film, beside)
+            os.replace(beside, path)
+        except BaseException:
+            with suppress(OSError):
+                os.unlink(beside)
+            raise
+
     def keep(self, played: Played, film: Path | None = None) -> Played:
-        """Write the pictures, the logs and the film of one play. Answers it with where its film is, and without what
-        is on the disk now."""
+        """Write the pictures, the logs and the film of one play. Answers it with where its film is, without what is on
+        the disk now, and with a note for each that could not be written."""
+        notes = list(played.notes)
+
+        def kept(what: str, write: Callable[[], None]) -> bool:
+            try:
+                write()
+            except OSError as exc:
+                notes.append(f"{what} could not be saved: {exc.strerror or exc}")
+                return False
+            return True
+
+        def put(name: str, data: bytes) -> None:
+            write_atomic(self._file(name), data, mode=0o600)
+
         tries = []
         for attempt, one in enumerate(played.result.tries, 1):
             picture, log = _picture(played, attempt, one), _log(played, attempt, one)
-            if picture is not None and one.picture is not None:
-                write_atomic(self._file(picture), one.picture, mode=0o600)
-            if log is not None:
-                write_atomic(self._file(log), ("\n".join(one.log) + "\n").encode("utf-8", "replace"), mode=0o600)
-            tries.append(replace(one, picture=b"" if picture else None, log=("",) if log else ()))
-        if film is not None:
-            name = f"films/{stem(played)}{film.suffix}"
-            try:
-                shutil.copyfile(film, self._file(name))
-            except OSError:
-                self._file(name).unlink(missing_ok=True)
-                raise
-            played = replace(played, film=name)
-        return replace(played, result=replace(played.result, tries=tuple(tries)))
+            pictured = picture is not None and kept("its picture", partial(put, picture, one.picture or b""))
+            text = ("\n".join(one.log) + "\n").encode("utf-8", "replace")
+            logged = log is not None and kept("its log", partial(put, log, text))
+            tries.append(replace(one, picture=b"" if pictured else None, log=("",) if logged else ()))
+        name = f"films/{stem(played)}{film.suffix}" if film is not None else ""
+        if film is not None and not kept("its film", partial(self._copy, film, name)):
+            name, notes[-1] = "", f"{notes[-1]}. It stays with the recordings"
+        return replace(played, film=name, notes=tuple(notes), result=replace(played.result, tries=tuple(tries)))
 
     def write(self, ran: Ran) -> None:
         data = json.dumps(fields(ran), ensure_ascii=False, indent=1) + "\n"
@@ -335,17 +366,22 @@ def play_line(played: Played) -> str:
     return f"{'Failed' if result.outcome == 'failed' else 'Not judged'}: {result.why}{more}"
 
 
+def link_line(name: str) -> str:
+    return f"{name} is a link, and is left out"
+
+
 def summary(ran: Ran) -> list[str]:
-    """What came of the whole run, in a few lines."""
+    """What came of the whole run, in a few lines. The last one says it."""
+    left_out = [link_line(name) for name in ran.linked]
     if ran.faulty:
         faults: Iterable[str] = (
             f"{fault.file or found.name}, line {fault.line}: {fault.message}"
             for found in ran.faulty
             for fault in found.faults
         )
-        return [*faults, f"Nothing was played: {_many(len(ran.faulty), 'file has', 'files have')} a fault"]
+        return [*left_out, *faults, f"Nothing was played: {_many(len(ran.faulty), 'file has', 'files have')} a fault"]
     if not ran.total:
-        return [f"Nothing was played: {ran.why}"]
+        return [*left_out, f"Nothing was played: {ran.why}"]
     counts = ran.counts
     names: Sequence[tuple[str, str]] = (
         ("passed", "passed"),
@@ -354,4 +390,4 @@ def summary(ran: Ran) -> list[str]:
         ("not_judged", "not judged"),
     )
     said = ", ".join(f"{counts[key]} {word}" for key, word in names if counts[key])
-    return [f"{_many(ran.total, 'walkthrough')}: {said}", *([ran.why] if ran.why else [])]
+    return [*left_out, f"{_many(ran.total, 'walkthrough')}: {said}", *([ran.why] if ran.why else [])]

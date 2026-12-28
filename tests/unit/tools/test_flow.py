@@ -198,13 +198,54 @@ async def test_observe_mode_plays_nothing_until_it_is_confirmed(tmp_path: Path) 
     await agent.said("write", path="b.yaml", text=add("b"))
 
 
-async def test_the_yes_of_a_call_is_the_yes_to_links_and_a_secret_is_nobody_s_to_read(tmp_path: Path) -> None:
+async def test_each_yes_is_for_one_thing_and_a_secret_is_nobody_s_to_read(tmp_path: Path) -> None:
     agent = Agent(tmp_path)
+    agent.rig.config.set(agent_observe=True)
     agent.write("a.yaml", add("a"))
-    for confirm in (False, True):
-        await agent.use("run", path="walkthroughs", confirm=confirm, may_stay=confirm)
+    for more, links, stays in (({}, set(), False), ({"open_links": ["tel"], "may_stay": True}, {"tel"}, True)):
+        await agent.use("run", path="walkthroughs", confirm=True, **more)
         order = agent.runtime.walkthroughs.of(scope())[-1].order
-        assert (order.open_links, order.may_stay, dict(order.secrets)) == (confirm, confirm, {})
+        # To play where agents only observe is no yes to calls and messages.
+        assert (set(order.open_links), order.may_stay, dict(order.secrets)) == (links, stays, {})
+    code, said = await agent.refused("run", path="walkthroughs", confirm=True, open_links=["tel:1"])
+    assert code == "bad_arguments" and "kinds of links" in said
+
+
+async def test_a_picture_of_a_run_that_was_given_secrets_is_not_shown_to_an_agent(tmp_path: Path) -> None:
+    agent = Agent(tmp_path)
+    agent.write("a.yaml", WRONG)
+    for secrets, shown in (({"WORD": "swordfish-77"}, False), ({}, True)):
+        run = await agent.run(secrets=secrets)
+        result = await agent.use("result", run_id=run.id)
+        assert ("picture: " in result["content"][0]["text"]) is shown
+        pictured = await agent.use("result", run_id=run.id, return_image=True)
+        assert any(one["type"] == "image" for one in pictured["content"]) is shown
+        if not shown:
+            assert pictured["structuredContent"]["refused"]["code"] == "not_allowed"
+
+
+async def test_a_build_server_s_file_is_not_replaced_and_a_walkthrough_with_a_fault_is(tmp_path: Path) -> None:
+    agent = Agent(tmp_path)
+    others = {
+        "azure-pipelines.yml": "name: n\nsteps:\n- script: make test\n- checkout: self\n",
+        "cloudbuild.yaml": "steps:\n- name: docker\n  args: [build, .]\n",
+        "types.yml": "steps:\n  - type: run\n    open: x\n  - use: y\n",
+        "broken.yml": "steps:\n  - script: [\n",
+    }
+    for name, text in others.items():
+        (agent.home / name).write_text(text, "utf-8")
+        code, said = await agent.refused("write", path=name, text=add("a"), overwrite=True)
+        assert code == "not_allowed" and "is no walkthrough" in said
+        assert (agent.home / name).read_text("utf-8") == text
+    mine = (
+        add("b"),
+        "steps:\n  - press: x\n    se: y\n",
+        "steps: [{see: x}, {pres: y}]\n",
+        "steps:\n  - relaunch\n  - [\n",
+    )
+    for text in mine:
+        (agent.home / "mine.yaml").write_text(text, "utf-8")
+        await agent.said("write", path="mine.yaml", text=add("a"), overwrite=True)
 
 
 async def test_what_is_asked_wrongly_is_refused(tmp_path: Path) -> None:

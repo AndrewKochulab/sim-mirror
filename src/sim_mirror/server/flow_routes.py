@@ -20,6 +20,7 @@ from typing import Any
 
 from fastapi import APIRouter, HTTPException, Query, Request
 
+from sim_mirror.flows.device_driver import link_kinds
 from sim_mirror.flows.results import fields
 from sim_mirror.flows.runs import FlowOrder, FlowRun, RunRefused
 from sim_mirror.flows.schema import RETRY_MAX, SEEDS
@@ -139,6 +140,10 @@ def _order(body: dict[str, Any]) -> FlowOrder:
     tags, secrets = body.get("tags", []), body.get("secrets", {})
     if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
         raise _bad("tags", "a list of words")
+    try:
+        open_links = link_kinds(body.get("open_links", []))
+    except ValueError as exc:
+        raise _bad("open_links", str(exc)) from None
     if not isinstance(secrets, dict) or not all(isinstance(value, str) for value in secrets.values()):
         raise _bad("secrets", "text by its name")
     return FlowOrder(
@@ -151,7 +156,7 @@ def _order(body: dict[str, Any]) -> FlowOrder:
         results=_path(body, "results"),
         film=_yes(body, "film", True),
         may_stay=_yes(body, "may_stay"),
-        open_links=_yes(body, "open_links"),
+        open_links=open_links,
         steal=_yes(body, "steal"),
         secrets=secrets,
         watched=True,
