@@ -80,6 +80,14 @@ describe('the states', () => {
     expect(drawn.view.el.querySelector('[data-smv-note] strong')!.textContent).toBe('It shows a few pictures a second')
   })
 
+  it.each([['real', true], ['hand', true], ['offer', true], ['only', true], ['oldh', true], ['ready', false]])(
+    '%s: what cannot be turned from here has no button for it: %s', async (id, hidden) => {
+      drawn = mount(host, stateOf(id)!, { look: 'dark', form: 'wide' })
+      await drawn.stands
+      expect(drawn.view.el.querySelector<HTMLElement>('[data-smv="turn"]')!.hidden).toBe(hidden)
+    },
+  )
+
   it('fall back to what is there for an address that says something else', () => {
     expect(asked('?state=nope&look=pink&form=round')).toEqual({ state: undefined, look: 'dark', form: 'wide' })
   })

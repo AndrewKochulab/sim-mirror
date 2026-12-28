@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 /** A real iPhone: what a person has to put right once, on it or here, and what it says until then. */
 import type { ReasonCode, TouchSetup } from '../../src/protocol.generated'
-import { EVERYTHING, ROBINS } from '../stand-in'
+import { ON_A_CABLE, ROBINS } from '../stand-in'
 import type { Group, State } from '../state'
 
-/** What a phone nobody can touch from here offers; it is turned in the hand (`MOST` in connectors/iphone/connector.py). */
-const LOOKS = EVERYTHING.filter((one) => !one.startsWith('input_') && !['accessibility', 'rotate'].includes(one))
+/** What a phone nobody can touch from here offers. */
+const LOOKS = ON_A_CABLE.filter((one) => !one.startsWith('input_') && one !== 'accessibility')
 
 /** It is there, and touching it stands so. */
 function stands(state: TouchSetup['state'], message = ''): Partial<State> {

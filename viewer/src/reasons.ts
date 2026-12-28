@@ -33,6 +33,8 @@ export interface Words {
   tone?: 'need' | 'bad'
   /** What the foot says of the device meanwhile; how it stands, when absent. */
   foot?: string
+  /** The device is connected and on all the same, so its mark stays the one of a device that runs. */
+  on?: boolean
   /** There is no device to draw it on: it is said on the empty stage. */
   blank?: boolean
   /** What helps at a terminal, to be copied. */
@@ -103,24 +105,24 @@ interface Told {
 
 const BY_CODE: Readonly<Record<ReasonCode, (told: Told) => Words>> = {
   locked: ({ device }) => ({
-    foot: 'Locked', title: `The ${handheld(device)} is locked`, more: 'Unlock it. SimMirror never types a passcode.',
+    foot: 'Locked', on: true, title: `The ${handheld(device)} is locked`, more: 'Unlock it. SimMirror never types a passcode.',
     icon: 'lock', tone: 'need', ways: [again()],
   }),
   untrusted: ({ device }) => ({
-    foot: 'Not trusted yet', title: `The ${handheld(device)} does not know this Mac`,
+    foot: 'Not trusted yet', on: true, title: `The ${handheld(device)} does not know this Mac`,
     more: `Press Trust on the ${handheld(device)}, and type its passcode there.`, icon: 'shield', tone: 'need', ways: [again()],
   }),
   developer_mode_off: ({ device }) => ({
-    foot: 'Not allowed yet', title: 'Developer Mode is off',
+    foot: 'Not allowed yet', on: true, title: 'Developer Mode is off',
     more: `On the ${handheld(device)}: Settings, Privacy & Security, Developer Mode. It restarts once.`,
     icon: 'lock', tone: 'need', ways: [again()],
   }),
   allow_debugging: () => ({
-    foot: 'It asks first', title: 'The phone asks first', more: 'Press Allow on the phone, for this Mac.',
+    foot: 'It asks first', on: true, title: 'The phone asks first', more: 'Press Allow on the phone, for this Mac.',
     icon: 'shield', tone: 'need', ways: [again()],
   }),
   incomplete_system: () => ({
-    foot: 'Not complete', title: 'Its system is not complete', more: 'Repair it in Android Studio, in the Device Manager.',
+    foot: 'Not complete', on: true, title: 'Its system is not complete', more: 'Repair it in Android Studio, in the Device Manager.',
     icon: 'failed', tone: 'need', ways: [again()],
   }),
   unplugged: ({ device }) => ({
@@ -128,7 +130,7 @@ const BY_CODE: Readonly<Record<ReasonCode, (told: Told) => Words>> = {
     icon: 'devices', tone: 'need', ways: [again()],
   }),
   in_use: ({ can }) => ({
-    foot: 'In use', title: 'Another program uses it', more: 'Two programs never drive one device.', icon: 'users', tone: 'need',
+    foot: 'In use', on: true, title: 'Another program uses it', more: 'Two programs never drive one device.', icon: 'users', tone: 'need',
     ways: can.pick ? [again('Look again', false), pick('Take another one')] : [again()],
   }),
   too_many: ({ about, can }) => {
@@ -142,7 +144,7 @@ const BY_CODE: Readonly<Record<ReasonCode, (told: Told) => Words>> = {
     }
   },
   switched_off: ({ can }) => ({
-    foot: 'Switched off', title: 'Devices are switched off here', more: 'Only for this project.', icon: 'off',
+    foot: 'Switched off', on: true, title: 'Devices are switched off here', more: 'Only for this project.', icon: 'off',
     ways: [can.settings ? change('Switch them on', 'enabled', true) : again()],
   }),
   shut_down_elsewhere: () => ({
@@ -150,7 +152,7 @@ const BY_CODE: Readonly<Record<ReasonCode, (told: Told) => Words>> = {
     ways: [again('Start it')],
   }),
   no_desktop: () => ({
-    foot: 'Waits', title: 'Nobody is signed in on this Mac', more: 'A simulator needs a desktop. Sign in once, and leave it so.',
+    foot: 'Waits', on: true, title: 'Nobody is signed in on this Mac', more: 'A simulator needs a desktop. Sign in once, and leave it so.',
     icon: 'laptop', tone: 'need', ways: [again()],
   }),
   no_xcode: () => ({

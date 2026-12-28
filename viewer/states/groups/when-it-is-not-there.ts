@@ -6,7 +6,8 @@ import { about, EVERYTHING } from '../stand-in'
 import type { Group } from '../state'
 
 const AIR = { udid: 'A2', name: 'iPhone Air', runtime: 'iOS 27.0' } as const
-const LOOKS = EVERYTHING.filter((one) => !one.startsWith('input_'))
+/** What a simulator can do without its helper: it is shown and not touched, and nothing turns it (`CAPABILITIES` in connectors/simctl/connector.py). */
+const LOOKS = EVERYTHING.filter((one) => !one.startsWith('input_') && one !== 'rotate')
 const notice = (code: ReasonCode, reason: string, app: string) => [{ type: 'notice', reason, code, about: about({ app }) }]
 
 export default {

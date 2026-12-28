@@ -112,7 +112,7 @@ export function createOpenDevices(options: OpenDevicesOptions): OpenDevices {
       all = all.filter((other) => other.pin === pinned || other.udid !== device.udid)
       all[at(pinned)] = opened(pinned, device)
     } else {
-      all[at(pinned)] = { ...all[at(pinned)], state: 'stopped', recording: false }
+      all[at(pinned)] = { ...all[at(pinned)], state: status.on ? 'ready' : 'stopped', recording: false }
     }
     onChange()
   }
