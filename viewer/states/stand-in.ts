@@ -19,6 +19,9 @@ import type { State } from './state'
 /** What an iPhone's simulator can do through the native helper: all but what only a Mac app or an iOS build has. */
 export const EVERYTHING: readonly Capability[] = CAPABILITIES.filter((one) => one !== 'build_preview' && one !== 'input_pointer')
 
+/** What a real iPhone can do: it is turned in the hand, and it takes one finger (`MOST` in connectors/iphone/connector.py). */
+export const ON_A_CABLE: readonly Capability[] = EVERYTHING.filter((one) => one !== 'rotate' && one !== 'input_multitouch')
+
 export const IPHONE: Device = {
   udid: 'A1', name: 'iPhone 17 Pro', runtime: 'iOS 26.5', state: 'ready', reason: null, since_ms: 0, viewers: 1, busy: null,
   created: true, booted_by_us: true, screen: { points: { w: 402, h: 874 }, pixels: { w: 1206, h: 2622 }, scale: 3 },
@@ -125,7 +128,7 @@ export function createStandIn(state: State): StandIn {
   const heard: ClientInput[] = []
   /** The socket the device is shown on. */
   let live: StandInSocket | null = null
-  const capabilities = [...(state.capabilities ?? EVERYTHING)]
+  const capabilities = [...(state.capabilities ?? (device.kind === 'physical' ? ON_A_CABLE : EVERYTHING))]
   const connector = state.connector ?? 'native'
   const standing: Omit<ScopeStatus, 'device'> = {
     enabled: true, reason: null, stream: { encoding: 'auto', fps: 60 }, cursor: { enabled: true, lead_ms: 250 },
