@@ -29,8 +29,8 @@
   devices; `sim_compare` and `sim-mirror compare`: a screen against its baseline or a design, in a session or in CI
 - [Test runs](test-runs.md) -- what `sim_test` can be asked for beside its tests: coverage and its change, the memory and
   thread checkers, repeats until a test fails, and a language
-- [Walkthroughs](walkthroughs.md) -- a file with steps and what must be seen, played with no AI by a program that brings
-  its own driver
+- [Walkthroughs](walkthroughs.md) -- a file with steps and what must be seen, played with no AI: `sim-mirror run` in a
+  terminal or on a build server, `sim_flow` for an agent, and a player for a program that brings its own driver
 
 ## Change its settings
 

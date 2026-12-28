@@ -23,7 +23,7 @@ import time
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from sim_mirror.build.folders import Folders
 from sim_mirror.build.xcodebuild import BuildRunner
@@ -43,6 +43,9 @@ from sim_mirror.seams import Caller, FrameTimingSource
 from sim_mirror.tools.results import Result, ToolRefused, text
 from sim_mirror.tools.schemas import SCHEMAS
 from sim_mirror.validation import Invalid, whole
+
+if TYPE_CHECKING:
+    from sim_mirror.flows.runs import FlowRuns
 
 READY_WAIT_S = 45.0
 READY_POLL_S = 0.5
@@ -119,6 +122,8 @@ class ToolContext:
     frame_timings: FrameTimingSource | None = None
     #: Each device's saved baseline (`core.device_state`); None where none is kept.
     baselines: Baselines | None = None
+    #: The runs of walkthroughs (`flows.runs`); None where none is played.
+    walkthroughs: FlowRuns | None = None
     #: Whether the call asked for its answer in fields too, beside the text (`Runtime.call`): what a script reads.
     fields: bool = False
     #: The device a person's call names; None for the one its agent works on (`udid`).

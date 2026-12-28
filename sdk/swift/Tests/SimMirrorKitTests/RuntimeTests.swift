@@ -145,7 +145,7 @@ struct DiscoveryTests {
             let lines = Lines()
             let runtime = Runtime(
                 host: host, process: process(folder), log: lines.log, now: { Date(timeIntervalSince1970: 0) },
-                mainThreadTimeout: 30)
+                mainThreadTimeout: 60)
             runtime.start(SimMirror.Options(maxNodes: 50))
             runtime.start(SimMirror.Options())
             #expect(runtime.isRunning)

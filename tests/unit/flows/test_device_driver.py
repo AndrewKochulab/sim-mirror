@@ -26,11 +26,13 @@ from sim_mirror.core.mac_backend import MacBackend
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.runtime import Runtime
 from sim_mirror.core.things import Spot
+from sim_mirror.flows import device_driver as driving
 from sim_mirror.flows.beside import needs_beside
-from sim_mirror.flows.device_driver import PERSON, DeviceDriver
+from sim_mirror.flows.device_driver import PERSON, DeviceDriver, link_kinds
 from sim_mirror.flows.driver import FlowDeed, FlowThing, FlowTrouble
 from sim_mirror.flows.player import FlowPlayer, FlowResult
 from sim_mirror.flows.read import read_walkthrough
+from sim_mirror.perception.audit import Finding
 from sim_mirror.platform.device_data import DEVICES_DIR_ENV
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.macos import MacApp
@@ -49,6 +51,7 @@ from sim_mirror.testing.fakes import (
 )
 from sim_mirror.testing.macos import FakeMacApp, FakeMacOS
 from sim_mirror.testing.rig import DeviceRig, scope
+from sim_mirror.tools.audit import Audited
 
 APP = "com.example.notes"
 MAC = MacApp(APP, "Notes", "/Applications/Notes.app", 101)
@@ -150,7 +153,7 @@ class Bench:
         self.runtime = Runtime.build(
             config=rig.config, state=rig.state, memory=rig.memory, policy=rig.policy, copy=rig.copy,
             registry=rig.registry, claims=rig.claims, xcrun=rig.xcrun, clock=rig.clock, sleep=self.sleep,
-            pause=self.pause,
+            pause=self.pause, platform="darwin",
         )  # fmt: skip
         self.mac = FakeMacOS(MAC)
         backends = self.runtime.manager.backends
@@ -366,12 +369,13 @@ async def test_what_was_drawn_anew_is_not_pressed_where_it_was(tmp_path: Path) -
 
 async def test_a_link_is_opened_and_what_a_device_cannot_do_says_so(tmp_path: Path) -> None:
     here = Bench(tmp_path, "physical")
+    here.driver = DeviceDriver(here.runtime, WHO, open_links=["notes"])
     driver = await here.opened()
     await driver.do(FlowDeed("open", words="notes://lists/weekend"))
     assert here.control is not None and ("openurl", PHONE_UDID, "notes://lists/weekend") in here.control.calls
     button = await seen(driver, "New note")
     for deed, why in (
-        (FlowDeed("open", words="not a link"), "failed"),
+        (FlowDeed("open", words="not a link"), "cannot"),
         (FlowDeed("hover", button), "cannot"),
         (FlowDeed("press", button, holding="right"), "cannot"),
     ):
@@ -473,7 +477,7 @@ async def test_a_crash_since_it_was_opened_breaks_its_rule_and_an_older_one_does
     assert judged.ok is False and judged.said == "Notes crashed: SIGSEGV"
     assert "bundle_id" not in asked[0] and asked[1]["bundle_id"] == APP
     with pytest.raises(FlowTrouble, match="nothing this driver knows"):
-        await driver.check("not-stuck", {})
+        await driver.check("no-such-rule", {})
 
 
 async def test_what_it_can_is_what_its_device_can_and_before_that_whatever_one_may(tmp_path: Path) -> None:
@@ -995,3 +999,176 @@ async def test_a_state_is_kept_through_the_driver_for_files_that_need_it(
     assert here.instance.driver is None
     with pytest.raises(FlowTrouble, match="given no app"):
         await DeviceDriver(here.runtime, WHO).keep_state("x")
+
+
+LINKS = (
+    "tel:+431234567",
+    "sms:+431234567",
+    "facetime:a@example.com",
+    "shortcuts://run-shortcut?name=x",
+    "ITMS-services://?x",
+    "mailto:a@example.com",
+    "upi://pay?pa=a",
+    "whatsapp://send?phone=1",
+    "market://details?id=a",
+    "notes://new",
+    "one-nobody-has-heard-of:1",
+)
+
+
+@pytest.mark.parametrize("kind", ["physical", "simulator"])
+@pytest.mark.parametrize("link", LINKS)
+async def test_a_link_that_reaches_somebody_is_opened_on_a_phone_only_with_a_yes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str, link: str
+) -> None:
+    bench = Bench(tmp_path, kind)
+    opened: list[str] = []
+
+    async def app(action: str, **more: Any) -> dict[str, Any]:
+        opened.append(more["url"])
+        return {}
+
+    monkeypatch.setattr(bench.driver, "_app", app)
+    text = f"name: n\nsteps:\n  - open: '{link}'\n"
+    refused = await bench.play(text)
+    if kind == "simulator":
+        assert refused.outcome == "passed" and opened == [link]
+        return
+    kind = link.split(":")[0].lower()
+    assert refused.outcome == "not_judged" and f"must say that it may open {kind}" in refused.why and not opened
+    # The yes to one kind is none to another.
+    for named, outcome in ((["other"], "not_judged"), ([f"{kind}:"], "passed")):
+        bench.driver = DeviceDriver(bench.runtime, WHO, open_links=named)
+        monkeypatch.setattr(bench.driver, "_app", app)
+        assert (await bench.play(text)).outcome == outcome
+    assert opened == [link]
+
+
+async def test_only_web_addresses_are_free_on_a_phone_and_a_mac_app_is_a_real_device(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    for kind in ("physical", "mac"):
+        bench = Bench(tmp_path / kind, kind)
+        await bench.opened()
+        for link in ("https://example.com", "HTTP://example.com"):
+            bench.driver._may_open(bench.instance, link)
+        for link in ("facetime:a@example.com", "notes://new", " tel:1", "example.com"):
+            with pytest.raises(FlowTrouble, match="real device"):
+                bench.driver._may_open(bench.instance, link)
+    phone = SimpleNamespace(kind="android", udid="adb-R5CT1", name="Pixel 9")
+    with pytest.raises(FlowTrouble, match="intent: links"):
+        bench.driver._may_open(phone, "intent:#Intent;end")  # type: ignore[arg-type]
+    phone.udid = EMULATOR_UDID
+    bench.driver._may_open(phone, "tel:1")  # type: ignore[arg-type]
+
+
+def test_the_kinds_of_links_are_named_in_a_list() -> None:
+    assert link_kinds(["Notes", "tel:", "x-app://"]) == {"notes", "tel", "x-app"} and link_kinds(()) == frozenset()
+    for wrong in ("tel", True, None, ["tel:1"], ["1x"], [""], [3]):
+        with pytest.raises(ValueError, match="a list of kinds of links"):
+            link_kinds(wrong)
+
+
+AT = "2026-12-28 10:00:0{}.000 E  Notes[412:9c1] [com.example.notes:sync] {}"
+
+
+async def test_only_an_error_written_since_it_was_opened_breaks_the_rule_of_the_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench = Bench(tmp_path, "simulator")
+    lines, broken = [AT.format(1, "before")], [False]
+
+    class Log:
+        def __getattr__(self, name: str) -> Any:
+            return getattr(real, name)
+
+        async def logs(self, udid: str, *, since_s: int, bundle_id: str | None) -> list[str]:
+            assert bundle_id == APP
+            if broken[0]:
+                raise DeviceControlError("no log")
+            return list(lines)
+
+    await bench.opened()
+    manager = bench.runtime.manager
+    real = manager.control(bench.instance)
+    await bench.driver.close()
+    monkeypatch.setattr(manager, "control", lambda instance: Log())
+    walkthrough = read_walkthrough(f"name: n\napp: {APP}\nalways: no-error-in-log\nsteps: [{{see: x}}]\n")
+    await bench.driver.open(walkthrough, {})
+    assert (await bench.driver.check("no-error-in-log", {})).ok
+    lines += [AT.format(2, "could not save"), AT.format(3, "again")]
+    judged = await bench.driver.check("no-error-in-log", {})
+    assert judged.ok is False and "could not save, and 1 more" in judged.said
+    # It was said once, and is not new again.
+    assert (await bench.driver.check("no-error-in-log", {})).ok
+    broken[0] = True
+    assert (await bench.driver.check("no-error-in-log", {})).ok is None
+    await bench.driver.close()
+    with pytest.raises(FlowTrouble, match="log could not be read"):
+        await bench.driver.open(walkthrough, {})
+    bench.driver.app = ""
+    broken[0] = False
+    assert (await bench.driver.check("no-error-in-log", {})).ok is None
+
+
+def finding(kind: str, severity: str = "warning", **measured: Any) -> Finding:
+    return Finding(kind, severity, "e1", "Save", "said", None, measured)
+
+
+async def test_what_is_laid_out_badly_breaks_its_rule_and_a_list_that_scrolls_does_not(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    bench = Bench(tmp_path, "simulator")
+    driver = await bench.opened()
+    found: list[Finding] = []
+
+    async def audited(ctx: object, instance: object) -> Audited:
+        if not found:
+            raise ActionError("the screen cannot be read", code="unreadable")
+        return Audited(found, [], 44)
+
+    monkeypatch.setattr(driving, "audit", audited)
+    assert (await driver.check("no-layout-fault", {})).ok is None
+    sound = [
+        finding("unlabeled"),
+        finding("covered", covered_by="tab bar"),
+        finding("off_screen", past={"left": 0.0, "right": 0.0, "bottom": 40.0}),
+        finding("off_screen", "info", past={"left": 900.0, "right": 0.0}),
+    ]
+    found += sound
+    assert (await driver.check("no-layout-fault", {})).ok
+    for wrong in (
+        finding("small_target"),
+        finding("covered", covered_by="button “Close”"),
+        finding("off_screen", past={"left": 0.0, "right": 12.0}),
+        finding("clamped_text", "error"),
+    ):
+        found[:] = [*sound, wrong, wrong]
+        judged = await driver.check("no-layout-fault", {})
+        assert judged.ok is False and judged.said == "Save is laid out badly: said, and 1 more", wrong
+
+
+async def test_an_app_that_no_longer_answers_is_stuck(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    bench = Bench(tmp_path, "simulator")
+    driver = await bench.opened()
+    assert (await driver.check("not-stuck", {})).ok
+    monkeypatch.setattr(driving, "ANSWERS_S", 0.01)
+
+    async def never(instance: object) -> tuple[FlowThing, ...]:
+        await asyncio.sleep(60)
+        return ()
+
+    async def unreadable(instance: object) -> tuple[FlowThing, ...]:
+        raise FlowTrouble("nothing can be read", "unreadable")
+
+    async def dialog(instance: object) -> tuple[FlowThing, ...]:
+        return (FlowThing("button", "Warten", id="android:id/aerr_wait"),)
+
+    for look, ok, said in (
+        (never, False, "within"),
+        (unreadable, None, "nobody can tell"),
+        (dialog, False, "does not"),
+    ):
+        monkeypatch.setattr(driver, "_look", look)
+        judged = await driver.check("not-stuck", {})
+        assert judged.ok is ok and said in judged.said

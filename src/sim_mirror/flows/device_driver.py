@@ -18,13 +18,20 @@ still, and ends it before the next thing is done, as a pause the host keeps does
 phone's own glass is not seen, unless the host pauses for it (`seams.InputPause`).
 
 **Observe mode** is a matter of who may start it, which whoever offers walkthroughs to agents asks first.
+
+**A file is not a person.** On a real device, and in a macOS app, only web addresses are opened (`FREE_LINKS`). Any
+other link may call, write to somebody, pay or run a shortcut, so whoever plays the file names its kind first
+(``open_links``).
 """
 
 from __future__ import annotations
 
+import asyncio
 import io
 import math
+import re
 import time
+from collections import Counter
 from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -38,11 +45,16 @@ from sim_mirror.core.drivers import Held
 from sim_mirror.core.instance import READY, DeviceInstance, Driver
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.things import Spot
+from sim_mirror.flows import app_errors
 from sim_mirror.flows.driver import Box, FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble, Trouble
 from sim_mirror.flows.model import Carried, Walkthrough
-from sim_mirror.flows.schema import NEEDS, UNPROVED
+from sim_mirror.flows.schema import NEEDS, RULES, UNPROVED
+from sim_mirror.perception.audit import EDGE_SLACK_PT, Finding
+from sim_mirror.perception.occlusion import OCCLUDER_KINDS, STATUS_BAR
 from sim_mirror.platform.errors import DeviceControlError
+from sim_mirror.platform.identifiers import PHONE_PREFIX
 from sim_mirror.seams import Caller
+from sim_mirror.tools.audit import audit
 from sim_mirror.tools.context import ToolContext, ready_device, require
 from sim_mirror.tools.results import Result, ToolRefused
 from sim_mirror.tools.schemas import CRASH_SINCE_S, LOG_LINES, LOG_SINCE_S
@@ -90,11 +102,38 @@ _WHY: Mapping[Code, Trouble] = {
     "busy": "gone",
     "held": "gone",
 }
+#: The links a file opens on a real device without a yes. Any other may do something outside the app being tested, to
+#: somebody else or to the device itself -- a call, a message, a payment, a shortcut -- and nobody can list them all.
+FREE_LINKS = frozenset({"http", "https"})
+_KIND = r"[A-Za-z][A-Za-z0-9+.-]*"
+_SCHEME = re.compile(rf"\A({_KIND}):")
+#: The findings of an audit that say a page is badly laid out. What has no name is a fault of another kind.
+LAYOUT = frozenset(
+    {"small_target", "off_screen", "covered", "overlap"}
+    | {"clamped_text", "horizontal_overflow", "fixed_off_viewport", "obscured"}
+)
+#: What a list scrolls on under, as it should.
+_BARS = frozenset({*OCCLUDER_KINDS.values(), STATUS_BAR})
+#: How long an app that is not stuck may take to say what is on its screen.
+ANSWERS_S = 10.0
+#: The buttons of what Android shows when an app no longer answers, whatever its language.
+_NOT_ANSWERING = frozenset({"android:id/aerr_wait", "android:id/aerr_close"})
+#: How far before the last time the log is read again, so that a line written late is not missed.
+LOG_AGAIN_S = 3
 PERSON = "a person touched the device, so it was let go"
 
 
 def _trouble(message: str, code: Code | None) -> FlowTrouble:
     return FlowTrouble(message, _WHY.get(code, "failed") if code is not None else "failed")
+
+
+def link_kinds(named: object) -> frozenset[str]:
+    """The kinds of links in a list of them, ``tel`` or ``tel:``. Raises ValueError for anything else."""
+    if isinstance(named, Collection) and not isinstance(named, (str, bytes)):
+        kinds = [re.sub(r":(//)?\Z", "", kind).lower() if isinstance(kind, str) else "" for kind in named]
+        if all(re.fullmatch(_KIND, kind) for kind in kinds):
+            return frozenset(kinds)
+    raise ValueError("a list of kinds of links, such as tel or notes")
 
 
 class DeviceDriver:
@@ -105,7 +144,8 @@ class DeviceDriver:
     device another agent works on.
 
     `files` reads the pictures and messages a file names beside itself (`needs_beside`). `may_stay` lets a file do what
-    no tool can take back afterwards: pictures in a simulator's library, a push message that arrived there."""
+    no tool can take back afterwards: pictures in a simulator's library, a push message that arrived there.
+    `open_links` names the kinds of links it may open on a real device beside `FREE_LINKS`: ``notes``, ``tel``."""
 
     def __init__(
         self,
@@ -117,6 +157,7 @@ class DeviceDriver:
         steal: bool = False,
         files: Callable[[str], bytes] | None = None,
         may_stay: bool = False,
+        open_links: Collection[str] = (),
     ) -> None:
         self.runtime = runtime
         self.caller = caller
@@ -125,6 +166,10 @@ class DeviceDriver:
         self._steal = steal
         self._files = files
         self._may_stay = may_stay
+        self._open_links = link_kinds(open_links)
+        #: The log's lines read so far, and when it was read last: what comes after is new (`_no_error`).
+        self._read: Counter[str] = Counter()
+        self._read_at = -math.inf
         #: What the app is started with, so that it speaks the language the file needs.
         self._launch_args: list[str] = []
         #: Whether this has the device, to be given back what it had.
@@ -153,7 +198,7 @@ class DeviceDriver:
         """What this device can be asked: more while it is not known which it is, and then each step is asked again."""
         instance = self._instance()
         kind = instance.kind if instance is not None else None
-        words = {*DOES, *ARRANGES, "not-blank", "picture", "log"}
+        words = {*DOES, *ARRANGES, *RULES, "picture", "log"} - {"no-crash"}
         if kind in (None, "mac"):
             words |= POINTS
         if kind in (None, "simulator"):
@@ -194,6 +239,11 @@ class DeviceDriver:
         instance = await self._take()
         self.app = walkthrough.app or self._usual_app
         then = await self._arrange(instance, walkthrough)
+        if self.app and "no-error-in-log" in walkthrough.always:
+            try:
+                await self._read_log(instance, anew=True)
+            except DeviceControlError as exc:
+                raise FlowTrouble(f"the app's log could not be read: {exc}", "cannot") from exc
         if self.app:
             await self._launch()
         if then is not None:
@@ -342,6 +392,7 @@ class DeviceDriver:
     async def do(self, deed: FlowDeed) -> None:
         instance = self._device()
         if deed.verb == "open":
+            self._may_open(instance, deed.words)
             await self._app("open_url", url=deed.words)
         else:
             for thing in (deed.thing, deed.to):
@@ -351,6 +402,21 @@ class DeviceDriver:
         self._acted()
         # What came of it is the player's to see. That a person took the device meanwhile is said now.
         self._device()
+
+    def _may_open(self, instance: DeviceInstance, link: str) -> None:
+        """Refuse a link that may reach somebody else, where there is somebody to reach."""
+        found = _SCHEME.match(link)
+        scheme = found[1].lower() if found else ""
+        real = instance.kind in ("physical", "mac") or (
+            instance.kind == "android" and instance.udid.startswith(f"{PHONE_PREFIX}-")
+        )
+        if real and scheme not in FREE_LINKS | self._open_links:
+            which = f"{scheme}: links" if scheme else "links that do not say of what kind they are"
+            raise FlowTrouble(
+                f"{which} may reach outside the app, and {instance.name} is a real device: whoever plays the file must "
+                f"say that it may open {scheme or 'them'}",
+                "cannot",
+            )
 
     async def _is_there(self, instance: DeviceInstance, thing: FlowThing) -> None:
         """Refuse a thing that is not where the last look had it, looking again once that is not fresh."""
@@ -455,6 +521,12 @@ class DeviceDriver:
             return await self._no_crash()
         if rule == "not-blank":
             return await self._not_blank(instance)
+        if rule == "no-error-in-log":
+            return await self._no_error(instance)
+        if rule == "no-layout-fault":
+            return await self._no_layout_fault(instance)
+        if rule == "not-stuck":
+            return await self._not_stuck(instance)
         raise FlowTrouble(f"{rule or 'a step of the host’s own'} is nothing this driver knows", "cannot")
 
     async def _no_crash(self) -> FlowJudged:
@@ -466,6 +538,59 @@ class DeviceDriver:
         if not crashes:
             return FlowJudged(True)
         return FlowJudged(False, f"{crashes[-1]['app']} crashed: {crashes[-1]['ended']}")
+
+    async def _read_log(self, instance: DeviceInstance, *, anew: bool = False) -> list[str]:
+        """The app's lines that were not read before, and from now on are. With `anew` all there is counts as old."""
+        now = self.runtime.clock()
+        last = self._read_at if math.isfinite(self._read_at) else self._opened
+        since = LOG_AGAIN_S if anew else math.ceil(now - last) + LOG_AGAIN_S
+        control = self.runtime.manager.control(instance)
+        lines = await control.logs(instance.udid, since_s=max(since, LOG_SINCE_S[0]), bundle_id=self.app)
+        read = Counter(lines)
+        new = list((read - self._read).elements())
+        # What is read again next time is among the lines of this time.
+        self._read, self._read_at = read, now
+        return new
+
+    async def _no_error(self, instance: DeviceInstance) -> FlowJudged:
+        """Whether the app wrote no error of its own since it was opened. What Apple's own parts write into an app's log
+        is no fault of the app's (`flows.app_errors`)."""
+        if not self.app:
+            return FlowJudged(None, "the file names no app whose log could be read")
+        try:
+            wrong = [line for line in await self._read_log(instance) if app_errors.is_error(line)]
+        except DeviceControlError as exc:
+            return FlowJudged(None, f"the log could not be read: {exc}")
+        if not wrong:
+            return FlowJudged(True)
+        more = f", and {len(wrong) - 1} more" if len(wrong) > 1 else ""
+        return FlowJudged(False, f"the log has an error: {app_errors.short(wrong[0])}{more}")
+
+    async def _no_layout_fault(self, instance: DeviceInstance) -> FlowJudged:
+        """Whether nothing is cut off at a side, covered, on top of something else or too small to press."""
+        try:
+            found = await audit(self._context(), instance)
+        except (ActionError, ToolRefused, DeviceControlError) as exc:
+            return FlowJudged(None, f"the screen could not be checked: {exc}")
+        wrong = [finding for finding in found.findings if _layout_fault(finding)]
+        if not wrong:
+            return FlowJudged(True)
+        more = f", and {len(wrong) - 1} more" if len(wrong) > 1 else ""
+        return FlowJudged(
+            False, f"{wrong[0].label or wrong[0].ref or 'something'} is laid out badly: {wrong[0].message}{more}"
+        )
+
+    async def _not_stuck(self, instance: DeviceInstance) -> FlowJudged:
+        """Whether the app still says what is on its screen. It is asked on the thread that also takes presses."""
+        try:
+            things = await asyncio.wait_for(self._look(instance), ANSWERS_S)
+        except asyncio.TimeoutError:
+            return FlowJudged(False, f"the app did not answer within {ANSWERS_S:g} s")
+        except FlowTrouble as trouble:
+            return FlowJudged(None, f"nobody can tell whether the app answers: {trouble}")
+        if any(thing.id in _NOT_ANSWERING for thing in things):
+            return FlowJudged(False, "the device says that the app does not answer")
+        return FlowJudged(True)
 
     async def _not_blank(self, instance: DeviceInstance) -> FlowJudged:
         """Whether the screen shows something: a word, or a picture that is not all one colour."""
@@ -479,6 +604,19 @@ class DeviceDriver:
         if levels[-1] - levels[0] > BLANK_LEVELS:
             return FlowJudged(True)
         return FlowJudged(False, "the screen is blank")
+
+
+def _layout_fault(finding: Finding) -> bool:
+    """Whether what an audit found is a fault of the page. A list goes on under a bar and past the foot of the screen:
+    that is how it scrolls."""
+    if finding.kind not in LAYOUT:
+        return False
+    if finding.kind == "covered":
+        return finding.measured.get("covered_by") not in _BARS
+    past = finding.measured.get("past")
+    if finding.kind == "off_screen" and isinstance(past, dict):
+        return finding.severity != "info" and max(past.get("left", 0), past.get("right", 0)) > EDGE_SLACK_PT
+    return True
 
 
 def _at(thing: FlowThing) -> list[float]:

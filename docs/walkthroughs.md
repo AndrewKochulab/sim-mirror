@@ -5,10 +5,99 @@ each time and costs nothing to run. The file is described in
 [A walkthrough's file](../protocol/flows/README.md).
 
 What there is today is the reader, the writer, the **player**, and a **driver** for the devices SimMirror shows. A
-program can bring a driver of its own: for a page in a browser, a terminal, anything with a screen. A command that plays a
-file is not there yet.
+program can bring a driver of its own: for a page in a browser, a terminal, anything with a screen.
 
-## Playing one
+`sim-mirror run` plays files from a terminal or on a build server, and the tool `sim_flow` lets an agent do the same.
+
+## From a terminal
+
+```sh
+sim-mirror run walkthroughs/add-a-note.yaml
+sim-mirror run walkthroughs --device "iPhone 17 Pro" --tag smoke --results results
+```
+
+It needs no viewer and no agent. Each step is shown as it is done:
+
+```text
+On iPhone 17 Pro
+Add a note
+  1  press button “New note”   0.9 s
+  2  type “Milk” into field “Title” 0.5 s
+  3  press button “Save”, see text “Milk” 0.7 s
+Passed. 3 steps, 1 thing checked
+```
+
+| Option | |
+|---|---|
+| `--device` | The device, by its whole name or its udid. Else the project's own. One that is switched off is started |
+| `--tag` | Only those with this tag. It can be given again |
+| `--retry` | How often to try again what failed, in place of what each file says |
+| `--seed` | The seed of an earlier result, so that `{n}` is filled with the same numbers |
+| `--results` | The folder for [what came of it](#the-results-folder). Else one of SimMirror's own, of which the last 20 are kept |
+| `--json` | The result as JSON on stdout, and the steps on stderr |
+| `--no-film` | Keep no film. Making one takes time after each walkthrough |
+| `--open-links` | A kind of link that files may open [on a real device](#a-file-is-not-a-person), beside web addresses: `notes`, `tel`. It can be given again |
+| `--may-stay` | Let a file leave on the device what [nothing can take back](#what-a-file-needs) |
+| `--confirm` | Play also in a project where agents only observe |
+| `--steal` | Take the device from an agent that works on it |
+
+It ends with a code a script can go by:
+
+| Code | |
+|---|---|
+| 0 | All passed. One that passed only when it was tried again is flaky, and said to be |
+| 1 | One failed |
+| 2 | A file has a fault, or is not there. Nothing was played |
+| 3 | There is no device to play on, or none was chosen. It says which there are |
+| 4 | Something was not judged: nobody can tell whether it passes. So it is when the daemon cannot be reached, or the results cannot be written |
+
+**All files are read first,** and one with a fault stops the whole of it: every fault is told with its file and its line,
+before a device is touched. A folder is read with those in it, and when one of them cannot be read nothing is played. What
+begins with a dot and `node_modules` are left out. So is a file or a folder that is a link, and that is said. A file that
+another one uses as a part is not played by itself.
+
+**A secret** that a file asks for is read from the environment, as `WALKTHROUGH_SECRET_<NAME>`:
+`WALKTHROUGH_SECRET_PASSWORD` for `{ secret: PASSWORD }`. Nothing else of the environment is read for a file.
+
+Ctrl-C ends the run, and the device gets back what it had. A run whose terminal is gone ends by itself after a minute.
+
+### On a build server
+
+```sh
+sim-mirror run walkthroughs --device "iPhone 17 Pro" --results results
+```
+
+Keep the folder `results`, and give `results/junit.xml` to whatever reads JUnit there. The command starts the daemon when
+it is not running.
+
+### The results folder
+
+| File | |
+|---|---|
+| `result.json` | All that is known: each walkthrough, each try, each step, the seed and the device. Written again after each one, so a run that was killed leaves what it had |
+| `junit.xml` | The same for a build server. What was not judged, and a file with a fault, is an `error` there and never a pass |
+| `films/` | Each walkthrough from its start to its end |
+| `pictures/`, `logs/` | What the screen showed, and what the app wrote, in a try that did not pass |
+
+A run that never began, because of a fault or without a daemon, writes both files too, so that no earlier pass stands in
+their place. Nothing else that was in the folder is deleted, and nothing is written through a link there. What could not be
+saved, such as a film on a full disk, is said in the walkthrough's `notes`. A picture and a film show what the screen
+showed, also a secret that the app itself shows.
+
+## From an agent
+
+`sim_flow` has `list`, `read`, `write`, `run`, `status`, `stop` and `result`. A run answers with its result, or with a
+`run_id` once `wait_s` has passed; `status` and `result` take that.
+
+- **Files are inside the project,** as a screenshot's are. `write` reads the text first: one with a fault, or with
+  something that looks like a secret, is not saved. It replaces a walkthrough only with `overwrite: true`, and never a
+  file that is none, such as a build server's own with `steps:`.
+- **Where agents only observe** (`agent.observe`), `run` is refused until the call says `confirm: true`. That is no
+  yes to anything else: `open_links` names the kinds of [links](#a-file-is-not-a-person) files may open on a real device.
+- **Secrets are not given to an agent's run.** It could read them off the screen. Such a file is not judged there, and the
+  pictures of a run that was given secrets in a terminal are not shown to an agent.
+
+## Playing one from Python
 
 ```python
 from sim_mirror.api import Caller, DeviceDriver, FlowPlayer, read_walkthrough
@@ -104,7 +193,7 @@ The same files give the same steps in the same order each time. Only `{n}`, the 
 
 `why` is a sentence with the step and its line, `cause` a word for a program (`not_seen`, `several`, `no_device`, ...),
 `steps` what became of each step, and `tries` every time it was played, with a picture and the log where the driver has
-them. `exit_code` is what a command would end with: 0 passed or flaky, 1 failed, 3 no device, 4 not judged.
+them. `exit_code` is what `sim-mirror run` ends with for it: 0 passed or flaky, 1 failed, 3 no device, 4 not judged.
 
 ## How it plays
 
@@ -139,10 +228,30 @@ agent's calls.
   else a person does to the device there. The walkthrough ends as `not_judged`, `person`, once it would go on. A finger on a
   real phone's own glass is not seen, unless the host [pauses](embedding/python-fastapi.md) for it.
 - **It can** press, hold, type, press keys, drag, swipe, scroll, open links and start the app again; `hover`, a held key
-  and the other mouse button are for a macOS app. It judges `not-blank`, and `no-crash` on a simulator, whose crash
-  reports are on this Mac. It keeps a picture and the log. What a file
+  and the other mouse button are for a macOS app. It judges [the rules](#the-rules-of-always), `no-crash` only on a
+  simulator, whose crash reports are on this Mac. It keeps a picture and the log. What a file
   `needs` it [arranges first and puts back](#what-a-file-needs).
 - **What is typed into a field replaces what it held.** A secret is typed and shown to nobody who watches.
+
+### The rules of `always`
+
+| Rule | It is broken when |
+|---|---|
+| `no-crash` | The app crashed since it was started |
+| `no-error-in-log` | The app wrote an error or a fault since it was started. What the system's own parts write into an iOS or macOS app's log does not count, except what they say the app does wrong. Android does not say who wrote a line, so there every error of the app's process counts. A real iPhone's log is read over its cable |
+| `no-layout-fault` | A control is too small to press, covered, on top of another or cut off at a side, or a page's text is cut. What a list scrolls under a bar or past the foot of the screen is no fault. It is measured as [`sim_audit`](web-content.md) does |
+| `not-blank` | The screen shows nothing |
+| `not-stuck` | The app does not say what is on its screen within 10 seconds, or Android says that it does not answer |
+
+What cannot be read is not judged, and never counts as kept.
+
+### A file is not a person
+
+On a real device, and in a macOS app, a file opens web addresses, `http:` and `https:`, and no other link: one can call,
+write to somebody, pay, run a shortcut or install an app, and nobody can list all that do. The walkthrough is not judged,
+unless whoever plays it names that kind of link: `--open-links notes`, `open_links: [notes]` in `sim_flow`, or
+`DeviceDriver(..., open_links=["notes"])`. So an app's own links need its name once. A yes to Android's `intent:` is one to
+all of them. On a simulator every link is opened.
 
 ## What a file needs
 

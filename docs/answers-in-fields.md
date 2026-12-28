@@ -31,6 +31,7 @@ A size or a place is in points, as a tap's target is. A field nobody can fill is
 | `sim_app` | `device`, and what the action did |
 | `sim_record` | What was started, stopped or kept |
 | `sim_build_run`, `sim_test` | What they always had, and `scheme`, `configuration`, `bundle_id`, `app`, `log`, `not_launched`, `problems`, `tests`, `notes` |
+| `sim_flow` | For a run `run_id`, `folder` and all that `result.json` has; for files `walkthroughs`, `text`, `faults` |
 | `sim_web`, `sim_audit`, `sim_matrix`, `sim_compare` | What they always had |
 
 An element is `{"ref", "kind", "name", "value", "id", "x", "y", "frame", "state", "covered_by"}`. `x` and `y` are where a

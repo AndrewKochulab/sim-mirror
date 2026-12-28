@@ -13,6 +13,7 @@
     /api/v1/admin/settings-confirmations       confirmed, with their codes (`daemon.confirmations`), and which
     /api/v1/admin/in-use                       scopes it serves now, and one device let go for every scope
     /api/v1/admin/devices/{udid}
+    /api/v1/admin/walkthroughs                 the runs of `sim-mirror run`
     /api/v1/host[/tokens]                      a host token's own record, and the tokens it makes for its namespaces
     /viewer/{scope}, /embed/{scope}            the viewer's pages (`server.pages`)
 
@@ -56,6 +57,7 @@ from sim_mirror.seams import ConfigSource, DeviceMemory, Refused, SettingsStore,
 from sim_mirror.server import log_redaction
 from sim_mirror.server.agent_routes import create_agent_router
 from sim_mirror.server.envelope import ok
+from sim_mirror.server.flow_routes import create_flow_router
 from sim_mirror.server.http_routes import create_http_router
 from sim_mirror.server.pages import STATIC_VIEWER, create_page_router
 from sim_mirror.server.security import SecurityMiddleware, SiteRules
@@ -238,6 +240,8 @@ def create_app(daemon: Daemon, on_stopped: Callable[[], object] | None = None) -
             return auth.host(request)
         except Refused as exc:
             raise HTTPException(exc.status, exc.message) from exc
+
+    app.include_router(create_flow_router(source, admin, named), prefix=ADMIN + "/walkthroughs")
 
     @app.get("/healthz")
     async def healthz(

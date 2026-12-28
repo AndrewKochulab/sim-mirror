@@ -207,11 +207,11 @@ def _named_file(value: str, within: Reach, name: str, suffix: str, also: Callabl
     ended = real if real.suffix else (real.parent / f"{real.name}{suffix}").resolve()
     if ended.suffix.lower() in FORMATS and also(ended):
         return ended
-    real = _inside(real, within, value, name)
+    real = inside_reach(real, within, value, name)
     if not real.suffix:
         if real.is_dir():
             raise ToolRefused(f"{name} names a folder, {real}: name a file in it")
-        real = _inside(real.with_name(real.name + suffix).resolve(), within, value, name)
+        real = inside_reach(real.with_name(real.name + suffix).resolve(), within, value, name)
     if real.suffix.lower() not in FORMATS:
         what = "a screenshot is saved as" if name == "save_to" else "a picture is"
         raise ToolRefused(f"{name} ends in {', '.join(FORMATS)} -- {what} a JPEG or a PNG")
@@ -220,7 +220,7 @@ def _named_file(value: str, within: Reach, name: str, suffix: str, also: Callabl
     return real
 
 
-def _inside(real: Path, within: Reach, value: str, name: str) -> Path:
+def inside_reach(real: Path, within: Reach, value: str, name: str) -> Path:
     """`real` -- a path with every link followed -- when it is within reach, and not kept for somebody else."""
     its = any(real.is_relative_to(folder.resolve()) for folder in within.folders) or _in_checkout(real, within.home)
     if its and not kept_for_others(real, within.kept.resolve()):
