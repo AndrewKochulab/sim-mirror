@@ -75,7 +75,8 @@ enum RawClient {
             defer { close(descriptor) }
             var yes: Int32 = 1
             setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &yes, socklen_t(MemoryLayout<Int32>.size))
-            var limit = timeval(tv_sec: 30, tv_usec: 0)
+            // Longer than a runtime under test waits for the main thread: its answer comes first, whatever it is.
+            var limit = timeval(tv_sec: 90, tv_usec: 0)
             setsockopt(descriptor, SOL_SOCKET, SO_RCVTIMEO, &limit, socklen_t(MemoryLayout<timeval>.size))
             var address = sockaddr_in()
             address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
