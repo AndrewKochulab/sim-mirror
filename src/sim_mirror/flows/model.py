@@ -172,9 +172,11 @@ class Fault:
 
     line: int
     message: str
+    #: The file the line is in, when it is that of a part, from the walkthrough's folder; empty for its own.
+    file: str = ""
 
     def __str__(self) -> str:
-        return f"Line {self.line}: {self.message}"
+        return f"{self.file}, line {self.line}: {self.message}" if self.file else f"Line {self.line}: {self.message}"
 
 
 class WalkthroughFault(ValueError):

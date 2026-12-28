@@ -37,6 +37,7 @@ SURFACE = {
     "FlowEvent",
     "FlowJudged",
     "FlowLook",
+    "FlowPlay",
     "FlowPlayer",
     "FlowResult",
     "FlowThing",
@@ -70,8 +71,12 @@ SURFACE = {
     "create_http_router",
     "create_settings_router",
     "create_socket_router",
+    "expand_walkthrough",
+    "read_beside",
     "read_walkthrough",
     "relay_command",
+    "tagged_walkthroughs",
+    "walkthrough_plays",
     "write_walkthrough",
 }
 

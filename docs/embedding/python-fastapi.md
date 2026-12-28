@@ -21,6 +21,7 @@ package may change.
 | `InputPause` | An optional seam: a person's "hands off" for agents |
 | `FrameTimingSource` | An optional seam: frame timings measured inside the app, for `sim_motion` |
 | `FlowPlayer`, `DeviceDriver`, `FlowDriver` | Playing a [walkthrough](../walkthroughs.md) on a device, or on something of the host's own |
+| `expand_walkthrough`, `read_beside`, `walkthrough_plays`, `FlowPlay`, `tagged_walkthroughs` | A walkthrough's [parts, rows and tags](../walkthroughs.md#parts-rows-and-tags), before it is played |
 | `SimConfig`, `HostCopy` | Settings, and the words messages use |
 | `Person`, `Caller`, `Admission`, `Refused`, `HeldDevice` | What an authenticator answers, and how it refuses |
 | `create_http_router`, `create_socket_router`, `create_agent_router` | The routes to mount |
