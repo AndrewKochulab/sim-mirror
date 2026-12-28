@@ -26,12 +26,15 @@ from sim_mirror.core.mac_backend import MacBackend
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.runtime import Runtime
 from sim_mirror.core.things import Spot
+from sim_mirror.flows.beside import needs_beside
 from sim_mirror.flows.device_driver import PERSON, DeviceDriver
 from sim_mirror.flows.driver import FlowDeed, FlowThing, FlowTrouble
 from sim_mirror.flows.player import FlowPlayer, FlowResult
 from sim_mirror.flows.read import read_walkthrough
+from sim_mirror.platform.device_data import DEVICES_DIR_ENV
 from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.platform.macos import MacApp
+from sim_mirror.platform.xcrun import XcrunResult
 from sim_mirror.scope import Scope
 from sim_mirror.seams import Caller
 from sim_mirror.testing.fakes import (
@@ -831,3 +834,164 @@ async def test_an_older_call_of_its_agent_that_ends_meanwhile_does_not_end_the_h
     assert (await driver.look({})).things
     await driver.close()
     assert not (await here.runtime.call(OTHER, "sim_act", TAP))["isError"]
+
+
+# -- what a file needs -------------------------------------------------------------------------------------------------
+
+NEEDY = f"""
+name: A note is kept
+app: {APP}
+needs: {{ state: clean, permissions: {{ camera: refuse }}, language: de, region: AT, appearance: dark, place: "1, 2" }}
+steps:
+  - press: {{button: New note}}
+    see: {{field: Title}}
+"""
+
+
+class Needy(Bench):
+    """A simulator whose app has something of its own on the disk."""
+
+    def __init__(self, root: Path, monkeypatch: pytest.MonkeyPatch, **more: Any) -> None:
+        super().__init__(root / "rig", "simulator")
+        monkeypatch.setenv(DEVICES_DIR_ENV, str(root))
+        self.home = root / BOOTED_UDID / "data" / "Containers" / "Data" / "Application" / "A1"
+        self.home.mkdir(parents=True)
+        (self.home / "note.txt").write_text("Milk")
+        self.look = "light"
+        self.seen: list[tuple[bool, str]] = []
+        xcrun = self.rig.xcrun
+        for quiet in ("spawn", "privacy", "location", "terminate", "push", "addmedia"):
+            xcrun.on("simctl", quiet)
+        xcrun.on("simctl", "get_app_container", then=self.container)
+        xcrun.on("simctl", "ui", then=self.ui)
+        xcrun.on("simctl", "launch", then=self.launched)
+        self.driver = DeviceDriver(self.runtime, WHO, app=APP, **more)
+
+    def container(self, args: tuple[str, ...]) -> XcrunResult:
+        return XcrunResult(0, f"{self.home}\n" if args[-1] == "data" else "", "", b"")
+
+    def ui(self, args: tuple[str, ...]) -> XcrunResult:
+        if args[3:] == ("appearance", "dark") or args[3:] == ("appearance", "light"):
+            self.look = args[4]
+        return XcrunResult(0, self.look if args[3] == "appearance" else "large", "", b"")
+
+    def launched(self, args: tuple[str, ...]) -> XcrunResult:
+        """What the app finds as it starts: whether its own things are there, and the look."""
+        self.seen.append(((self.home / "note.txt").exists(), self.look))
+        return XcrunResult(0, f"{APP}: 4242\n", "", b"")
+
+    def is_as_it_was(self) -> bool:
+        return (
+            (self.home / "note.txt").read_text() == "Milk"
+            and self.look == "light"
+            and self.runtime.manager.conditions.left(BOOTED_UDID) == {}
+            and self.driver.left == ()
+        )
+
+    def calls(self, word: str) -> list[tuple[str, ...]]:
+        return [call.args[3:] for call in self.rig.xcrun.calls if call.args[:2] == ("simctl", word)]
+
+
+async def test_what_a_file_needs_is_there_as_the_app_starts_and_gone_afterwards(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here = Needy(tmp_path, monkeypatch)
+    result = await here.play(NEEDY)
+    assert result.outcome == "passed", result.why
+    assert here.seen == [(False, "dark")] and here.is_as_it_was()
+    [launch] = [call.args for call in here.rig.xcrun.calls if call.args[:2] == ("simctl", "launch")]
+    assert launch[-5:] == (APP, "-AppleLanguages", "(de)", "-AppleLocale", "de_AT")
+    assert here.calls("location") == [("set", "1.000000,2.000000"), ("clear",)]
+    assert here.instance.driver is None and here.instance.appearance == "light", "whoever watches is told"
+
+
+async def test_it_is_put_back_after_a_failure_too_and_each_try_begins_clean(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here = Needy(tmp_path, monkeypatch)
+    # The app writes as it is played.
+    here.app.pressed = lambda name: (here.home / "note.txt").write_text("from the walkthrough")
+    result = await here.play(NEEDY.replace("Title", "Nothing") + "retry: 1\n", patience_ms=300)
+    assert result.outcome == "failed" and len(result.tries) == 2
+    assert here.seen == [(False, "dark")] * 2 and here.is_as_it_was()
+
+
+async def test_it_is_put_back_when_a_person_takes_over_and_when_it_is_given_up(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here = Needy(tmp_path, monkeypatch)
+    here.app.pressed = lambda name: here.runtime.manager.person_touched(here.instance)
+    result = await here.play(NEEDY)
+    assert (result.outcome, result.cause) == ("not_judged", "person") and here.is_as_it_was()
+    here, pressed = Needy(tmp_path / "again", monkeypatch), asyncio.Event()
+    here.app.pressed = lambda name: pressed.set()
+    playing = asyncio.create_task(here.play(NEEDY.replace("Title", "Nothing")))
+    await asyncio.wait([playing, asyncio.create_task(pressed.wait())], return_when="FIRST_COMPLETED")
+    assert not playing.done(), playing.result().why
+    assert not (here.home / "note.txt").exists()
+    playing.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await playing
+    assert here.is_as_it_was() and here.instance.driver is None
+
+
+async def test_what_cannot_be_arranged_is_not_judged_with_why_and_never_the_app_s_fault(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here = Needy(tmp_path, monkeypatch)
+    for needs, why in (
+        ("network: slow", "network; no way to cut or slow the network of one device is proved to work"),
+        ("push: Kim answered", "push: no tool can take it back from a simulator afterwards"),
+        ("permissions: { notifications: allow }", "no tool can answer for notifications on a simulator"),
+    ):
+        result = await here.play(f"name: n\nneeds: {{ {needs} }}\nsteps: [{{ see: x }}]\n")
+        assert (result.outcome, result.cause) == ("not_judged", "cannot") and why in result.why
+    here.rig.xcrun.on("simctl", "privacy", rc=1, err="Operation not permitted")
+    result = await here.play(NEEDY)
+    assert result.outcome == "not_judged" and "Operation not permitted" in result.why
+    assert here.seen == [], "nothing was started"
+    # What was refused could not be put back either: it is said, and stays written down.
+    assert here.driver.left == (f"permissions {APP}",) and (here.home / "note.txt").read_text() == "Milk"
+    here.rig.xcrun.on("simctl", "privacy")
+    assert (await here.play(NEEDY)).outcome == "passed" and here.is_as_it_was()
+
+
+async def test_a_message_comes_once_the_app_runs_and_pictures_once_for_all_tries(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "cat.jpg").write_bytes(b"cat")
+    here = Needy(tmp_path, monkeypatch, files=needs_beside(tmp_path / "a.yaml"), may_stay=True)
+    text = NEEDY.replace("state: clean", "state: keep, push: Kim answered, photos: cat.jpg").replace("Title", "Nothing")
+    result = await here.play(text + "retry: 1\n", patience_ms=300)
+    assert result.outcome == "failed" and len(result.tries) == 2
+    order = [call.args[1] for call in here.rig.xcrun.calls if call.args[1] in ("addmedia", "launch", "push")]
+    assert order == ["addmedia", "launch", "push", "launch", "push"] and here.is_as_it_was()
+
+
+async def test_a_device_somebody_else_works_on_is_not_touched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    here = Needy(tmp_path, monkeypatch)
+    await here.driver.open(read_walkthrough(NEEDY), {})
+    other = DeviceDriver(here.runtime, Caller(scope(), key="run-2", title="Another"), app=APP)
+    with pytest.raises(FlowTrouble) as held:
+        await other.open(read_walkthrough(NEEDY), {})
+    await other.close()
+    assert held.value.why == "no_device" and not (here.home / "note.txt").exists(), "what is theirs stays arranged"
+    await here.driver.close()
+    assert here.is_as_it_was()
+
+
+async def test_a_state_is_kept_through_the_driver_for_files_that_need_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    here = Needy(tmp_path, monkeypatch)
+    await here.driver.keep_state("signed in")
+    assert here.instance.driver is None
+    (here.home / "note.txt").unlink()
+    result = await here.play(NEEDY.replace("state: clean", "state: signed in"))
+    assert result.outcome == "passed", result.why
+    assert here.seen == [(True, "dark")] and not (here.home / "note.txt").exists()
+    with pytest.raises(FlowTrouble, match="cannot be the name"):
+        await here.driver.keep_state("clean")
+    assert here.instance.driver is None
+    with pytest.raises(FlowTrouble, match="given no app"):
+        await DeviceDriver(here.runtime, WHO).keep_state("x")

@@ -79,6 +79,7 @@ from sim_mirror.core.availability import Availability, Verdict
 from sim_mirror.core.backends import BOOT_TIMEOUT_S as BOOT_TIMEOUT_S
 from sim_mirror.core.backends import DeviceBackend, SimulatorBackend
 from sim_mirror.core.codes import Code
+from sim_mirror.core.conditions import DeviceConditions
 from sim_mirror.core.control import DeviceControl
 from sim_mirror.core.device_changes import ChangeJournal, Changes, FrontApp, Left, undo
 from sim_mirror.core.devices import DeviceDirectory, DeviceRef, NobodyChose, NoDevice
@@ -201,6 +202,7 @@ class DeviceManager:
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         backends: Mapping[DeviceKind, DeviceBackend] | None = None,
         journal: ChangeJournal | None = None,
+        conditions: DeviceConditions | None = None,
         signing: SigningTeams | None = None,
         default_kind: Callable[[], DeviceKind] = lambda: "simulator",
     ) -> None:
@@ -228,6 +230,8 @@ class DeviceManager:
         self._session_locks: dict[str, asyncio.Lock] = {}
         #: What each device still has changed, written down so a start after a crash can put it back.
         self._journal = journal or ChangeJournal()
+        #: What walkthroughs need of the devices, and what each device is still to be given back.
+        self.conditions = conditions or DeviceConditions()
         #: Which team signs for each scope's real device; its connector is given the scope's settings with it.
         self._signing = signing
         #: The kind of device a scope that remembers none gets: a simulator, unless this Mac cannot run one.
@@ -685,6 +689,8 @@ class DeviceManager:
         try:
             await self._claims.acquire(instance.udid)
             await backend.prepare(instance, config)
+            # What a walkthrough changed when its program was ended in the middle, before anybody sees the device.
+            await self.conditions.put_back(instance, backend.control(instance.developer_dir))
             instance.session = await self._attach(instance, config, choices)
             if config.demo_status_bar == "demo" and instance.session.can(Capability.STATUS_BAR):
                 await self._demo_status_bar(instance, backend)
@@ -1422,6 +1428,22 @@ class DeviceManager:
             if not failed:
                 logger.info("put back what a previous run changed on %s", udid)
                 done.append(udid)
+        for udid in self.conditions.waiting():
+            kind = kind_of(udid)
+            backend = self.backends.get(kind) if kind is not None else None
+            if backend is None:
+                continue
+            try:
+                # Another program may be playing on it now.
+                await self._claims.acquire(udid)
+            except DeviceClaimed:
+                continue
+            try:
+                control = backend.control(self.conditions.developer_dir(udid))
+                if not await self.conditions.put_back_on(control, udid) and udid not in done:
+                    done.append(udid)
+            finally:
+                await self._claims.release(udid)
         return done
 
     async def shutdown(self) -> None:

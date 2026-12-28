@@ -24,7 +24,8 @@ settings screens mounts none of it.
 
 `FlowPlayer` plays a walkthrough -- a file `read_walkthrough` reads and `write_walkthrough` writes -- on a `FlowDriver`:
 one a host writes for whatever it can look at and touch. `FlowThing`, `FlowLook`, `FlowDeed`, `FlowJudged` and
-`FlowTrouble` are what the two say to each other, and `DeviceDriver` is SimMirror's own, for the devices of a `Runtime`;
+`FlowTrouble` are what the two say to each other, and `DeviceDriver` is SimMirror's own, for the devices of a `Runtime`,
+with `needs_beside` to read the pictures and messages a file names;
 `sim_mirror.testing.flows.FakeDriver` is one to test with. Between reading and playing, `expand_walkthrough` puts in the
 parts that stand in files of their own, which `read_beside` opens, `walkthrough_plays` answers a `FlowPlay` for each row
 of data, and `tagged_walkthroughs` chooses by tags.
@@ -45,6 +46,7 @@ from sim_mirror.config.provenance import SettingOrigin
 from sim_mirror.core.devices import JsonDeviceMemory
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.runtime import Runtime
+from sim_mirror.flows.beside import needs_beside
 from sim_mirror.flows.device_driver import DeviceDriver
 from sim_mirror.flows.driver import FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble
 from sim_mirror.flows.expand import (
@@ -144,6 +146,7 @@ __all__ = [
     "create_settings_router",
     "create_socket_router",
     "expand_walkthrough",
+    "needs_beside",
     "read_beside",
     "read_walkthrough",
     "relay_command",

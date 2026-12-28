@@ -27,6 +27,7 @@ needs:
   region: AT
   place: 48.21, 16.37
   photos: [cat.jpg]
+  push: Kim answered
   appearance: dark
   text_size: extra-large
   network: slow
@@ -87,7 +88,7 @@ def test_every_word_of_a_file_is_read() -> None:
     assert found.always == ("no-crash", "not-blank")
     assert found.needs == Needs(
         "clean", {"notifications": "allow", "camera": "refuse"}, "pt-BR", "AT", "48.21, 16.37", ("cat.jpg",), "dark",
-        "extra-large", "slow",
+        "extra-large", "slow", "Kim answered",
     )  # fmt: skip
     assert found.data == {"title": "Groceries", "password": Secret("PASSWORD")}
     assert found.rows == (Row("short", {"title": "Milk"}), Row("", {"title": "Bread"}))
@@ -107,7 +108,7 @@ def test_every_word_of_a_file_is_read() -> None:
     assert see == Step(see=(Check(Target("New", "text", "Today", 2)),), when=Target("What is new", "dialog"))
     assert maybe == Step(Act("press", Target("Later")), maybe=True, only=("phone",), why="only a phone asks")
     assert relaunch == Step(Act("relaunch"))
-    assert [step.line for step in found.steps] == [22, 24, 25, 26, 31, 33, 37]
+    assert [step.line for step in found.steps] == [23, 25, 26, 27, 32, 34, 38]
 
 
 def test_what_a_file_does_not_say_is_nothing() -> None:

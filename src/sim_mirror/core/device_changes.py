@@ -59,7 +59,7 @@ FRONT_READ_S = 0.5
 FrontApp = Callable[[], Awaitable[str | None]]
 
 
-async def _put_back(control: DeviceControl, udid: str, what: str, before: Any) -> None:
+async def put_back_one(control: DeviceControl, udid: str, what: str, before: Any) -> None:
     """Put back one change: exactly, as the device's tool read it, where it did; else as `UNDO` says."""
     if isinstance(before, dict) and EXACT in before and isinstance(control, ExactRestore):
         await control.put_back(udid, what, before[EXACT])
@@ -74,7 +74,7 @@ async def undo(control: DeviceControl, udid: str, was: Mapping[str, Any]) -> lis
     failed: list[str] = []
     for what, before in reversed(list(was.items())):
         try:
-            await _put_back(control, udid, what, before)
+            await put_back_one(control, udid, what, before)
         except DeviceControlError as exc:
             logger.warning("could not put back the device's %s: %s", what, exc)
             failed.append(what)
@@ -140,6 +140,8 @@ class DeviceChanges:
         self._journal = ChangeJournal()
         self._udid = ""
         self._developer_dir = ""
+        #: Where the device was last put, since no tool can say: a place, nothing in it for a route, None for nowhere.
+        self.place: tuple[float, ...] | None = None
 
     @property
     def changed(self) -> list[str]:
@@ -190,6 +192,8 @@ class DeviceChanges:
     async def restore(self, control: DeviceControl, udid: str) -> list[str]:
         """Put back everything changed, newest first. Answers what could not be put back, which stays written down."""
         was, self._was, self._before = self._was, {}, None
+        if "location" in was:
+            self.place = None
         failed = await undo(control, udid, was)
         self._was = {what: before for what, before in was.items() if what in failed}
         self._write()
@@ -285,14 +289,17 @@ class Changes:
 
     async def locate(self, latitude: float, longitude: float) -> None:
         await self.control.locate(self.udid, latitude, longitude)
+        self.ledger.place = latitude, longitude
         self._keep("location", True)
 
     async def route(self, waypoints: Sequence[tuple[float, float]], speed: float) -> None:
         await self.control.route(self.udid, waypoints, speed)
+        self.ledger.place = ()
         self._keep("location", True)
 
     async def clear_location(self) -> None:
         await self.control.clear_location(self.udid)
+        self.ledger.place = None
 
     async def turning(self) -> None:
         """The device is about to be turned: how it lies now is remembered, where its tool can put that back."""

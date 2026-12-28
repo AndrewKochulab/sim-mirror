@@ -20,6 +20,7 @@ package may change.
 | `ConfigSource`, `StateStore`, `Policy`, `Authenticator`, `UsageProbe`, `DeviceMemory` | The seams a host implements |
 | `InputPause` | An optional seam: a person's "hands off" for agents |
 | `FrameTimingSource` | An optional seam: frame timings measured inside the app, for `sim_motion` |
+| `needs_beside` | The pictures and messages a walkthrough [needs](../walkthroughs.md#what-a-file-needs), read from its folder |
 | `FlowPlayer`, `DeviceDriver`, `FlowDriver` | Playing a [walkthrough](../walkthroughs.md) on a device, or on something of the host's own |
 | `expand_walkthrough`, `read_beside`, `walkthrough_plays`, `FlowPlay`, `tagged_walkthroughs` | A walkthrough's [parts, rows and tags](../walkthroughs.md#parts-rows-and-tags), before it is played |
 | `SimConfig`, `HostCopy` | Settings, and the words messages use |

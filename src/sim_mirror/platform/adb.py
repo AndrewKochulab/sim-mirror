@@ -23,6 +23,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import os
+import re
 import shlex
 import struct
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
@@ -55,6 +56,10 @@ Connection = Literal["emulator", "usb", "network"]
 async def start_server(argv: Sequence[str]) -> tuple[int, str]:
     """Run ``adb start-server``, which starts the server in the background and returns once it answers."""
     return await process.run(argv, timeout=START_TIMEOUT_S)
+
+
+#: What an Android app is named.
+PACKAGE = re.compile(r"\A[A-Za-z]\w*(?:\.[A-Za-z]\w*)+\Z", re.ASCII)
 
 
 class AdbError(DeviceControlError):
@@ -303,6 +308,15 @@ class Adb:
         if result.code != 0:
             raise AdbError(result.message)
         return result.text
+
+    async def run_as(
+        self, serial: str, package: str, script: str, *words: str, timeout: float | None = None
+    ) -> ShellResult:
+        """Run a shell script as an app that can be debugged, in the app's own folder: ``$1`` and on are `words`.
+        Android runs none as any other app."""
+        if not PACKAGE.match(package):
+            raise AdbError(f"not a package: {package!r}")
+        return await self.shell(serial, ["run-as", package, "sh", "-c", script, "sh", *words], timeout=timeout)
 
     async def exec_out(
         self, serial: str, command: str | Sequence[str], *, data: bytes = b"", timeout: float | None = None

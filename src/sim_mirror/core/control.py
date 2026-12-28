@@ -18,13 +18,16 @@ import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 from urllib.parse import unquote, urlparse
 
 from sim_mirror.connectors.native.connector import DTUHID_JOB
 from sim_mirror.platform.device_data import Permission, device_data_dir, installed_apps, permissions
 from sim_mirror.platform.devicectl import Devicectl, DevicectlError, text_size_name
 from sim_mirror.platform.simctl import APPEARANCES, CONTENT_SIZES, Simctl, SimctlError
+
+if TYPE_CHECKING:
+    from sim_mirror.core.conditions import ConditionTool
 
 #: The text sizes a device takes, smallest first.
 TEXT_SIZES = CONTENT_SIZES
@@ -278,6 +281,12 @@ class SimulatorControl:
 
     def __init__(self, simctl: Simctl) -> None:
         self.simctl = simctl
+
+    def conditions(self) -> ConditionTool:
+        """What a walkthrough may need of it beside its look and its place."""
+        from sim_mirror.core.simulator_conditions import SimulatorConditions
+
+        return SimulatorConditions(self.simctl)
 
     async def install(self, udid: str, app_path: str) -> None:
         await self.simctl.install(udid, app_path)

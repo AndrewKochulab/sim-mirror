@@ -140,9 +140,71 @@ agent's calls.
   real phone's own glass is not seen, unless the host [pauses](embedding/python-fastapi.md) for it.
 - **It can** press, hold, type, press keys, drag, swipe, scroll, open links and start the app again; `hover`, a held key
   and the other mouse button are for a macOS app. It judges `not-blank`, and `no-crash` on a simulator, whose crash
-  reports are on this Mac. It keeps a picture and the log. What a file `needs` it cannot arrange yet: such a file is not
-  judged.
+  reports are on this Mac. It keeps a picture and the log. What a file
+  `needs` it [arranges first and puts back](#what-a-file-needs).
 - **What is typed into a field replaces what it held.** A secret is typed and shown to nobody who watches.
+
+## What a file needs
+
+```yaml
+name: A new note, refused the camera
+app: com.example.Notes
+needs:
+  state: clean
+  permissions: { camera: refuse, location: allow }
+  language: de
+  region: AT
+  place: 48.21, 16.37
+steps:
+  - press: { button: Neue Notiz }
+```
+
+`DeviceDriver` brings the device there before the app starts, for each try anew. **All of it is put back afterwards**,
+also when a step failed, a person took over or it was stopped. What the device had is written down before it is changed,
+so a program that was killed puts it back when it starts again or next shows that device; what an app wrote in between is then kept beside, in
+`sim-mirror` in the simulator's data or `.sim-mirror` in the Android app's folder. What cannot be put back is in
+`driver.left` and in the log, and is tried again.
+
+**What cannot be done is said before anything is changed**, with why, and the file is `not_judged`. So is one whose
+device's tool failed: that is never the app's fault.
+
+| | Simulator | Android | iPhone, iPad | macOS app |
+|---|---|---|---|---|
+| `state: clean`, or a state that was kept | Yes | An app that can be debugged; on a phone with `may_stay` | No | No |
+| `permissions` | Yes, but `notifications` | Yes | No | No |
+| `language`, `region` | Yes | Android 13 and later | Yes, the region beside a language | The same |
+| `place` | Yes | An emulator | Yes, where its connector can | No |
+| `appearance`, `text_size` | Yes | Yes | Yes | No |
+| `photos` | They stay | Yes | No | No |
+| `push` | It stays | No | No | No |
+| `network` | No | No | No | No |
+
+- **`state: clean`** is the app as just installed: nothing of its own on the disk, and asked for every permission again.
+  What it had is moved aside on the device and moved back; nothing of it is copied or deleted. A folder it shares with
+  another installed app stays, and so does the keychain, as when an app is installed again. `keep` is the app as it is.
+- **A state of your own** is kept once and used by name. It holds what the app wrote, not what it may use, and it stays on
+  that device:
+
+  ```python
+  driver = DeviceDriver(runtime, caller, app="com.example.Notes")
+  await driver.keep_state("signed in")     # now: needs: { state: signed in }
+  ```
+
+- **`permissions`** are `allow` or `refuse`, so that no question stands in the way. The names are `calendar`, `camera`,
+  `contacts`, `location`, `location-always`, `microphone`, `motion` and `photos`; on Android also `notifications`, on a
+  simulator also `contacts-limited`, `media-library`, `photos-add`, `reminders` and `siri`.
+- **`language` and `region`** are the app's. The device keeps its own, and so do the system's own questions.
+- **`photos`** are files from the walkthrough's folder, and **`push`** is what a push message says that arrives once the
+  app runs, or a `.json` or `.apns` file with all of it. Give the driver `files=needs_beside(path)`, which reads nothing
+  outside that folder.
+- **What no tool can take back** is done only when you say that it may stay: `may_stay=True`. That is a picture in a
+  simulator's library and a message that arrived there. A file may be somebody else's. It is asked for a `state` on a real
+  Android phone too: what the app had is set aside in its own folder there, and an app that has Android clear all its
+  data would take that along.
+- **`network`** is read and never done: no way to cut or slow the network of one device is proved to work.
+
+These were written from what simctl and Android's tools say of themselves and are tested against stand-ins. They have
+not been played on a real device yet.
 
 ## Writing a driver
 

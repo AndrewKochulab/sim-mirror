@@ -107,7 +107,7 @@ def test_a_new_file_is_what_a_person_would_write() -> None:
             Step(see=(Check(Target("Wi-Fi", "switch", "Home", 2), "on", 1, "no"),), maybe=True),
         ),
         app="com.example.Notes",
-        needs=Needs("clean", {"notifications": "allow"}),
+        needs=Needs("clean", {"notifications": "allow"}, push="Kim: 1 answer"),
         data={"title": "Groceries"},
         rows=(Row("", {"title": "Milk"}), Row("long", {"title": "Bread"})),
         always=("no-crash",),
@@ -120,7 +120,7 @@ def test_a_new_file_is_what_a_person_would_write() -> None:
 name: Add a note
 id: add-a-note
 app: com.example.Notes
-needs: { state: clean, permissions: { notifications: allow } }
+needs: { state: clean, permissions: { notifications: allow }, push: "Kim: 1 answer" }
 data: { title: Groceries }
 rows:
   - { title: Milk }

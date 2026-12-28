@@ -18,6 +18,7 @@ from sim_mirror.flows.driver import FlowDeed, FlowJudged, FlowThing, FlowTrouble
 from sim_mirror.flows.model import Row, Secret
 from sim_mirror.flows.player import DRIVER_S, PARTS_DEEP, SCROLLS_MAX, STEPS_MAX, FlowEvent, FlowPlayer, FlowResult
 from sim_mirror.flows.read import read_walkthrough
+from sim_mirror.flows.schema import UNPROVED
 from sim_mirror.testing.flows import EVERYTHING, FakeDriver, deed_said
 
 NEW, SAVE, BACK = FlowThing("button", "New note"), FlowThing("button", "Save"), FlowThing("button", "Back")
@@ -474,7 +475,10 @@ async def test_what_a_driver_cannot_do_is_not_judged_and_nothing_is_played() -> 
         app, "  - press: New note\n  - hover: Save", top="needs: { network: slow }\nalways: [no-layout-fault]"
     )
     assert (result.outcome, result.cause) == ("not_judged", "cannot")
-    assert result.why == "this cannot be done here: network, no-layout-fault, hover" and app.opened == app.closed == 0
+    assert (
+        result.why == f"this cannot be done here: network, no-layout-fault, hover; {UNPROVED['network']}"
+        and app.opened == app.closed == 0
+    )
     # A step that may never be reached is asked about when it is.
     later = await played(app, "  - press: New note\n  - hover: Save\n    if: { button: Save }")
     assert later.why == "step 2, line 5: this cannot be done here: hover" and app.did == ["press New note"]

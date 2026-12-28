@@ -131,6 +131,8 @@ class Needs:
     text_size: str = ""
     #: ``none`` or ``slow``.
     network: str = ""
+    #: What a push message to the app says, or a ``.json`` or ``.apns`` file from this one's folder with all of it.
+    push: str = ""
 
 
 @dataclass(frozen=True)

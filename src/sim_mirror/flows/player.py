@@ -32,7 +32,7 @@ from sim_mirror.core import checks, find
 from sim_mirror.flows.driver import Box, FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble
 from sim_mirror.flows.model import Act, Carried, Check, Part, Row, Secret, Step, Target, Walkthrough, Words
 from sim_mirror.flows.read import PLACEHOLDER
-from sim_mirror.flows.schema import TEXT_MAX
+from sim_mirror.flows.schema import TEXT_MAX, UNPROVED
 
 if TYPE_CHECKING:
     from sim_mirror.seams import FlowDriver
@@ -363,7 +363,8 @@ class _Play:
             if word not in can
         ]
         if missing:
-            raise _Ended(f"this cannot be done here: {', '.join(dict.fromkeys(missing))}", "cannot")
+            why = [UNPROVED[word] for word in dict.fromkeys(missing) if word in UNPROVED]
+            raise _Ended(f"this cannot be done here: {'; '.join([', '.join(dict.fromkeys(missing)), *why])}", "cannot")
 
     async def _no_secret_links(
         self, steps: Sequence[Step], values: Mapping[str, Words], most: int, parts: tuple[str, ...] = ()

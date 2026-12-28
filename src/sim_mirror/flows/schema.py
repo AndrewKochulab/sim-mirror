@@ -137,13 +137,18 @@ NETWORK = ("none", "slow")
 NEEDS: Mapping[str, str] = {
     "state": "clean, as just installed; keep, as it is; or the name of a state that was kept",
     "permissions": "What the app may use: allow or refuse, for each",
-    "language": "The device's language, such as de or pt-BR",
-    "region": "The device's region, such as AT",
+    "language": "The language the app speaks, such as de or pt-BR",
+    "region": "The region the app writes dates and numbers for, such as AT",
     "place": "Where it is: latitude, longitude",
     "photos": "Pictures in its library, as files from this one's folder",
+    "push": "What a push message to the app says as it starts, or a .json file from this one's folder with all of it",
     "appearance": "dark or light",
     "text_size": "The device's text size, such as extra-large",
     "network": "none or slow",
+}
+#: What may be asked for and is not done, since nobody has shown a way to do it that works, with why.
+UNPROVED: Mapping[str, str] = {
+    "network": "no way to cut or slow the network of one device is proved to work, so it is not judged",
 }
 #: Words that must stand in a file whoever reads it: a host cannot take them for itself.
 OURS = frozenset({"version", "id", "name", "title", "steps", "parts", *ACTS, *CHECKS, "in", "within", "if"})

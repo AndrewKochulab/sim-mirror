@@ -2036,7 +2036,7 @@
             "number",
             "boolean"
           ],
-          "description": "The device's language, such as de or pt-BR"
+          "description": "The language the app speaks, such as de or pt-BR"
         },
         "region": {
           "type": [
@@ -2044,7 +2044,7 @@
             "number",
             "boolean"
           ],
-          "description": "The device's region, such as AT"
+          "description": "The region the app writes dates and numbers for, such as AT"
         },
         "place": {
           "type": [
@@ -2068,6 +2068,14 @@
             }
           ],
           "description": "Pictures in its library, as files from this one's folder"
+        },
+        "push": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "What a push message to the app says as it starts, or a .json file from this one's folder with all of it"
         },
         "appearance": {
           "enum": [

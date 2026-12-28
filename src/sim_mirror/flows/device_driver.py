@@ -25,20 +25,23 @@ from __future__ import annotations
 import io
 import math
 import time
-from collections.abc import Collection, Mapping, Sequence
-from typing import TYPE_CHECKING, Any
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
+from typing import TYPE_CHECKING, Any, TypeVar
 
 from PIL import Image
 
 from sim_mirror.connectors.base import Capability
 from sim_mirror.core.actions import SCROLL_WAYS, ActionError
 from sim_mirror.core.codes import Code
+from sim_mirror.core.conditions import ConditionRefused
 from sim_mirror.core.drivers import Held
 from sim_mirror.core.instance import READY, DeviceInstance, Driver
 from sim_mirror.core.manager import SimulatorUnavailable
 from sim_mirror.core.things import Spot
 from sim_mirror.flows.driver import Box, FlowDeed, FlowJudged, FlowLook, FlowThing, FlowTrouble, Trouble
 from sim_mirror.flows.model import Carried, Walkthrough
+from sim_mirror.flows.schema import NEEDS, UNPROVED
+from sim_mirror.platform.errors import DeviceControlError
 from sim_mirror.seams import Caller
 from sim_mirror.tools.context import ToolContext, ready_device, require
 from sim_mirror.tools.results import Result, ToolRefused
@@ -47,10 +50,15 @@ from sim_mirror.tools.schemas import CRASH_SINCE_S, LOG_LINES, LOG_SINCE_S
 if TYPE_CHECKING:
     from sim_mirror.core.runtime import Runtime
 
+T = TypeVar("T")
+
 #: What every device can be asked to do. What it cannot after all says so when it is asked.
 DOES = frozenset({"press", "hold", "scroll_to", "type", "keys", "drag", "swipe", "open", "relaunch"})
 #: What only a pointer does.
 POINTS = frozenset({"hover"})
+#: What it can bring a device to before the first step. What this device or this app cannot after all, with why, it says
+#: before anything is changed.
+ARRANGES = frozenset(NEEDS) - frozenset(UNPROVED)
 #: How old a look may be for what it showed to be touched without looking again.
 FRESH_S = 0.5
 #: How long the screen must hold still to be pressed, and how long one question about that may take.
@@ -94,7 +102,10 @@ class DeviceDriver:
 
     `caller` is who plays: its key and title are what other agents are told while the device is taken. `udid` names one
     of the scope's devices, where it is not the caller's own. `app` is launched where a file names none. `steal` takes a
-    device another agent works on."""
+    device another agent works on.
+
+    `files` reads the pictures and messages a file names beside itself (`needs_beside`). `may_stay` lets a file do what
+    no tool can take back afterwards: pictures in a simulator's library, a push message that arrived there."""
 
     def __init__(
         self,
@@ -104,12 +115,24 @@ class DeviceDriver:
         udid: str | None = None,
         app: str = "",
         steal: bool = False,
+        files: Callable[[str], bytes] | None = None,
+        may_stay: bool = False,
     ) -> None:
         self.runtime = runtime
         self.caller = caller
         self._named = udid
         self._usual_app = app
         self._steal = steal
+        self._files = files
+        self._may_stay = may_stay
+        #: What the app is started with, so that it speaks the language the file needs.
+        self._launch_args: list[str] = []
+        #: Whether this has the device, to be given back what it had.
+        self._holding = False
+        #: Whether pictures that stay were put in, for an earlier try.
+        self._pictured: set[str] = set()
+        #: What the device could not be given back. It stays written down, and is tried again.
+        self.left: tuple[str, ...] = ()
         #: The app the file being played names, or the usual one.
         self.app = ""
         self._udid: str | None = None
@@ -130,7 +153,7 @@ class DeviceDriver:
         """What this device can be asked: more while it is not known which it is, and then each step is asked again."""
         instance = self._instance()
         kind = instance.kind if instance is not None else None
-        words = {*DOES, "not-blank", "picture", "log"}
+        words = {*DOES, *ARRANGES, "not-blank", "picture", "log"}
         if kind in (None, "mac"):
             words |= POINTS
         if kind in (None, "simulator"):
@@ -166,8 +189,69 @@ class DeviceDriver:
         return instance
 
     async def open(self, walkthrough: Walkthrough, values: Mapping[str, str]) -> Mapping[str, str] | None:
-        """Take the device, and start the file's app anew, so that each try begins alike. Without an app it begins
-        where the device is."""
+        """Take the device, bring it to what the file needs, and start the file's app anew, so that each try begins
+        alike. Without an app it begins where the device is."""
+        instance = await self._take()
+        self.app = walkthrough.app or self._usual_app
+        then = await self._arrange(instance, walkthrough)
+        if self.app:
+            await self._launch()
+        if then is not None:
+            await self._tool(then())
+        return None
+
+    async def _arrange(
+        self, instance: DeviceInstance, walkthrough: Walkthrough
+    ) -> Callable[[], Awaitable[None]] | None:
+        """What the file needs. Answers what is to be done once the app runs."""
+        needs, manager = walkthrough.needs, self.runtime.manager
+        conditions, control = manager.conditions, manager.control(instance)
+        # Of a walkthrough that was ended in the middle, by a program that is gone.
+        await self._put_back(instance)
+        arranged = await self._tool(
+            conditions.arrange(
+                instance, control, needs, self.app,
+                beside=self._files, may_stay=self._may_stay, had_photos=instance.udid in self._pictured,
+            )
+        )  # fmt: skip
+        self._launch_args = arranged.launch
+        if needs.photos:
+            self._pictured.add(instance.udid)
+        if needs.appearance:
+            manager.appearance_is(instance, needs.appearance)
+        return arranged.then
+
+    @staticmethod
+    async def _tool(asked: Awaitable[T]) -> T:
+        """What a device's tool is asked before the first step: nothing it cannot do is the app's fault."""
+        try:
+            return await asked
+        except (ConditionRefused, DeviceControlError, OSError, ValueError) as exc:
+            raise FlowTrouble(f"what the file needs could not be arranged: {exc}", "cannot") from exc
+
+    async def _put_back(self, instance: DeviceInstance) -> None:
+        manager = self.runtime.manager
+        looked = "appearance" in manager.conditions.left(instance.udid)
+        self.left = tuple(await manager.conditions.put_back(instance, manager.control(instance)))
+        if looked:
+            instance.appearance = None
+            await manager.read_appearance(instance)
+
+    async def keep_state(self, name: str) -> None:
+        """Keep what the driver's `app` wrote on the device under a name, for files with ``needs: { state: <name> }``
+        there. The app is closed for it. Not while a file is played."""
+        if not self._usual_app:
+            raise FlowTrouble("say whose state it is: the driver was given no app", "cannot")
+        try:
+            instance = await self._take()
+            await self._put_back(instance)
+            manager = self.runtime.manager
+            await self._tool(manager.conditions.keep_state(instance, manager.control(instance), self._usual_app, name))
+        finally:
+            await self.close()
+
+    async def _take(self) -> DeviceInstance:
+        """The device, held so that no agent touches it."""
         runtime, scope = self.runtime, self.caller.scope
         why = await runtime.refusal(scope)
         if why:
@@ -187,11 +271,9 @@ class DeviceDriver:
             raise FlowTrouble(str(exc), "no_device") from exc
         self._since = self._opened = runtime.clock()
         self._opened_wall = time.time()
+        self._holding, self._launch_args = True, []
         self._acted()
-        self.app = walkthrough.app or self._usual_app
-        if self.app:
-            await self._launch()
-        return None
+        return instance
 
     async def _running(self, udid: str | None) -> DeviceInstance:
         """The device as it runs, SimMirror's hands put on one that runs without it. None is started: a macOS app is,
@@ -206,8 +288,14 @@ class DeviceDriver:
         return await manager.ensure(scope, udid, unchosen="ask")
 
     async def close(self) -> None:
-        """Let go of the device. It stays on, and the app as it is."""
-        self.runtime.drivers.release(self._hold, self.runtime.manager.instances())
+        """Give the device back what it had, and let go of it. It stays on, and the app as it is where nothing of it was
+        changed. What cannot be put back is in `left` and stays written down for the next time."""
+        instance, holding, self._holding = self._instance(), self._holding, False
+        try:
+            if instance is not None and holding:
+                await self._put_back(instance)
+        finally:
+            self.runtime.drivers.release(self._hold, self.runtime.manager.instances())
 
     # -- looking -----------------------------------------------------------------------------------------------------
 
@@ -337,7 +425,8 @@ class DeviceDriver:
         return fields
 
     async def _launch(self) -> None:
-        await self._app("launch", bundle_id=self.app, relaunch=True)
+        given = {"args": self._launch_args} if self._launch_args else {}
+        await self._app("launch", bundle_id=self.app, relaunch=True, **given)
         self._acted()
 
     async def relaunch(self) -> None:

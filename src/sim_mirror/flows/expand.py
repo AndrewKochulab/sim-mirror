@@ -10,14 +10,12 @@ the file. A name nothing fills is a fault here, before anything is played.
 The same files give the same steps each time: nothing is drawn by lot, and everything keeps the order it has in its
 file.
 
-Nothing here knows a device, and only `read_beside` opens a file.
+Nothing here knows a device, and only `read_beside` opens a file (`flows.beside`).
 """
 
 from __future__ import annotations
 
-import os
 import posixpath
-import stat
 from collections import deque
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass, replace
@@ -26,6 +24,7 @@ from itertools import count
 from pathlib import Path
 from typing import TypeVar
 
+from sim_mirror.flows.beside import files_beside
 from sim_mirror.flows.model import Fault, Part, Row, Step, Walkthrough, WalkthroughFault, Words
 from sim_mirror.flows.read import (
     CHARS_MAX,
@@ -60,27 +59,7 @@ ReadPart = Callable[[str], str | bytes]
 def read_beside(walkthrough: Path, *, within: Path | None = None) -> ReadPart:
     """Read the parts of the walkthrough in this file, and nothing outside `within`: its own folder when nobody says.
     A link is followed first, so one that leads out of there is refused too."""
-    folder = walkthrough.parent
-    allowed = (within if within is not None else folder).resolve()
-
-    def read(name: str) -> bytes:
-        try:
-            path = (folder / name).resolve()
-        except (RuntimeError, ValueError) as error:  # links in a circle; a name no file can have
-            raise OSError("no file can be there") from error
-        if not path.is_relative_to(allowed):
-            raise PermissionError("it is outside the folder walkthroughs are read from")
-        # Not to wait for ever on what is no file, such as a pipe.
-        flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
-        with open(os.open(path, flags), "rb") as file:
-            if not stat.S_ISREG(os.fstat(file.fileno()).st_mode):
-                raise OSError("it is not a file")
-            found = file.read(BYTES_MAX + 1)
-        if len(found) > BYTES_MAX:
-            raise OSError(f"it is longer than {CHARS_MAX:,} letters")
-        return found
-
-    return read
+    return files_beside(walkthrough, most=BYTES_MAX, within=within, long=f"it is longer than {CHARS_MAX:,} letters")
 
 
 def expand_walkthrough(
