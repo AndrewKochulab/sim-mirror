@@ -372,7 +372,9 @@ async def test_what_was_written_since_and_what_is_lost_are_said(
     assert "is kept in .sim-mirror/found/17" in caplog.text
     server.on(f"run-as {APP} sh -c", out="nothing\n")
     await conditions.data_back(UDID, APP, {"aside": False}, late=True)
-    with pytest.raises(Lost, match="is gone: the app was removed, or all its data was cleared"):
+    with pytest.raises(
+        Lost, match="is set aside any more: it is back already, or the app was removed or its data cleared"
+    ):
         await conditions.data_back(UDID, APP, {"aside": True}, late=False)
 
 

@@ -204,7 +204,8 @@ class AndroidConditions:
     async def data_back(self, udid: str, app: str, was: Any, *, late: bool) -> None:
         if not await self._put_back(udid, app, late=late) and was[ASIDE]:
             raise Lost(
-                f"state: what {app} had was set aside and is gone: the app was removed, or all its data was cleared"
+                f"state: nothing of what {app} had is set aside any more: it is back already, or the app was removed "
+                "or its data cleared"
             )
 
     async def keep_data(self, udid: str, app: str, state: str) -> None:
